@@ -999,7 +999,7 @@ a.nm-link::after{content:'';position:absolute;inset:0}
 .foot{color:var(--muted);font-size:11.5px;margin-top:32px;text-align:center}
 .none{color:var(--muted);text-align:center;padding:40px 0}
 #map{display:none;height:60vh;border-radius:16px;border:1px solid var(--line)}
-</style>
+.fdr summary{list-style:none;cursor:pointer;font-size:13.5px;font-weight:700;color:var(--accent);padding:9px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);text-align:center}.fdr summary::-webkit-details-marker{display:none}.fdr[open] summary{margin-bottom:8px}.fdr>*:not(summary){margin-top:8px}.fdr>.frow:first-of-type{margin-top:0}</style>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 </head><body><div class="wrap">
 
@@ -1013,6 +1013,7 @@ a.nm-link::after{content:'';position:absolute;inset:0}
 <div class="filters">
   <input id="q" type="search" placeholder="🔍 Mekan, yemek veya mahalle ara">
   <input id="mq" type="hidden">
+  <details class="fdr" id="fdr"><summary>⚙️ Filtrele · Sırala</summary>
   <div class="frow">
     <select id="mh" aria-label="Mahalle"></select>
     <select id="sirala" aria-label="Sıralama">
@@ -1031,6 +1032,7 @@ a.nm-link::after{content:'';position:absolute;inset:0}
   </div>
   <select id="ic" aria-label="İlçe" style="display:none;"></select>
   <button class="reset" onclick="tumVerileriTemizle()">↺ Sıfırla</button>
+  </details>
 </div>
 
 <div class="tabs" id="tabs" role="tablist"></div>
@@ -1190,7 +1192,7 @@ mh.onchange=draw;mp.oninput=draw;my.oninput=draw;q.oninput=draw;gs.onchange=draw
 
 mahalleListe();
 draw();
-</script></body></html>
+</script><script>(function(){var d=document.getElementById("fdr");if(d&&innerWidth>=700)d.open=true})()</script></body></html>
 """
 
 # Sade ayrımı kaldırıldığı için aynı şablona referans verildi
