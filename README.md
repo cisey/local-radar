@@ -128,7 +128,7 @@ Local Radar supports **Turkish** and **English**.
 
 **Adding a new language:**
 
-1. Open `local_radar_core.py`
+1. Open `local_radar_gui.py`
 2. Find the `METINLER` dictionary
 3. Copy the `"en"` block
 4. Translate all values to your language

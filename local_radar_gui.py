@@ -1112,8 +1112,8 @@ class Pencere:
 
             kategoriler, bolumler = [], []
             if v["tumu"]:
-                kategoriler = g.TUMU
-                bolumler = g.BOLUMLER
+                kategoriler = list(g.TUMU)
+                bolumler = list(g.BOLUMLER)
             else:
                 if v["yemek"]:
                     kategoriler += g.YEMEK + ["kasap"]

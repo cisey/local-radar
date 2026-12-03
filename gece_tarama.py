@@ -229,8 +229,7 @@ def durum_oku():
 
 
 def durum_yaz(d):
-    with open(DURUM_DOSYASI, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=1)
+    g._atomik_json(DURUM_DOSYASI, d, indent=1)
 
 
 # ---------- ilçe listesi ----------

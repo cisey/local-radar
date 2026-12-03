@@ -1000,7 +1000,7 @@ a.nm-link::after{content:'';position:absolute;inset:0}
 .none{color:var(--muted);text-align:center;padding:40px 0}
 #map{display:none;height:60vh;border-radius:16px;border:1px solid var(--line)}
 .fdr summary{list-style:none;cursor:pointer;font-size:13.5px;font-weight:700;color:var(--accent);padding:9px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);text-align:center}.fdr summary::-webkit-details-marker{display:none}.fdr[open] summary{margin-bottom:8px}.fdr>*:not(summary){margin-top:8px}.fdr>.frow:first-of-type{margin-top:0}</style>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 </head><body><div class="wrap">
 
 <a class="back" href="https://cisey.github.io/LocalRadar/">← Rehberler</a>
@@ -1257,9 +1257,9 @@ def adres_sade_ekle(h):
 # ---------- Paket: sayfalama, arama gecikmesi, koyu+kümeli harita, mesafe, favori, paylaşılabilir link ----------
 OZELLIK_ISARET = "ozellikPaketi"
 OZELLIK_HEAD = (
-    '<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">'
-    '<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">'
-    '<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>'
+    '<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" integrity="sha384-pmjIAcz2bAn0xukfxADbZIb3t8oRT9Sv0rvO+BR5Csr6Dhqq+nZs59P0pPKQJkEV" crossorigin="anonymous">'
+    '<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" integrity="sha384-wgw+aLYNQ7dlhK47ZPK7FRACiq7ROZwgFNg0m04avm4CaXS+Z9Y7nMu8yNjBKYC+" crossorigin="anonymous">'
+    '<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha384-eXVCORTRlv4FUUgS/xmOyr66XBVraen8ATNLMESp92FKXLAMiKkerixTiBvXriZr" crossorigin="anonymous"></script>'
     '<style>/*ozellikPaketi*/'
     '.daha{display:block;width:100%;margin:-4px 0 16px;padding:12px;font:inherit;font-size:13.5px;font-weight:700;'
     'color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent);border-radius:14px;cursor:pointer}'
@@ -2209,7 +2209,7 @@ def html_yaz(kayitlar, ayar, yol, sade=False, yemek_sadece=False, alisveris_acik
 
     sayfa = (SABLON.replace("__LEAFLET_CSS__", LEAFLET_CSS)
              .replace("__DATA__", json.dumps(veri, ensure_ascii=False).replace("</", "<\\/"))
-             .replace("__BASLIK__", ayar["baslik"])
+             .replace("__BASLIK__", html.escape(str(ayar["baslik"])))
              .replace("__ALT__", alt)
              .replace("__TARIH__", tarih))
 
@@ -2640,11 +2640,24 @@ def json_eskileri_tasi():
     return n
 
 
+def _atomik_json(yol, veri, indent=None):
+    """Once gecici dosyaya yazar, sonra yerine koyar: yazma yarida kesilirse eski dosya bozulmaz."""
+    klasor = os.path.dirname(yol) or "."
+    os.makedirs(klasor, exist_ok=True)
+    gecici = yol + ".tmp"
+    with open(gecici, "w", encoding="utf-8") as f:
+        json.dump(veri, f, ensure_ascii=False, indent=indent)
+        f.flush()
+        try:
+            os.fsync(f.fileno())
+        except Exception:
+            pass
+    os.replace(gecici, yol)
+
+
 def _json_yaz(yol, veri):
     try:
-        os.makedirs(os.path.dirname(yol) or ".", exist_ok=True)
-        with open(yol, "w", encoding="utf-8") as f:
-            json.dump(veri, f, ensure_ascii=False)
+        _atomik_json(yol, veri)
     except Exception:
         pass
 
@@ -2816,14 +2829,16 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                         yer = tile_hucre(*hedef) if alanlar else hedef
                     try:
                         anahtar = _hucre_anahtari(kat, hedef, bool(alanlar))
-                        eski = defter.get(anahtar)
+                        with kilit:
+                            eski = defter.get(anahtar)
                         if anahtar in bitenler:
                             continue
                         if eski and eski.get("bitti"):
                             if devam or (TEKRAR_ONLEME_GUN > 0 and _gun_farki(eski.get("t", "")) <= TEKRAR_ONLEME_GUN):
                                 with kilit:
                                     durum["atlanan"] += 1
-                                bitenler.add(anahtar)
+                                with kilit:
+                                    bitenler.add(anahtar)
                                 continue
                         if (TEKRAR_ONLEME_GUN > 0 and eski and _gun_farki(eski.get("t", "")) <= TEKRAR_ONLEME_GUN):
                             with kilit:
@@ -2861,8 +2876,9 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                                     sayfa.screenshot(path=DOSYA_TARAMA_HATA)
                                 except Exception:
                                     pass
-                                durum["hata"] = ("Google appears to be blocking requests (CAPTCHA). Data saved; "
-                                                 "wait a bit and resume with 'Resume incomplete scan'.")
+                                with kilit:
+                                    durum["hata"] = ("Google appears to be blocking requests (CAPTCHA). Data saved; "
+                                                     "wait a bit and resume with 'Resume incomplete scan'.")
                             continue
                         doygun = bool(alanlar) and (not sabit_izgara) and doygun_mu(kartlar, yer)
                         with kilit:
@@ -3212,8 +3228,7 @@ def havuz_birlestir(kayitlar, ayar, tam_tarama=False):
         r["Son Görülme"] = bugun
         havuz[r["Harita Linki"]] = r
 
-    with open(HAVUZ, "w", encoding="utf-8") as f:
-        json.dump(havuz, f, ensure_ascii=False)
+    _atomik_json(HAVUZ, havuz)
 
     kayip = 0
     if tam_tarama and ayar.get("ilce"):
@@ -3229,8 +3244,7 @@ def manuel_mekan_kaydet(veri):
     liste = manuel_mekanlari_oku()
     liste = [m for m in liste if fold(str(m.get("ad", ""))) != fold(veri["ad"])]
     liste.append(veri)
-    with open(MANUEL_DOSYASI, "w", encoding="utf-8") as f:
-        json.dump(liste, f, ensure_ascii=False, indent=1)
+    _atomik_json(MANUEL_DOSYASI, liste, indent=1)
     return len(liste)
 
 
