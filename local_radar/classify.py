@@ -10,7 +10,7 @@ YEMEK = [
     "restoran", "kebapçı", "lahmacun", "kahvaltı", "kafe", "pastane",
     "baklava", "tatlıcı", "dönerci", "lokanta", "çiğ köfte", "beyran",
     "katmer", "kahve", "dondurma", "fast food", "pizza", "tavuk döner",
-    "burger", "pideci", "çorbacı", "balık restoranı",
+    "burger", "pideci", "çorbacı", "balık restoranı", "kokoreç",
 ]
 
 GEZI = [
@@ -69,13 +69,13 @@ _HAM_KURALLAR = [
       "lazer", "epilasyon", "cilt bakım", "=salon", "=saloon"]),
     ("Kebap & Et", "Kebap",
      ["kebap", "kebab", "ciğer", "ciger", "dürüm", "döner", "iskender", "köfteci",
-      "ocakbaşı", "mangal", "kavurma", "et lokantası"]),
+      "ocakbaşı", "mangal", "kavurma", "et lokantası", "kokoreç", "sakatat", "mumbar", "şırdan"]),
     ("Tatlı & Pastane", "Tatlı",
      ["baklava", "künefe", "kadayıf", "dondurma", "tatlı", "pastane", "pasta",
       "katmer", "lokum", "helva", "çikolata", "waffle"]),
     ("Hızlı Atıştırmalık", "Hızlı",
      ["pide", "lahmacun", "tost", "börek", "çorba", "=paça", "kelle", "nohut",
-      "pizza", "burger", "fast food", "sandviç", "çiğ köf", "tantuni", "büfe"]),
+      "pizza", "burger", "fast food", "sandviç", "çiğ köf", "tantuni", "büfe", "midye", "kumru"]),
     ("Kafe & Kahvaltı", "Kafe",
      ["cafe", "kafe", "kahve", "coffee", "=çay", "nargile", "kahvaltı",
       "simit", "bistro", "كافتريا"]),
@@ -270,7 +270,7 @@ _YEMEK_ALT_KURAL = [
     ("Çiğ Köfte", ["cig kofte", "cigkofte"]),
     ("Pide & Lahmacun", ["pide", "lahmacun"]),
     ("Döner & Kebap", ["doner", "kebap", "kebab", "durum", "et lokanta", "et restoran", "et yemek",
-                       "ciger", "kofte", "mangal", "et ve tavuk"]),
+                       "ciger", "kofte", "mangal", "et ve tavuk", "kokorec", "sakatat", "mumbar", "sirdan"]),
     ("Kahvaltı", ["kahvalti", "serpme", "brunch"]),
     ("Fast food & Burger & Pizza", ["fast food", "fastfood", "pizza", "burger", "hoagie", "tost", "sandvic", "cajun"]),
     ("Fırın & Tatlı", ["firin", "pastane", "tatli", "baklava", "kunefe", "dondurma", "pasta", "kadayif",
@@ -308,6 +308,7 @@ _LEZZET = [
     ("iskembe", "İşkembe"), ("corba", "Çorba"), ("durum", "Dürüm"), ("simit", "Simit"), ("borek", "Börek"),
     ("yuvalama", "Yuvalama"), ("ali nazik", "Ali Nazik"), ("kaburga", "Kaburga"), ("tantuni", "Tantuni"),
     ("ic kofte", "İçli köfte"), ("sikma", "Sıkma"), ("manti", "Mantı"), ("pide", "Pide"), ("kahvalti", "Kahvaltı"),
+    ("kokorec", "Kokoreç"),
 ]
 
 

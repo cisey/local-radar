@@ -100,4 +100,10 @@ _cephe.PARALEL = 3
 assert _cfg.PARALEL == 3 and _cephe.PARALEL == 3, "Cephe canli global yonlendirmesi calismiyor"
 _cephe.PARALEL = _eski_p
 
+# --- Kokorec arama ve siniflandirma kontrolu ---
+assert "kokoreç" in g.YEMEK, "kokorec YEMEK arama listesinde olmali"
+_k_bolum, _k_grup = g.siniflandir("Şampiyon Kokoreç", "Kokoreççi", "")
+assert g.ANA.get(_k_bolum) == "Yemek", f"Kokorecci Yemek olarak siniflandirilmaliydi, donen: {_k_bolum}"
+assert g.yemek_alt({"Yer": "Şampiyon Kokoreç", "Bölüm": _k_bolum, "Tür": "Kokoreççi"}) == "Döner & Kebap"
+
 print("TUM_KONTROLLER_TAMAM")
