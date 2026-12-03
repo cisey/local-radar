@@ -89,4 +89,15 @@ import html as _html
 _pop_html = g.populer_sayfa(_pop_veri, "Gaziantep-Tum-Ilceler.html")
 assert _pop_html and "Gaziantep'te ne yenir" in _html.unescape(_pop_html) and "tema-btn" in _pop_html, "populer_sayfa dict ile uretilemedi"
 
+# --- Paket cephesi (local_radar_core -> local_radar.config) canli yonlendirme kontrolu ---
+import sys as _sys
+if KLASOR not in _sys.path:
+    _sys.path.insert(0, KLASOR)
+import local_radar_core as _cephe
+from local_radar import config as _cfg
+_eski_p = _cfg.PARALEL
+_cephe.PARALEL = 3
+assert _cfg.PARALEL == 3 and _cephe.PARALEL == 3, "Cephe canli global yonlendirmesi calismiyor"
+_cephe.PARALEL = _eski_p
+
 print("TUM_KONTROLLER_TAMAM")
