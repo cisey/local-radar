@@ -21,7 +21,7 @@ METINLER = {
         "il": "İl", "ilce": "İlçe", "mahalle": "Mahalle",
         "il_ipucu": "İl seçin veya yazın (Örn: Gaziantep)",
         "ilce_ipucu": "İlçe seçin veya yazın (Örn: Nizip)",
-        "mahalle_ipucu": "Tüm ilçe için boş bırakın veya virgülle ayırın (Örn: الفرات, Cumhuriyet)",
+        "mahalle_ipucu": "Tüm ilçe için boş bırakın veya virgülle ayırın (Örn: Fırat, Cumhuriyet)",
         "yaricap": "Yarıçap (km)", "yaricap_ipucu": "Boş = Otomatik",
         "min_puan": "En az puan", "min_yorum": "En az yorum",
         "ozel_arama": "Özel Arama", "ozel_arama_ipucu": "Ekstra anahtar kelime (isteğe bağlı)",

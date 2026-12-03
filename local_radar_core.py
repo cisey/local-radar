@@ -617,7 +617,7 @@ def mahalle_yaz(ad, tur="suburb"):
 def nominatim(lat, lon):
     url = "https://nominatim.openstreetmap.org/reverse?" + urllib.parse.urlencode(
         {"format": "jsonv2", "lat": lat, "lon": lon, "zoom": 16, "addressdetails": 1, "accept-language": "tr"})
-    istek = urllib.request.Request(url, headers={"User-Agent": "local-radar/1.1"})
+    istek = urllib.request.Request(url, headers={"User-Agent": "local-radar/1.1 (+https://github.com/cisey/local-radar)"})
     for _ in range(2):
         try:
             with urllib.request.urlopen(istek, timeout=15) as r:
@@ -953,17 +953,7 @@ SABLON = r"""<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>__LEAFLET_CSS__</style>
 <style>
-:root {
-  --bg: #f3f4f6; --card: #ffffff; --text: #111827; --muted: #6b7280;
-  --line: #e5e7eb; --accent: #2563eb; --accent-soft: rgba(37,99,235,.08); --gold: #d97706;
-  color-scheme: light dark;
-}
-@media (prefers-color-scheme:dark){
-  :root {
-    --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
-    --line: #334155; --accent: #3b82f6; --accent-soft: rgba(59,130,246,.15); --gold: #fbbf24;
-  }
-}
+:root{--bg:#0b0f17;--card:rgba(26,32,44,.7);--text:#f8fafc;--muted:#94a3b8;--line:rgba(255,255,255,.08);--accent:#38bdf8;--accent-soft:rgba(56,189,248,.14);--gold:#fbbf24;color-scheme:dark}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;line-height:1.45;padding:12px 12px 56px;-webkit-font-smoothing:antialiased}
 .wrap{max-width:580px;margin:0 auto}
@@ -1120,7 +1110,7 @@ function haritaCiz(){
   setTimeout(()=>map.invalidateSize(),60);
   if(katman)map.removeLayer(katman);
   const pts=I.filter(x=>ok(x)&&typeof x.e==='number'&&typeof x.b==='number');
-  const isaretler=pts.map(x=>L.circleMarker([x.e,x.b],{radius:7,weight:2,color:'#fff',fillColor:RENK[x.A]||'#3b82f6',fillOpacity:.9})
+  const isaretler=pts.map(x=>L.circleMarker([x.e,x.b],{radius:7,weight:2,color:'#fff',fillColor:RENK[x.A]||'#38bdf8',fillOpacity:.9})
     .bindPopup('<b>'+esc(x.n)+'</b><br>⭐ '+esc(x.p)+' · '+x.y+' yorum<br>'+esc(x.m!=='Bilinmiyor'?x.m:'')+
       '<br><a href="'+esc(x.l)+'" target="_blank" rel="noopener">Google Haritalar\'da aç</a>'));
   katman=L.featureGroup(isaretler).addTo(map);
@@ -1686,8 +1676,8 @@ html[data-hv="1"] #map .leaflet-tile-pane{filter:saturate(.65) contrast(.95) bri
 html[data-hv="2"] #map .leaflet-tile-pane{filter:grayscale(.6) brightness(1.04)}
 html[data-hv="3"] #map .leaflet-tile-pane{filter:sepia(.15) saturate(.7)}
 #map .leaflet-tile{outline:1px solid transparent}
-#map .marker-cluster-small,#map .marker-cluster-medium,#map .marker-cluster-large{background:rgba(37,99,235,.28)}
-#map .marker-cluster-small div,#map .marker-cluster-medium div,#map .marker-cluster-large div{background:rgba(37,99,235,.85);color:#fff;font-weight:700}
+#map .marker-cluster-small,#map .marker-cluster-medium,#map .marker-cluster-large{background:rgba(3,105,161,.28)}
+#map .marker-cluster-small div,#map .marker-cluster-medium div,#map .marker-cluster-large div{background:rgba(3,105,161,.85);color:#fff;font-weight:700}
 #map .leaflet-bar{border:0;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 #map .leaflet-bar a{border-radius:10px;margin-bottom:4px;border:0}
 .nesec{margin:0 0 14px;padding:12px;background:var(--card);border:1px solid var(--accent);border-radius:14px}
@@ -1911,12 +1901,12 @@ def _populer_sayfa_ham(h, dosya_adi, ad=None, ust=None):
 <html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <title>{e(ilde)} ne yenir, nerede yenir? · Local Radar</title>
 <meta name="description" content="{e(il)}'a ilk kez gelenler için Google Haritalar'da en çok değerlendirilen favori mekanlar.">
 <style>
-:root{{--bg:#fff8ef;--card:#fff;--text:#2b1d12;--muted:#7a6a5c;--line:#f0e1cf;--accent:#c2410c;--bar:#fdba74}}
-@media (prefers-color-scheme:dark){{:root{{--bg:#1a120c;--card:#261a12;--text:#f6eadc;--muted:#b9a592;--line:#3a2a1e;--accent:#fb923c;--bar:#9a4a16}}}}
-*{{box-sizing:border-box}}html{{scroll-behavior:smooth}}body{{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}}
+:root{{--bg:#0b0f17;--card:rgba(26,32,44,.7);--text:#f8fafc;--muted:#94a3b8;--line:rgba(255,255,255,.08);--accent:#38bdf8;--accent-soft:rgba(56,189,248,.14);--gold:#fbbf24;--bar:#0e6a96;color-scheme:dark}}
+*{{box-sizing:border-box}}html{{scroll-behavior:smooth}}body{{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 'Plus Jakarta Sans',system-ui,-apple-system,sans-serif}}
 .w{{max-width:760px;margin:0 auto;padding:0 16px 40px}}
 header{{padding:20px 0 14px}}.geri{{display:inline-block;margin:0 6px 14px 0;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--text);text-decoration:none;font-size:13px;font-weight:600}}header small{{color:var(--accent);font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:12px}}
 h1{{font-size:clamp(28px,7vw,44px);line-height:1.1;margin:6px 0 10px;font-weight:800}}
@@ -1927,22 +1917,22 @@ section{{scroll-margin-top:12px}}
 h2{{font-size:19px;margin:26px 0 10px;color:var(--accent)}}
 .k{{display:flex;gap:12px;align-items:center;padding:12px;margin-bottom:8px;background:var(--card);border:1px solid var(--line);border-radius:16px;color:inherit;text-decoration:none}}
 .k:hover{{border-color:var(--accent)}}
-.no{{flex:none;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#fff;font-weight:800;display:grid;place-items:center;font-size:14px}}
+.no{{flex:none;width:30px;height:30px;border-radius:50%;background:var(--accent);color:#06202e;font-weight:800;display:grid;place-items:center;font-size:14px}}
 .g{{flex:1;min-width:0}}.g b{{display:block;font-size:15.5px;line-height:1.25}}
 .g small{{display:block;color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 .et{{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}}.et:empty{{display:none}}
-.et s{{text-decoration:none;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(194,65,12,.1);color:var(--accent)}}
+.et s{{text-decoration:none;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}}
 .et s.z{{background:rgba(120,120,120,.15);color:var(--muted)}}
 .g i{{display:block;height:5px;border-radius:3px;background:var(--bar);margin-top:7px}}
 .r{{flex:none;text-align:right}}.r em{{display:block;font-style:normal;font-weight:700;font-size:14px}}.r u{{text-decoration:none;color:var(--muted);font-size:12px}}
-.dev summary{{cursor:pointer;list-style:none;text-align:center;padding:12px;margin:4px 0 10px;font-weight:700;font-size:13.5px;color:var(--accent);background:rgba(194,65,12,.08);border:1px solid var(--accent);border-radius:14px}}
+.dev summary{{cursor:pointer;list-style:none;text-align:center;padding:12px;margin:4px 0 10px;font-weight:700;font-size:13.5px;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent);border-radius:14px}}
 .dev summary::-webkit-details-marker{{display:none}}
 .dev[open] summary{{display:none}}
 .not{{margin:-4px 0 10px;color:var(--muted);font-size:13px}}
 .alt{{margin-top:28px;padding:14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:13px;color:var(--muted)}}
 .alt a{{color:var(--accent);font-weight:700}}
 </style></head><body><div class="w">
-<header><a class="geri" href="../index.html">← Ana sayfa</a> <a class="geri" href="../rehberler/{e(rehber)}">← {e(il)} rehberi</a><br><small>Local Radar · {e(ust + " · " if ust else "")}Şehir lezzet rehberi</small><h1>{e(ilde)} ne yenir, nerede yenir?</h1>
+<header><a class="geri" href="../index.html">← Ana sayfa</a> <a class="geri" href="../rehberler/{e(rehber)}">← Rehber</a><br><small>Local Radar · {e(ust + " · " if ust else "")}Şehir lezzet rehberi</small><h1>{e(ilde)} ne yenir, nerede yenir?</h1>
 <p>{e(il)}'a ilk kez gelenler için Google Haritalar'da en çok değerlendirilen ve {tb} üzeri puan alan favori mekanlar. Sıralama yorum sayısı ağırlıklıdır, puanla dengelenir. Çubuklar yorum yoğunluğunu gösterir (logaritmik ölçek, kabaca kıyas içindir). 💎 = 4,7 ve üzeri puan. Güncelleme: {tarih}</p></header>
 <nav class="cip">{cipler}</nav>
 {govde}
@@ -1956,8 +1946,8 @@ POPULER_LINK_ISARET = "populerLink"
 eski_js_ayni = """    const a=document.createElement('a');a.href=u;a.textContent='🍽 Neler yenir? Misafir rehberi →';
     a.style.cssText='display:block;margin-top:10px;padding:10px 14px;border-radius:12px;background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent);font-weight:700;font-size:14px;text-decoration:none';"""
 yeni_js_ayni = """    const a=document.createElement('a');a.href=u;
-    a.innerHTML='<span style="font-size:26px">🍽</span><span style="flex:1;line-height:1.25"><b style="display:block;font-size:16px">Burada neler yenir?</b><span style="font-size:12.5px;opacity:.92">Şehrin en çok sevilen yerleri · Misafir rehberi</span></span><b style="font-size:20px">→</b>';
-    a.style.cssText='display:flex;align-items:center;gap:12px;margin:12px 0 4px;padding:14px 16px;border-radius:16px;background:linear-gradient(135deg,#ea580c,#f59e0b);color:#fff;text-decoration:none;box-shadow:0 6px 18px rgba(234,88,12,.35)';"""
+    a.innerHTML='<span style="font-size:26px">🍽</span><span style="flex:1;line-height:1.25"><b style="display:block;font-size:16px">Burada neler yenir?</b><span style="font-size:12.5px;color:var(--muted)">Şehrin en çok sevilen yerleri · Misafir rehberi</span></span><b style="font-size:20px;color:var(--gold)">→</b>';
+    a.style.cssText='display:flex;align-items:center;gap:12px;margin:12px 0 4px;padding:14px 16px;border-radius:16px;background:var(--card);background:color-mix(in srgb,var(--gold) 15%,var(--card));border:1.5px solid var(--gold);color:var(--text);text-decoration:none;box-shadow:0 4px 14px rgba(180,120,20,.22)';"""
 POPULER_LINK_JS = r"""<script>/*populerLink*/
 (function(){
   const m=location.pathname.match(/\/([^\/]+?)(?:-Tum-Ilceler)?\.html$/i);if(!m||/^(index|harita|bolge|puanlama)$/i.test(m[1]))return;
@@ -1966,8 +1956,8 @@ POPULER_LINK_JS = r"""<script>/*populerLink*/
     if(!r.ok)return;
     const hedef=document.querySelector('.sub-meta');if(!hedef)return;
     const a=document.createElement('a');a.href=u;
-    a.innerHTML='<span style="font-size:26px">🍽</span><span style="flex:1;line-height:1.25"><b style="display:block;font-size:16px">Burada neler yenir?</b><span style="font-size:12.5px;opacity:.92">Şehrin en çok sevilen yerleri · Misafir rehberi</span></span><b style="font-size:20px">→</b>';
-    a.style.cssText='display:flex;align-items:center;gap:12px;margin:12px 0 4px;padding:14px 16px;border-radius:16px;background:linear-gradient(135deg,#ea580c,#f59e0b);color:#fff;text-decoration:none;box-shadow:0 6px 18px rgba(234,88,12,.35)';
+    a.innerHTML='<span style="font-size:26px">🍽</span><span style="flex:1;line-height:1.25"><b style="display:block;font-size:16px">Burada neler yenir?</b><span style="font-size:12.5px;color:var(--muted)">Şehrin en çok sevilen yerleri · Misafir rehberi</span></span><b style="font-size:20px;color:var(--gold)">→</b>';
+    a.style.cssText='display:flex;align-items:center;gap:12px;margin:12px 0 4px;padding:14px 16px;border-radius:16px;background:var(--card);background:color-mix(in srgb,var(--gold) 15%,var(--card));border:1.5px solid var(--gold);color:var(--text);text-decoration:none;box-shadow:0 4px 14px rgba(180,120,20,.22)';
     hedef.parentNode.insertBefore(a,hedef.nextSibling);
   }).catch(()=>{});
 })();
@@ -2072,25 +2062,22 @@ TEMA_KOYU_YENI = ("const koyu=(document.documentElement.dataset.tema?document.do
                   ":!!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches));")
 TEMA_ORTAK_CSS = (
     ".tema-btn{font:inherit;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;"
-    "border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;margin:0 0 6px 8px;vertical-align:middle}"
+    "border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;margin:0 0 14px 0;vertical-align:baseline}"
     ".tema-btn:hover{border-color:var(--muted)}"
+    "html[data-tema=\"light\"] .no{color:#fff}"
     "html[data-tema=\"light\"] #map .leaflet-tile-pane{filter:none!important}"
     "html[data-tema=\"light\"] #map{background:#f3f4f6}"
     "html[data-tema=\"light\"] #map .leaflet-bar a{background:#fff;color:#111827}"
     "html[data-tema=\"dark\"] #map{background:#0f172a}"
     "html[data-tema=\"dark\"] #map .leaflet-bar a{background:#1e293b;color:#e2e8f0}")
 TEMA_REHBER_CSS = (
-    "html[data-tema=\"light\"]{--bg:#f3f4f6;--card:#ffffff;--text:#111827;--muted:#6b7280;--line:#e5e7eb;"
-    "--accent:#2563eb;--accent-soft:rgba(37,99,235,.08);--gold:#d97706;color-scheme:light}"
-    "html[data-tema=\"dark\"]{--bg:#0f172a;--card:#1e293b;--text:#f8fafc;--muted:#94a3b8;--line:#334155;"
-    "--accent:#3b82f6;--accent-soft:rgba(59,130,246,.15);--gold:#fbbf24;color-scheme:dark}")
+    "html[data-tema=\"light\"]{--bg:#f3f4f6;--card:rgba(255,255,255,.92);--text:#111827;--muted:#5b6678;--line:rgba(15,23,42,.12);--accent:#0369a1;--accent-soft:rgba(3,105,161,.09);--gold:#b45309;color-scheme:light}"
+    "html[data-tema=\"dark\"]{--bg:#0b0f17;--card:rgba(26,32,44,.7);--text:#f8fafc;--muted:#94a3b8;--line:rgba(255,255,255,.08);--accent:#38bdf8;--accent-soft:rgba(56,189,248,.14);--gold:#fbbf24;color-scheme:dark}")
 TEMA_POPULER_CSS = (
-    "html[data-tema=\"light\"]{--bg:#fff8ef;--card:#fff;--text:#2b1d12;--muted:#7a6a5c;--line:#f0e1cf;"
-    "--accent:#c2410c;--bar:#fdba74;color-scheme:light}"
-    "html[data-tema=\"dark\"]{--bg:#1a120c;--card:#261a12;--text:#f6eadc;--muted:#b9a592;--line:#3a2a1e;"
-    "--accent:#fb923c;--bar:#9a4a16;color-scheme:dark}")
+    "html[data-tema=\"light\"]{--bg:#f3f4f6;--card:rgba(255,255,255,.92);--text:#111827;--muted:#5b6678;--line:rgba(15,23,42,.12);--accent:#0369a1;--accent-soft:rgba(3,105,161,.09);--gold:#b45309;--bar:#7dd3fc;color-scheme:light}"
+    "html[data-tema=\"dark\"]{--bg:#0b0f17;--card:rgba(26,32,44,.7);--text:#f8fafc;--muted:#94a3b8;--line:rgba(255,255,255,.08);--accent:#38bdf8;--accent-soft:rgba(56,189,248,.14);--gold:#fbbf24;--bar:#0e6a96;color-scheme:dark}")
 TEMA_HEAD_JS = ("<script>/*temaPaketi*/try{var _t=localStorage.getItem('tema');"
-                "if(_t==='dark'||_t==='light')document.documentElement.dataset.tema=_t;}catch(e){}</script>")
+                "document.documentElement.dataset.tema=(_t==='light')?'light':'dark';}catch(e){document.documentElement.dataset.tema='dark';}</script>")
 TEMA_BODY_JS = r"""<script>/*temaPaketi*/
 (function(){
   var d=document.documentElement;
@@ -2325,7 +2312,7 @@ def yer_bul(*sorgular):
     for sorgu in sorgular:
         url = "https://nominatim.openstreetmap.org/search?" + urllib.parse.urlencode(
             {"q": sorgu, "format": "jsonv2", "limit": 1, "accept-language": "tr", "countrycodes": "tr"})
-        istek = urllib.request.Request(url, headers={"User-Agent": "local-radar/1.1"})
+        istek = urllib.request.Request(url, headers={"User-Agent": "local-radar/1.1 (+https://github.com/cisey/local-radar)"})
         try:
             with urllib.request.urlopen(istek, timeout=15) as r:
                 sonuc = json.load(r)
@@ -3069,7 +3056,7 @@ def _overpass_indir(s, w, n, e):
                 istek = urllib.request.Request(
                     sunucu,
                     data=urllib.parse.urlencode({"data": sorgu}).encode(),
-                    headers={"User-Agent": "local-radar/1.1"},
+                    headers={"User-Agent": "local-radar/1.1 (+https://github.com/cisey/local-radar)"},
                 )
                 with urllib.request.urlopen(istek, timeout=20) as r:
                     ham = r.read()

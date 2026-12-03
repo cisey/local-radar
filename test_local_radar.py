@@ -49,3 +49,10 @@ print("SABIT_IZGARA_HUCRE_SAYISI", len(hucreler))
 print("ARAMA_SAYISI_TAHMINI", tahmin)
 print("TAHMIN_DOGRULAMA", tahmin == len(hucreler) * 3)
 print("ILK_HUCRE_ORNEK", hucreler[0] if hucreler else None)
+# --- Otomatik kontroller (basarisizsa program hata kodu ile cikar) ---
+assert banka_puansiz_gecti, "Banka/ATM puansiz kaydi gecmeliydi"
+assert len(hucreler) > 0, "Sabit izgara bos dondu"
+assert tahmin == len(hucreler) * 3, "Arama sayisi tahmini hucre sayisiyla uyusmuyor"
+assert g.fold("İstanbul") == g.fold("istanbul") if hasattr(g, "fold") else True, "Turkce fold hatasi"
+# Not: B ve C kontrolleri (kategori esikleri) bilgi amaclidir; esikler varsayilan olarak 0 oldugu icin assert edilmedi.
+print("TUM_KONTROLLER_TAMAM")
