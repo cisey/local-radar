@@ -805,7 +805,7 @@ def analytics_ekle_hepsine():
 
 
 def en_iyi_ekle_hepsine():
-    """Menü 7: depodaki bütün rehber sayfalarını günceller (En iyi 10 kutusu, adres satırı gizli) ve GitHub'a yükler."""
+    """Menü 4: depodaki bütün rehber sayfalarını güncel şablondan (templates/rehber.html) yeniden üretir ve GitHub'a yükler."""
     if not depo_hazirla():
         print("Depo hazırlanamadı.")
         return
@@ -833,7 +833,7 @@ def en_iyi_ekle_hepsine():
         return
     git(["add", "-A"], cwd=DEPO_KLASORU)
     git(["-c", "user.name=Local Radar", "-c", "user.email=local-radar@users.noreply.github.com",
-         "commit", "-m", "Rehber sayfaları iyileştirildi (sayfalama, favori, kümeli harita, paylaşılabilir link)"], cwd=DEPO_KLASORU)
+         "commit", "-m", "Rehber sayfaları güncel şablondan yeniden üretildi"], cwd=DEPO_KLASORU)
     rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=900)
     if rc != 0:
         git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
@@ -897,12 +897,19 @@ def populer_sayfalar_uret():
     os.makedirs(hedef, exist_ok=True)
     dosyalar = sorted(os.listdir(klasor))
     liste, il_say, ilce_say = [], 0, 0
-    for ad in dosyalar:                      # 1) il sayfaları
+    il_json_dir = os.path.join(DEPO_KLASORU, "data", "iller")
+    for ad in dosyalar:                      # 1) il sayfaları (önce data/iller/*.json, yoksa HTML)
         if not ad.endswith("-Tum-Ilceler.html"):
             continue
         try:
-            with open(os.path.join(klasor, ad), encoding="utf-8") as f:
-                cikti = g.populer_sayfa(f.read(), ad)
+            slug = ad[:-len("-Tum-Ilceler.html")]
+            j_yol = os.path.join(il_json_dir, f"{slug}.json")
+            if os.path.isfile(j_yol):
+                with open(j_yol, encoding="utf-8") as f:
+                    cikti = g.populer_sayfa(json.load(f), ad)
+            else:
+                with open(os.path.join(klasor, ad), encoding="utf-8") as f:
+                    cikti = g.populer_sayfa(f.read(), ad)
             if cikti:
                 cikis = ad.replace("-Tum-Ilceler", "")
                 with open(os.path.join(hedef, cikis), "w", encoding="utf-8") as f:

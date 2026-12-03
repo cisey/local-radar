@@ -55,4 +55,38 @@ assert len(hucreler) > 0, "Sabit izgara bos dondu"
 assert tahmin == len(hucreler) * 3, "Arama sayisi tahmini hucre sayisiyla uyusmuyor"
 assert g.fold("İstanbul") == g.fold("istanbul") if hasattr(g, "fold") else True, "Turkce fold hatasi"
 # Not: B ve C kontrolleri (kategori esikleri) bilgi amaclidir; esikler varsayilan olarak 0 oldugu icin assert edilmedi.
+
+# --- Sablon uretimi ve sayfa_iyilestir kontrolleri ---
+_ornek_veri = {
+    "O": {"Yemek": list(g.YEMEK_ALT_SIRA)},
+    "I": [
+        {"n": "Test Kebap </script>", "p": "4,7", "y": 420, "u": 0, "s": 4.6, "t": "Kebapçı",
+         "a": "Cadde 1", "f": "", "m": "Merkez", "c": "Şehitkamil",
+         "l": "https://www.google.com/maps/place/Test/data=!1s0x1:0x10", "e": 37.06, "b": 37.38, "w": 1,
+         "A": "Yemek", "S": "Döner & Kebap"},
+        {"n": "Test Kebap Tekrar", "p": "4,6", "y": 100, "u": 0, "s": 4.4, "t": "Kebapçı",
+         "a": "Cadde 1", "f": "", "m": "Merkez", "c": "Şehitkamil",
+         "l": "https://www.google.com/maps/place/Test/data=!1s0x1:0x10", "e": 37.06, "b": 37.38, "w": 0,
+         "A": "Yemek", "S": "Döner & Kebap"},
+    ],
+}
+_html = g.render_rehber(_ornek_veri, 'Şehitkamil <script>x</script>', tarih="03.12.2026", seo='<!--seo--><meta name="description" content="test"><!--/seo-->')
+assert "&lt;script&gt;x&lt;/script&gt;" in _html, "Baslik HTML kacisi yapilmamis"
+assert "</script>" not in _html[_html.index("const V="):_html.index(",O=V.O")], "JSON icinde </script> kacisi eksik"
+assert "Test Kebap Tekrar" not in _html, "Ayni mekan kimligi tekillestirilmedi"
+assert '<!--seo--><meta name="description" content="test"><!--/seo-->' in _html, "SEO blogu yerlesmedi"
+assert g.sayfa_iyilestir(_html) == _html, "sayfa_iyilestir idempotent olmali"
+
+_pop_veri = {
+    "il": "Gaziantep",
+    "I": [
+        {"n": f"Usta {i}", "p": "4,7", "y": 100 + i * 50, "u": 0, "s": 4.6, "t": "Kebapçı",
+         "l": f"https://www.google.com/maps/place/Usta{i}/data=!1s0x1:0x{i:x}", "S": "Döner & Kebap"}
+        for i in range(1, 8)
+    ],
+}
+import html as _html
+_pop_html = g.populer_sayfa(_pop_veri, "Gaziantep-Tum-Ilceler.html")
+assert _pop_html and "Gaziantep'te ne yenir" in _html.unescape(_pop_html) and "tema-btn" in _pop_html, "populer_sayfa dict ile uretilemedi"
+
 print("TUM_KONTROLLER_TAMAM")
