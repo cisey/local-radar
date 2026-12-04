@@ -106,4 +106,13 @@ _k_bolum, _k_grup = g.siniflandir("Şampiyon Kokoreç", "Kokoreççi", "")
 assert g.ANA.get(_k_bolum) == "Yemek", f"Kokorecci Yemek olarak siniflandirilmaliydi, donen: {_k_bolum}"
 assert g.yemek_alt({"Yer": "Şampiyon Kokoreç", "Bölüm": _k_bolum, "Tür": "Kokoreççi"}) == "Döner & Kebap"
 
+# --- rehber_verisi_hazirla (Yol B JSON dogruluk kaynagi donusturucusu) kontrolu ---
+_rv = g.rehber_verisi_hazirla(
+    [{"Yer": "Şampiyon Kokoreç", "Bölüm": _k_bolum, "Grup": _k_grup, "Puan": 4.6, "Yorum Sayısı": 95,
+      "Güvenilir Skor": 4.45, "Tür": "Kokoreççi", "İlçe": "Şahinbey",
+      "Harita Linki": "https://www.google.com/maps/place/S/data=!1s0x1:0x99", "Enlem": 37.06, "Boylam": 37.38}],
+    yemek_sadece=True,
+)
+assert len(_rv["I"]) == 1 and _rv["I"][0]["S"] == "Döner & Kebap" and _rv["I"][0]["p"] == "4,6"
+
 print("TUM_KONTROLLER_TAMAM")

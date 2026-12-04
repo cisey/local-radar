@@ -185,15 +185,33 @@ def rapor(rehber_klasoru, il_ilce, dosya_haritasi, cikti_klasoru=None):
         for ilce in ilces:
             site_anahtarlar[ilce_anahtar(il, ilce)] = (il, ilce)
 
-    dosyalar = sorted(x for x in os.listdir(rehber_klasoru) if x.lower().endswith(".html"))
+    depo_kok = os.path.dirname(os.path.abspath(rehber_klasoru.rstrip("\\/")))
+    il_json_klasor = os.path.join(depo_kok, "data", "iller")
+    json_kayitlar = None
+    if os.path.isdir(il_json_klasor) and any(x.endswith(".json") for x in os.listdir(il_json_klasor)):
+        if depo_kok not in sys.path:
+            sys.path.insert(0, depo_kok)
+        try:
+            import ortak as _ortak
+            json_kayitlar = [(ad, v.get("I", [])) for ad, _m, v in _ortak.rehberleri_oku(il_json_klasor)]
+        except Exception:
+            json_kayitlar = None
+
     havuz = {}                                       # yer_id -> kayıt
     dosya_ozet = {}                                  # dosya -> sayaçlar
     il_atlayan = collections.Counter()
     olc = collections.Counter()                      # ic / yakin / orta / uzak
     uzaklar = []
-    print(f"{len(dosyalar)} rehber taranıyor...")
-    for n, ad in enumerate(dosyalar, 1):
-        kayitlar = rehber_oku(os.path.join(rehber_klasoru, ad))
+    if json_kayitlar is not None:
+        kaynak_iter = json_kayitlar
+        toplam_rehber = len(json_kayitlar)
+        print(f"{toplam_rehber} rehber (data/iller/*.json katmanından) taranıyor...")
+    else:
+        dosyalar = sorted(x for x in os.listdir(rehber_klasoru) if x.lower().endswith(".html"))
+        kaynak_iter = ((ad, rehber_oku(os.path.join(rehber_klasoru, ad))) for ad in dosyalar)
+        toplam_rehber = len(dosyalar)
+        print(f"{toplam_rehber} rehber taranıyor...")
+    for n, (ad, kayitlar) in enumerate(kaynak_iter, 1):
         if not kayitlar:
             continue
         tum_il = ad.endswith("-Tum-Ilceler.html")
@@ -230,7 +248,7 @@ def rapor(rehber_klasoru, il_ilce, dosya_haritasi, cikti_klasoru=None):
                               "kaynak": ad}
         dosya_ozet[ad] = s
         if n % 50 == 0:
-            print(f"   {n}/{len(dosyalar)}")
+            print(f"   {n}/{toplam_rehber}")
 
     # havuzdaki gerçek ilçe sayıları
     sayac = collections.Counter(ilce_anahtar(v["il"], v["ilce"]) for v in havuz.values() if v["k"] != "uzak")

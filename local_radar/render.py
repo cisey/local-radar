@@ -251,7 +251,8 @@ def populer_sayfa(h, dosya_adi, ad=None, ust=None, seo=""):
     )
 
 
-def html_yaz(kayitlar, ayar, yol, sade=False, yemek_sadece=False, alisveris_acik=True):
+def rehber_verisi_hazirla(kayitlar, yemek_sadece=False, alisveris_acik=True):
+    """Ham mekan satırlarını (`Yer`, `Puan`, ...) şablon/JSON uyumlu `{"O": ..., "I": [...]}` sözlüğüne çevirir."""
     ogeler = []
     kasap_var = False
     balik_var = False
@@ -294,5 +295,9 @@ def html_yaz(kayitlar, ayar, yol, sade=False, yemek_sadece=False, alisveris_acik
             O["Yemek"].append("Kasap")
         if balik_var:
             O["Yemek"].append(BALIK_ALT)
-    veri = {"O": O, "I": ogeler}
+    return _veri_temizle({"O": O, "I": ogeler})
+
+
+def html_yaz(kayitlar, ayar, yol, sade=False, yemek_sadece=False, alisveris_acik=True):
+    veri = rehber_verisi_hazirla(kayitlar, yemek_sadece=yemek_sadece, alisveris_acik=alisveris_acik)
     html_veriden_yaz(veri, ayar["baslik"], yol)

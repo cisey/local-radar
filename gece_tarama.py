@@ -402,51 +402,139 @@ def depo_hazirla(etkilesim=False):
     return True
 
 
-def yukle(slug, html_yolu):
-    """HTML'yi depoya kopyalar, commit'ler, GitHub'a gönderir. Başarılıysa True."""
-    if not depo_hazirla():
-        return False
-    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-    hedef_klasor = os.path.join(DEPO_KLASORU, DEPO_ALT_KLASOR) if DEPO_ALT_KLASOR else DEPO_KLASORU
-    try:
-        os.makedirs(hedef_klasor, exist_ok=True)
-        hedef = os.path.join(hedef_klasor, slug + ".html")
-        with open(html_yolu, encoding="utf-8") as _f:
-            _h = _f.read()
-        _h = g.sayfa_iyilestir(_h)
-        if GA_KODU and GA_KODU not in _h:
-            _etiket = ('<script async src="https://www.googletagmanager.com/gtag/js?id=' + GA_KODU + '"></script>'
-                       '<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}'
-                       "gtag('js',new Date());gtag('config','" + GA_KODU + "');</script>")
-            _h = _h.replace("<head>", "<head>" + _etiket, 1) if "<head>" in _h else _etiket + _h
-        with open(hedef, "w", encoding="utf-8") as _f:
-            _f.write(_h)
-    except Exception as e:
-        log(f"   Dosya kopyalanamadı: {e}")
-        return False
-    git(["add", (DEPO_ALT_KLASOR + "/" if DEPO_ALT_KLASOR else "") + slug + ".html"], cwd=DEPO_KLASORU)
+def _depo_modulleri():
+    """`LocalRadar` deposundaki `ortak`, `veri_cikar` ve `rehber_uret` modüllerini yükler."""
+    if DEPO_KLASORU not in sys.path:
+        sys.path.insert(0, DEPO_KLASORU)
+    import ortak as _ortak
+    import veri_cikar as _vc
+    import rehber_uret as _ru
+    return _ortak, _vc, _ru
+
+
+def _git_json_gonder(dosya_yollari, mesaj):
+    """Yalnızca belirtilen JSON/şablon dosyalarını commit edip GitHub'a gönderir (`git add -A` kullanmaz)."""
+    mevcutlar = [p for p in dosya_yollari if os.path.exists(os.path.join(DEPO_KLASORU, p))]
+    if not mevcutlar:
+        return True
+    git(["add", "--"] + mevcutlar, cwd=DEPO_KLASORU)
+    rc_fark, _ = git(["diff", "--cached", "--quiet"], cwd=DEPO_KLASORU)
+    if rc_fark == 0:
+        log("   Değişen JSON verisi yok, yükleme atlandı.")
+        return True
     git(["-c", "user.name=Local Radar", "-c", "user.email=local-radar@users.noreply.github.com",
-         "commit", "-m", f"{slug} rehberi eklendi/güncellendi"], cwd=DEPO_KLASORU)
-    rc, out = git(["push"], cwd=DEPO_KLASORU)
+         "commit", "-m", mesaj], cwd=DEPO_KLASORU)
+    rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=600)
     if rc != 0:
         git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-        rc, out = git(["push"], cwd=DEPO_KLASORU)
+        rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=600)
     if rc != 0:
         log(f"   GitHub'a yüklenemedi: {out[:300]}")
         return False
-    log(f"   ✔ GitHub'a yüklendi: {slug}.html")
     return True
 
 
-def bekleyenleri_yukle(durum):
-    for slug, yol in list(durum["yuklenmemis"].items()):
-        if os.path.exists(yol) and yukle(slug, yol):
-            durum["yuklenmemis"].pop(slug, None)
+def _html_yukleme_kaydi_oku(slug, html_yolu, _ortak):
+    dosya_adi = slug if slug.lower().endswith(".html") else (slug + ".html")
+    il_slug, il_adi, ilce_adi, tur = _ortak.rehber_il_ilce_bul(dosya_adi)
+    if not il_slug:
+        bul = il_bul(slug.replace("-Tum-Ilceler", ""))
+        if not bul:
+            return None
+        il_slug, il_adi = _temiz(bul), bul
+        tur = "tum" if dosya_adi.endswith("-Tum-Ilceler.html") else "ilce"
+        ilce_adi = None if tur == "tum" else slug.split("_")[-1]
+    ad, baslik, tarih, boyut_kb, v_dict = _ortak.html_meta_ve_v_oku(html_yolu)
+    if v_dict is None:
+        return None
+    return {
+        "slug": slug,
+        "dosya": dosya_adi,
+        "il_slug": il_slug,
+        "il_adi": il_adi,
+        "ilce": ilce_adi,
+        "tur": tur,
+        "ad": ad or (il_adi if tur == "tum" else (ilce_adi or slug)),
+        "baslik": baslik or (f"{il_adi} · Tüm İlçeler" if tur == "tum" else f"{ilce_adi or slug} · Local Radar"),
+        "tarih": tarih or time.strftime("%d.%m.%Y"),
+        "boyut_kb": boyut_kb,
+        "V": v_dict,
+    }
+
+
+def yukle(slug, html_yolu):
+    """Tek bir yerel HTML çıktısındaki veriyi `LocalRadar/data/iller/<Il>.json` katmanına işler ve GitHub'a gönderir."""
+    durum_gecici = {"yuklenmemis": {slug: html_yolu}}
+    return bekleyenleri_yukle(durum_gecici, kaydet=False)
+
+
+def bekleyenleri_yukle(durum, kaydet=True):
+    """Bekleyen tüm il/ilçe tarama çıktılarını tek bir JSON + Git commit'inde birleştirip gönderir."""
+    bekleyen = [(s, y) for s, y in list(durum["yuklenmemis"].items()) if os.path.exists(y)]
+    if not bekleyen:
+        return True
+    if not depo_hazirla():
+        return False
+    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    try:
+        _ortak, _vc, _ = _depo_modulleri()
+    except Exception as e:
+        log(f"   LocalRadar veri modülleri yüklenemedi: {e}")
+        return False
+
+    il_gruplari = {}
+    islenen_sluglar = []
+    for slug, yol in bekleyen:
+        try:
+            k = _html_yukleme_kaydi_oku(slug, yol, _ortak)
+        except Exception as e:
+            log(f"   Veri okunamadı ({slug}): {e}")
+            continue
+        if not k:
+            log(f"   Eşleştirilemeyen veya bozuk çıktı atlandı: {slug}")
+            continue
+        gr = il_gruplari.setdefault((k["il_slug"], k["il_adi"]), {"tum": None, "ilceler": []})
+        if k["tur"] == "tum":
+            gr["tum"] = k
+        else:
+            gr["ilceler"].append(k)
+        islenen_sluglar.append(slug)
+
+    if not islenen_sluglar:
+        return False
+
+    degisen_jsonlar = []
+    for (il_slug, il_adi), gr in il_gruplari.items():
+        try:
+            _vc.il_json_guncelle(
+                il_slug,
+                il_adi=il_adi,
+                tum_guncelleme=gr["tum"],
+                ilce_guncellemeleri=gr["ilceler"],
+                indeks_guncelle=False,
+            )
+            degisen_jsonlar.append(f"data/iller/{il_slug}.json")
+        except Exception as e:
+            log(f"   JSON verisi güncellenemedi ({il_adi}): {e}")
+            return False
+
+    _vc.indeks_jsonlardan_uret(indeks_guncelle=True)
+    etiket = ", ".join(islenen_sluglar[:4]) + (f" +{len(islenen_sluglar) - 4}" if len(islenen_sluglar) > 4 else "")
+    hedefler = degisen_jsonlar + ["data/ilce_listesi.json", "rehberler.json", "ozet.json"]
+    if not _git_json_gonder(hedefler, f"{etiket} verisi güncellendi (JSON)"):
+        return False
+
+    for slug in islenen_sluglar:
+        durum["yuklenmemis"].pop(slug, None)
+        if kaydet:
             durum_yaz(durum)
+        log(f"   ✔ GitHub JSON katmanına yüklendi: {slug}")
+        if kaydet:
             adet = ADETLER.get(slug)
             telegram(f"✅ {slug.replace('-Tum-Ilceler', ' · Tüm İlçeler (birleşik)').replace('_', ' ')} GitHub'a yüklendi"
                      + (f" ({adet} yer)" if adet is not None else "")
                      + f"\n{SITE_ADRESI}/rehberler/{slug}.html")
+    return True
 
 
 # ---------- İl bazında birleşik rehber ("Hatay · Tüm İlçeler") ----------
@@ -519,13 +607,16 @@ def _atayici():
 
 
 def _satirlar_oku(slug, yol):
-    if slug not in _SATIR_ONBELLEK:
+    mtime = os.path.getmtime(yol)
+    kayit = _SATIR_ONBELLEK.get(slug)
+    if kayit is None or kayit[0] != yol or kayit[1] != mtime:
         rows = json.load(open(yol, encoding="utf-8"))
         for r in rows:
             if r.get("_puansiz"):
                 r["Puan"], r["Yorum Sayısı"], r["Güvenilir Skor"] = 0.0, 0, 0.0
-        _SATIR_ONBELLEK[slug] = rows
-    return _SATIR_ONBELLEK[slug]
+        _SATIR_ONBELLEK[slug] = (yol, mtime, rows)
+        _CAPRAZ["hazir"] = False
+    return _SATIR_ONBELLEK[slug][2]
 
 
 def _capraz_hazirla():
@@ -640,44 +731,42 @@ def ilce_rehberlerini_duzelt():
     import ilce_ata
     git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
     _capraz_hazirla()
-    klasor = os.path.join(DEPO_KLASORU, DEPO_ALT_KLASOR) if DEPO_ALT_KLASOR else DEPO_KLASORU
+    _ortak, _vc, _ = _depo_modulleri()
     hedef_klasor = os.path.join(g.KLASOR_CIKTILAR, "duzeltilmis")
     os.makedirs(hedef_klasor, exist_ok=True)
     harita = _ilce_dosya_haritasi(merkez=True)
+
+    mevcut_rehberler = {}
+    for d_adi, meta, v_dict in _ortak.rehberleri_oku(_ortak.DATA_IL_KLASOR):
+        if not d_adi.endswith("-Tum-Ilceler.html") and d_adi in harita:
+            mevcut_rehberler[d_adi] = (meta, v_dict)
+
     uretilen, atlanan, satirlar = {}, [], []
-    for ad in sorted(os.listdir(klasor)):
-        if not ad.endswith(".html") or ad.endswith("-Tum-Ilceler.html") or ad not in harita:
-            continue
+    for ad in sorted(mevcut_rehberler, key=str.lower):
+        meta, eski_v = mevcut_rehberler[ad]
         il, ilce = harita[ad]
         anahtar = (_nrm(il), ilce_ata.ilce_anahtar(il, ilce))
         rows = [dict(r, **{"İlçe": r["_gilce"]}) for r in _CAPRAZ["havuz"].get(anahtar, {}).values()]
-        try:
-            eski = open(os.path.join(klasor, ad), encoding="utf-8").read()
-            V = json.JSONDecoder().raw_decode(eski[eski.index("const V=") + 8:])[0]
-            eski_say = len(V.get("I", []))
-            kategoriler = list(V.get("O", {}).keys())
-            bm = re.search(r"<title>(.*?)</title>", eski)
-            baslik = bm.group(1) if bm else f"{ilce} · Local Radar"
-        except Exception:
-            satirlar.append(f"{ad}: eski dosya okunamadı, atlandı")
-            continue
+        eski_say = len(eski_v.get("I", []))
+        kategoriler = list(eski_v.get("O", {}).keys())
+        baslik = meta.get("baslik") or f"{ilce} · Local Radar"
         if not rows:
             atlanan.append(ad)
             satirlar.append(f"{ad}: {eski_say} -> 0  (bu ilçede mekan bulunamadı, DOKUNULMADI)")
             continue
         yol = os.path.join(hedef_klasor, ad)
-        g.html_yaz(rows, {"baslik": baslik}, yol, yemek_sadece=(kategoriler == ["Yemek"]),
-                   alisveris_acik=("Alışveriş" in kategoriler))
-        try:
-            h = open(yol, encoding="utf-8").read()
-            yeni_say = len(json.JSONDecoder().raw_decode(h[h.index("const V=") + 8:])[0].get("I", []))
-        except Exception:
-            yeni_say = len(rows)
-        if yeni_say < 20 and eski_say >= 20:               # içi boşalacak rehberi bozma; elle bakılsın / yeniden taransın
+        yeni_v = g.rehber_verisi_hazirla(
+            rows,
+            yemek_sadece=(kategoriler == ["Yemek"]),
+            alisveris_acik=("Alışveriş" in kategoriler),
+        )
+        g.html_veriden_yaz(yeni_v, baslik, yol)
+        yeni_say = len(yeni_v.get("I", []))
+        if yeni_say < 20 and eski_say >= 20:
             atlanan.append(ad)
             satirlar.append(f"{ad}: {eski_say} -> {yeni_say}  (DOKUNULMADI: gerçek ilçesinde 20'den az mekan var, yeniden taranmalı)")
             continue
-        uretilen[ad] = yol
+        uretilen[ad] = (il, ilce, baslik, yeni_v)
         satirlar.append(f"{ad}: {eski_say} -> {yeni_say}" + ("   (20'nin altında)" if yeni_say < 20 else ""))
     rapor_yolu = os.path.join(KLASOR, "ilce_duzeltme_raporu.txt")
     with open(rapor_yolu, "w", encoding="utf-8") as f:
@@ -687,34 +776,36 @@ def ilce_rehberlerini_duzelt():
     print(f"Eski -> yeni sayılar: {rapor_yolu}")
     if not uretilen:
         return
-    if input("\nBunlar GitHub'a yüklensin mi? (e/h): ").strip().lower() not in ("e", "evet"):
+    if input("\nBunlar GitHub JSON katmanına yüklensin mi? (e/h): ").strip().lower() not in ("e", "evet"):
         print("Yüklenmedi. Beğenmezsen hiçbir şey değişmedi.")
         return
     git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-    for ad, yol in uretilen.items():
-        h = g.sayfa_iyilestir(open(yol, encoding="utf-8").read())
-        if GA_KODU and GA_KODU not in h:
-            et = ('<script async src="https://www.googletagmanager.com/gtag/js?id=' + GA_KODU + '"></script>'
-                  '<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}'
-                  "gtag('js',new Date());gtag('config','" + GA_KODU + "');</script>")
-            h = h.replace("<head>", "<head>" + et, 1) if "<head>" in h else et + h
-        with open(os.path.join(klasor, ad), "w", encoding="utf-8") as f:
-            f.write(h)
-    git(["add", "-A"], cwd=DEPO_KLASORU)
-    git(["-c", "user.name=Local Radar", "-c", "user.email=local-radar@users.noreply.github.com",
-         "commit", "-m", "İlçe rehberleri gerçek ilçe sınırlarına göre yeniden kuruldu"], cwd=DEPO_KLASORU)
-    rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=900)
-    if rc != 0:
-        git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-        rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=900)
-    print("GitHub'a yüklendi." if rc == 0 else f"Yüklenemedi: {out[:300]}")
-    if rc == 0:
-        print("\n'Neler yenir?' sayfaları yenileniyor...")
-        populer_sayfalar_uret()
+    il_bazli = {}
+    tarih = time.strftime("%d.%m.%Y")
+    for ad, (il, ilce, baslik, yeni_v) in uretilen.items():
+        il_slug = _temiz(il)
+        il_bazli.setdefault((il_slug, il), []).append({
+            "dosya": ad,
+            "ilce": ilce,
+            "ad": ilce,
+            "baslik": baslik,
+            "tarih": tarih,
+            "V": yeni_v,
+        })
+    degisen_jsonlar = []
+    for (il_slug, il_adi), guncellemeler in il_bazli.items():
+        _vc.il_json_guncelle(il_slug, il_adi=il_adi, ilce_guncellemeleri=guncellemeler, indeks_guncelle=False)
+        degisen_jsonlar.append(f"data/iller/{il_slug}.json")
+    _vc.indeks_jsonlardan_uret(indeks_guncelle=True)
+    ok = _git_json_gonder(
+        degisen_jsonlar + ["data/ilce_listesi.json", "rehberler.json", "ozet.json"],
+        "İlçe rehberleri gerçek ilçe sınırlarına göre güncellendi (JSON)",
+    )
+    print("GitHub'a yüklendi." if ok else "Yükleme başarısız.")
 
 
-def il_birlestir_ve_yukle(il, durum):
-    """Gece döngüsünden çağrılır: ilin birleşik rehberini yeniler, GitHub'a gönderir."""
+def il_birlestir_kuyruga_ekle(il, durum):
+    """İlin birleşik rehberini yerelde hazırlar ve `durum['yuklenmemis']` kuyruğuna ekler."""
     if _nrm(il) in {_nrm(x) for x in MANUEL_TUM_KORU}:
         return
     try:
@@ -726,17 +817,27 @@ def il_birlestir_ve_yukle(il, durum):
         ADETLER[slug_b] = adet
         durum["yuklenmemis"][slug_b] = os.path.abspath(yol_b)
         durum_yaz(durum)
-        bekleyenleri_yukle(durum)
     except Exception:
         log(f"   {il} birleşik rehberi hazırlanamadı (ilçe taramaları etkilenmedi):\n" + traceback.format_exc())
 
 
+def il_birlestir_ve_yukle(il, durum):
+    """Gece döngüsünden çağrılır: ilin birleşik rehberini yeniler, GitHub'a gönderir."""
+    il_birlestir_kuyruga_ekle(il, durum)
+    bekleyenleri_yukle(durum)
+
+
 def tum_illeri_birlestir():
-    """Menü 5: şimdiye kadar taranan bütün illerin birleşik rehberlerini bir kerede üretir ve yükler."""
-    _SESSIZ["acik"] = True      # 30'a yakın Telegram mesajı gitmesin
-    durum = durum_oku()
+    """Menü 3: şimdiye kadar taranan bütün illerin birleşik verisini `data/iller/*.json` katmanında günceller ve yükler."""
+    if not depo_hazirla():
+        print("Depo hazırlanamadı.")
+        return
+    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    _ortak, _vc, _ = _depo_modulleri()
+    _SESSIZ["acik"] = True
     iller = sorted({il_bul(s) for s in tarama_klasorleri() if il_bul(s)}, key=lambda x: _nrm(x))
-    hazir = 0
+    degisen_jsonlar = []
+    tarih = time.strftime("%d.%m.%Y")
     for il in iller:
         if _nrm(il) in {_nrm(x) for x in MANUEL_TUM_KORU}:
             print(f"{il}: elle yaptığın dosya korundu, atlandı.")
@@ -750,15 +851,32 @@ def tum_illeri_birlestir():
             print(f"{il}: tek ilçe var, birleşik rehber gerekmiyor.")
             continue
         slug_b, yol_b, adet = b
-        print(f"{il}: {adet} yer, birleşik rehber hazır.")
-        durum["yuklenmemis"][slug_b] = os.path.abspath(yol_b)
-        durum_yaz(durum)
-        hazir += 1
-    if hazir:
+        ad, baslik, tar, boyut_kb, v_dict = _ortak.html_meta_ve_v_oku(yol_b)
+        il_slug = _temiz(il)
+        _vc.il_json_guncelle(
+            il_slug,
+            il_adi=il,
+            tum_guncelleme={
+                "dosya": slug_b + ".html",
+                "ad": ad or il,
+                "baslik": baslik or f"{il} · Tüm İlçeler",
+                "tarih": tar or tarih,
+                "boyut_kb": boyut_kb,
+                "V": v_dict,
+            },
+            indeks_guncelle=False,
+        )
+        degisen_jsonlar.append(f"data/iller/{il_slug}.json")
+        print(f"{il}: {adet} yer -> data/iller/{il_slug}.json güncellendi.")
+    if degisen_jsonlar:
+        _vc.indeks_jsonlardan_uret(indeks_guncelle=True)
         print("\nGitHub'a yükleniyor...")
-        bekleyenleri_yukle(durum)
+        _git_json_gonder(
+            degisen_jsonlar + ["data/ilce_listesi.json", "rehberler.json", "ozet.json"],
+            f"{len(degisen_jsonlar)} ilin birleşik verisi güncellendi (JSON)",
+        )
     _SESSIZ["acik"] = False
-    print(f"\nBitti. {hazir} ilin birleşik rehberi hazırlandı.")
+    print(f"\nBitti. {len(degisen_jsonlar)} ilin birleşik verisi hazırlandı.")
 
 
 def analytics_ekle_hepsine():
@@ -805,40 +923,28 @@ def analytics_ekle_hepsine():
 
 
 def en_iyi_ekle_hepsine():
-    """Menü 4: depodaki bütün rehber sayfalarını güncel şablondan (templates/rehber.html) yeniden üretir ve GitHub'a yükler."""
+    """Menü 4: şablonları (`templates/`) LocalRadar deposuna senkronize eder ve yerel önizleme HTML'lerini derler."""
     if not depo_hazirla():
         print("Depo hazırlanamadı.")
         return
     git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-    klasor = os.path.join(DEPO_KLASORU, DEPO_ALT_KLASOR) if DEPO_ALT_KLASOR else DEPO_KLASORU
-    eklenen = atlanan = 0
-    for ad in sorted(os.listdir(klasor)):
-        if not ad.lower().endswith(".html") or ad.lower() == "index.html":
-            continue
-        yol = os.path.join(klasor, ad)
-        try:
-            with open(yol, encoding="utf-8") as f:
-                h = f.read()
-            yeni = g.sayfa_iyilestir(h)
-            if yeni == h:
-                atlanan += 1
-                continue
-            with open(yol, "w", encoding="utf-8") as f:
-                f.write(yeni)
-            eklenen += 1
-        except Exception as e:
-            print(f"{ad}: atlandı ({e})")
-    print(f"{eklenen} sayfa güncellendi, {atlanan} sayfada zaten güncel ya da uygun değildi.")
-    if not eklenen:
-        return
-    git(["add", "-A"], cwd=DEPO_KLASORU)
-    git(["-c", "user.name=Local Radar", "-c", "user.email=local-radar@users.noreply.github.com",
-         "commit", "-m", "Rehber sayfaları güncel şablondan yeniden üretildi"], cwd=DEPO_KLASORU)
-    rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=900)
-    if rc != 0:
-        git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-        rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=900)
-    print("GitHub'a yüklendi." if rc == 0 else f"Yükleme başarısız: {out[:300]}")
+    hedef_sablon = os.path.join(DEPO_KLASORU, "templates")
+    os.makedirs(hedef_sablon, exist_ok=True)
+    senkron = []
+    for s_ad in ("rehber.html", "populer.html"):
+        kaynak = os.path.join(g.SABLON_KLASORU, s_ad)
+        hedef = os.path.join(hedef_sablon, s_ad)
+        if os.path.isfile(kaynak):
+            shutil.copyfile(kaynak, hedef)
+            senkron.append(f"templates/{s_ad}")
+    _, _, _ru = _depo_modulleri()
+    r_say, _, _ = _ru.derle(rehber_uret_aktif=True, populer_uret_aktif=False, indeks_guncelle=True)
+    print(f"Şablonlar senkronize edildi; yerelde {r_say} rehber HTML güncel şablondan derlendi.")
+    ok = _git_json_gonder(
+        senkron + ["data/ilce_listesi.json", "rehberler.json", "ozet.json"],
+        "Rehber şablonları ve dizin güncellendi",
+    )
+    print("GitHub kontrolü tamamlandı." if ok else "GitHub yüklemesi başarısız.")
 
 
 # Bir ilçe için "Neler yenir?" sayfası şu durumlarda üretilir (hangisi sağlanırsa):
@@ -881,88 +987,42 @@ def _ilce_dosya_haritasi(merkez=False):
         for ilce in ilceler:
             harita[slug_yap(ilce, il) + ".html"] = (il, ilce)
             harita.setdefault(eski_slug(ilce, il) + ".html", (il, ilce))
+            harita.setdefault(f"{_temiz(il)}-{_temiz(ilce)}.html", (il, ilce))
         if merkez and "Merkez" in ilceler:
             harita.setdefault(_temiz(il) + ".html", (il, "Merkez"))
     return harita
 
 
 def populer_sayfalar_uret():
-    """'Neler yenir?' sayfaları: her il için + büyük ilçeler için (populer/ klasörü) ve GitHub'a yükler."""
+    """'Neler yenir?' sayfalarını `LocalRadar/data/iller/*.json` kaynağından yerel olarak derler (`rehber_uret.py`)."""
     if not depo_hazirla():
         print("Depo hazırlanamadı.")
         return
     git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-    klasor = os.path.join(DEPO_KLASORU, DEPO_ALT_KLASOR) if DEPO_ALT_KLASOR else DEPO_KLASORU
-    hedef = os.path.join(DEPO_KLASORU, "populer")
-    os.makedirs(hedef, exist_ok=True)
-    dosyalar = sorted(os.listdir(klasor))
-    liste, il_say, ilce_say = [], 0, 0
-    il_json_dir = os.path.join(DEPO_KLASORU, "data", "iller")
-    for ad in dosyalar:                      # 1) il sayfaları (önce data/iller/*.json, yoksa HTML)
-        if not ad.endswith("-Tum-Ilceler.html"):
-            continue
-        try:
-            slug = ad[:-len("-Tum-Ilceler.html")]
-            j_yol = os.path.join(il_json_dir, f"{slug}.json")
-            if os.path.isfile(j_yol):
-                with open(j_yol, encoding="utf-8") as f:
-                    cikti = g.populer_sayfa(json.load(f), ad)
-            else:
-                with open(os.path.join(klasor, ad), encoding="utf-8") as f:
-                    cikti = g.populer_sayfa(f.read(), ad)
-            if cikti:
-                cikis = ad.replace("-Tum-Ilceler", "")
-                with open(os.path.join(hedef, cikis), "w", encoding="utf-8") as f:
-                    f.write(cikti)
-                liste.append(ad)
-                il_say += 1
-        except Exception as e:
-            print(f"{ad}: atlandı ({e})")
-    harita = _ilce_dosya_haritasi()
-    atla = {"index.html", "harita.html", "bolge.html", "puanlama.html"}
-    yazilan_adlar = {x.replace("-Tum-Ilceler", "") for x in liste}
-    for ad in dosyalar:                      # 2) büyük ilçe sayfaları
-        if not ad.endswith(".html") or ad.endswith("-Tum-Ilceler.html") or ad in atla or ad not in harita:
-            continue
-        if ad in yazilan_adlar:              # il sayfasıyla aynı ad: il sayfası kalsın
-            continue
-        try:
-            with open(os.path.join(klasor, ad), encoding="utf-8") as f:
-                h = f.read()
-            if not _populer_ilce_uygun(h, ad):
-                continue
-            il, ilce = harita[ad]
-            cikti = g.populer_sayfa(h, ad, ad=ilce, ust=il)
-            if cikti:
-                with open(os.path.join(hedef, ad), "w", encoding="utf-8") as f:
-                    f.write(cikti)
-                liste.append(ad)
-                ilce_say += 1
-        except Exception as e:
-            print(f"{ad}: atlandı ({e})")
-    with open(os.path.join(DEPO_KLASORU, "populer.json"), "w", encoding="utf-8") as f:
-        json.dump(liste, f, ensure_ascii=False)
+    kaynak_sablon = os.path.join(g.SABLON_KLASORU, "populer.html")
+    hedef_sablon = os.path.join(DEPO_KLASORU, "templates", "populer.html")
+    os.makedirs(os.path.dirname(hedef_sablon), exist_ok=True)
+    if os.path.isfile(kaynak_sablon):
+        shutil.copyfile(kaynak_sablon, hedef_sablon)
+    _, _, _ru = _depo_modulleri()
+    _, il_say, ilce_say = _ru.derle(rehber_uret_aktif=False, populer_uret_aktif=True, indeks_guncelle=False)
     print(f"{il_say} il + {ilce_say} ilçe için 'Neler yenir?' sayfası üretildi (populer/ klasörü).")
-    if not liste:
-        return
-    git(["add", "-A"], cwd=DEPO_KLASORU)
-    git(["-c", "user.name=Local Radar", "-c", "user.email=local-radar@users.noreply.github.com",
-         "commit", "-m", "Neler yenir? popüler yerler sayfaları"], cwd=DEPO_KLASORU)
-    rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=900)
-    if rc != 0:
-        git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-        rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=900)
-    print("GitHub'a yüklendi." if rc == 0 else f"Yükleme başarısız: {out[:300]}")
+    _git_json_gonder(["templates/populer.html", "populer.json"], "Neler yenir? şablonu ve dizini güncellendi")
 
 
 def eksik_illeri_listele():
-    """Menü 9: 'Tüm İlçeler' rehberi henüz olmayan illeri ve her biri için taranmış/taranmamış ilçeleri yazar."""
+    """Menü 6: 'Tüm İlçeler' rehberi henüz olmayan illeri ve her biri için taranmış/taranmamış ilçeleri yazar."""
     if not depo_hazirla():
         print("Depo hazırlanamadı.")
         return
     git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-    klasor = os.path.join(DEPO_KLASORU, DEPO_ALT_KLASOR) if DEPO_ALT_KLASOR else DEPO_KLASORU
-    dosyalar = {x.lower() for x in os.listdir(klasor)}
+    ilce_listesi_yol = os.path.join(DEPO_KLASORU, "data", "ilce_listesi.json")
+    if os.path.isfile(ilce_listesi_yol):
+        with open(ilce_listesi_yol, encoding="utf-8") as fh:
+            dosyalar = {r["f"].lower() for r in json.load(fh).get("rehberler", [])}
+    else:
+        klasor = os.path.join(DEPO_KLASORU, DEPO_ALT_KLASOR) if DEPO_ALT_KLASOR else DEPO_KLASORU
+        dosyalar = {x.lower() for x in os.listdir(klasor)} if os.path.isdir(klasor) else set()
     eksik = [il for il in IL_ILCE if (_temiz(il) + "-Tum-Ilceler.html").lower() not in dosyalar]
     print(f"\n{len(IL_ILCE) - len(eksik)} ilin 'Tüm İlçeler' rehberi var, {len(eksik)} ilin yok.\n")
     for il in eksik:
@@ -1159,8 +1219,8 @@ def gece_calistir():
             ADETLER[slug] = ozet["adet"]
             durum["yuklenmemis"][slug] = ozet["html"]
             durum_yaz(durum)
+            il_birlestir_kuyruga_ekle(il, durum)  # ilin birleşik verisini de hazırla; ikisi tek commit'te gider
             bekleyenleri_yukle(durum)
-            il_birlestir_ve_yukle(il, durum)      # ilin "Tüm İlçeler" birleşik rehberini güncelle
         bekleyenleri_yukle(durum)
         if HEPSI_SONUNDA_YENILE and bu_calismada_biten and not bitis_mi():
             try:
