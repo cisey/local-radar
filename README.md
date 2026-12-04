@@ -69,26 +69,27 @@ python gece_tarama.py
 
 **What it does for each district**
 
-- Scans the area, builds the HTML guide from `templates/rehber.html`, and uploads it to your GitHub Pages repo
-- Rebuilds the province's merged **"All Districts"** guide (the same place appears once)
+- Scans the area, builds a local HTML preview under `output/`, and updates the province's **Schema v2 JSON** (`data/iller/<Province>.json`) in your GitHub Pages repo
+- Rebuilds the province's merged **"All Districts"** dataset (the same place appears once) and pushes both district + merged updates in a single commit
+- GitHub Actions (`site_derle.py` → `deploy-pages.yml`) automatically compiles all HTML guides, "What to eat?" pages, discovery pages, and SEO/sitemap and publishes them to GitHub Pages
 - Resumes an interrupted district where it stopped
 - Skips search cells scanned in the last 60 days (`TEKRAR_ONLEME_GUN`)
 - If Google blocks the session, waits and retries instead of crashing
-- Optionally sends Telegram notifications and adds Google Analytics if configured in `ayarlar.json`
+- Optionally sends Telegram notifications if configured in `ayarlar.json`
 
 **Menu**
 
 | Key | Action |
 |-----|--------|
 | 1 | Start the night scan |
-| 2 | Run all updates (merged guides, "What to eat?" pages) and upload |
-| 3 | Build every province's merged **"All Districts"** guide and upload |
-| 4 | Rebuild all existing guide pages from the current template (`templates/rehber.html`) and upload |
-| 5 | Rebuild the **"What to eat?"** (`populer/`) pages (reads `data/iller/*.json` when available) and upload |
+| 2 | Run all updates (merged province JSONs + template sync) and upload |
+| 3 | Rebuild every province's merged **"All Districts"** JSON dataset and upload |
+| 4 | Sync HTML templates (`templates/`) to the Pages repo, build local preview HTMLs, and upload |
+| 5 | Sync `populer.html` template and build local **"What to eat?"** (`populer/`) previews from `data/iller/*.json` |
 | 6 | List provinces/districts that are still missing |
 | 7 | Setup and tests (GitHub login, Telegram message, chat id) |
-| 8 | **District assignment report** (read-only; writes `ilce_rapor.txt`) |
-| 9 | **Rebuild district guides** with true district assignment (preview first, asks before upload) |
+| 8 | **District assignment report** (read-only from `data/iller/*.json`; writes `ilce_rapor.txt`) |
+| 9 | **Rebuild district guides** with true district assignment (local HTML preview first, pushes JSON after confirmation) |
 | 0 | Exit |
 
 The menu returns after every action, so you can run several steps in a row.
