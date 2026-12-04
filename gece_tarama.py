@@ -413,17 +413,26 @@ def _depo_modulleri():
 
 
 def _git_json_gonder(dosya_yollari, mesaj):
-    """Yalnızca belirtilen JSON/şablon dosyalarını commit edip GitHub'a gönderir (`git add -A` kullanmaz)."""
+    """Yalnızca belirtilen JSON/şablon kaynak dosyalarını commit edip GitHub'a gönderir (`git add -A` kullanmaz)."""
     mevcutlar = [p for p in dosya_yollari if os.path.exists(os.path.join(DEPO_KLASORU, p))]
     if not mevcutlar:
         return True
-    git(["add", "--"] + mevcutlar, cwd=DEPO_KLASORU)
+    rc_add, out_add = git(["add", "--"] + mevcutlar, cwd=DEPO_KLASORU)
+    if rc_add != 0:
+        log(f"   git add başarısız oldu: {out_add[:300]}")
+        return False
     rc_fark, _ = git(["diff", "--cached", "--quiet"], cwd=DEPO_KLASORU)
     if rc_fark == 0:
-        log("   Değişen JSON verisi yok, yükleme atlandı.")
+        log("   Değişen JSON/şablon verisi yok, yükleme atlandı.")
         return True
-    git(["-c", "user.name=Local Radar", "-c", "user.email=local-radar@users.noreply.github.com",
-         "commit", "-m", mesaj], cwd=DEPO_KLASORU)
+    rc_cm, out_cm = git(
+        ["-c", "user.name=Local Radar", "-c", "user.email=local-radar@users.noreply.github.com",
+         "commit", "-m", mesaj],
+        cwd=DEPO_KLASORU,
+    )
+    if rc_cm != 0:
+        log(f"   git commit başarısız oldu: {out_cm[:300]}")
+        return False
     rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=600)
     if rc != 0:
         git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
@@ -518,9 +527,9 @@ def bekleyenleri_yukle(durum, kaydet=True):
             log(f"   JSON verisi güncellenemedi ({il_adi}): {e}")
             return False
 
-    _vc.indeks_jsonlardan_uret(indeks_guncelle=True)
+    _vc.indeks_jsonlardan_uret(indeks_guncelle=False)
     etiket = ", ".join(islenen_sluglar[:4]) + (f" +{len(islenen_sluglar) - 4}" if len(islenen_sluglar) > 4 else "")
-    hedefler = degisen_jsonlar + ["data/ilce_listesi.json", "rehberler.json", "ozet.json"]
+    hedefler = degisen_jsonlar + ["data/ilce_listesi.json"]
     if not _git_json_gonder(hedefler, f"{etiket} verisi güncellendi (JSON)"):
         return False
 
@@ -796,9 +805,9 @@ def ilce_rehberlerini_duzelt():
     for (il_slug, il_adi), guncellemeler in il_bazli.items():
         _vc.il_json_guncelle(il_slug, il_adi=il_adi, ilce_guncellemeleri=guncellemeler, indeks_guncelle=False)
         degisen_jsonlar.append(f"data/iller/{il_slug}.json")
-    _vc.indeks_jsonlardan_uret(indeks_guncelle=True)
+    _vc.indeks_jsonlardan_uret(indeks_guncelle=False)
     ok = _git_json_gonder(
-        degisen_jsonlar + ["data/ilce_listesi.json", "rehberler.json", "ozet.json"],
+        degisen_jsonlar + ["data/ilce_listesi.json"],
         "İlçe rehberleri gerçek ilçe sınırlarına göre güncellendi (JSON)",
     )
     print("GitHub'a yüklendi." if ok else "Yükleme başarısız.")
@@ -869,10 +878,10 @@ def tum_illeri_birlestir():
         degisen_jsonlar.append(f"data/iller/{il_slug}.json")
         print(f"{il}: {adet} yer -> data/iller/{il_slug}.json güncellendi.")
     if degisen_jsonlar:
-        _vc.indeks_jsonlardan_uret(indeks_guncelle=True)
+        _vc.indeks_jsonlardan_uret(indeks_guncelle=False)
         print("\nGitHub'a yükleniyor...")
         _git_json_gonder(
-            degisen_jsonlar + ["data/ilce_listesi.json", "rehberler.json", "ozet.json"],
+            degisen_jsonlar + ["data/ilce_listesi.json"],
             f"{len(degisen_jsonlar)} ilin birleşik verisi güncellendi (JSON)",
         )
     _SESSIZ["acik"] = False
@@ -938,11 +947,11 @@ def en_iyi_ekle_hepsine():
             shutil.copyfile(kaynak, hedef)
             senkron.append(f"templates/{s_ad}")
     _, _, _ru = _depo_modulleri()
-    r_say, _, _ = _ru.derle(rehber_uret_aktif=True, populer_uret_aktif=False, indeks_guncelle=True)
+    r_say, _, _ = _ru.derle(rehber_uret_aktif=True, populer_uret_aktif=False, indeks_guncelle=False)
     print(f"Şablonlar senkronize edildi; yerelde {r_say} rehber HTML güncel şablondan derlendi.")
     ok = _git_json_gonder(
-        senkron + ["data/ilce_listesi.json", "rehberler.json", "ozet.json"],
-        "Rehber şablonları ve dizin güncellendi",
+        senkron + ["data/ilce_listesi.json"],
+        "Rehber şablonları güncellendi",
     )
     print("GitHub kontrolü tamamlandı." if ok else "GitHub yüklemesi başarısız.")
 
@@ -1007,7 +1016,7 @@ def populer_sayfalar_uret():
     _, _, _ru = _depo_modulleri()
     _, il_say, ilce_say = _ru.derle(rehber_uret_aktif=False, populer_uret_aktif=True, indeks_guncelle=False)
     print(f"{il_say} il + {ilce_say} ilçe için 'Neler yenir?' sayfası üretildi (populer/ klasörü).")
-    _git_json_gonder(["templates/populer.html", "populer.json"], "Neler yenir? şablonu ve dizini güncellendi")
+    _git_json_gonder(["templates/populer.html"], "Neler yenir? şablonu güncellendi")
 
 
 def eksik_illeri_listele():
