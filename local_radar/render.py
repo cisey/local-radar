@@ -23,7 +23,7 @@ from .classify import (
     yemek_disi_mi,
 )
 from .storage import _yeni_mi
-from .text import _PUA, _ek_de, _populer_anahtar, _zincir_mi, fold
+from .text import _PUA, _ek_de, _ek_e, _populer_anahtar, _zincir_mi, fold
 
 _SABLON_KLASORU = config.SABLON_KLASORU
 _SABLON_ONBELLEK = {}
@@ -63,7 +63,7 @@ def _veri_temizle(veri):
     return {"O": o_dict, "I": ogeler}
 
 
-def render_rehber(veri, baslik, tarih=None, seo=""):
+def render_rehber(veri, baslik, tarih=None, seo="", il_link="", populer_banner=""):
     """Veri sözlüğünden (`{"O": ..., "I": [...]}`) templates/rehber.html ile tek seferde temiz HTML üretir."""
     temiz = _veri_temizle(veri)
     tarih = tarih or time.strftime("%d.%m.%Y")
@@ -72,6 +72,8 @@ def render_rehber(veri, baslik, tarih=None, seo=""):
         _sablon_oku("rehber.html")
         .replace("__BASLIK__", html.escape(str(baslik)))
         .replace("__SEO__", seo or "")
+        .replace("__IL_LINK__", il_link or "")
+        .replace("__POPULER_BANNER__", populer_banner or "")
         .replace("__TARIH__", html.escape(str(tarih)))
         .replace("__DATA__", veri_json)
     )
@@ -235,12 +237,15 @@ def populer_sayfa(h, dosya_adi, ad=None, ust=None, seo=""):
         ))
     tarih = time.strftime("%d.%m.%Y")
     ilde = _ek_de(il)
+    ile = _ek_e(il)
     cipler = "".join(f'<a href="#{sid}">{e(etiket)}</a>' for sid, etiket, _ in bol)
     govde = "".join(b for _, _, b in bol)
     return (
         _sablon_oku("populer.html")
         .replace("__ILDE__", e(ilde))
+        .replace("__ILE__", e(ile))
         .replace("__IL__", e(il))
+        .replace("__IL_LINK__", "")
         .replace("__UST_ON__", e(ust + " · " if ust else ""))
         .replace("__REHBER__", e(dosya_adi))
         .replace("__TB__", tb)

@@ -12,7 +12,9 @@
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--text);font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;line-height:1.45;padding:12px 12px 56px;-webkit-font-smoothing:antialiased}
 .wrap{max-width:580px;margin:0 auto}
-a.back{display:inline-block;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;padding:4px 2px 10px}
+.top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+a.back{display:inline-flex;align-items:center;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);white-space:nowrap}
+a.back:hover{color:var(--text);border-color:var(--muted)}
 .head{padding:0 2px 12px}
 h1{font-size:22px;font-weight:800;letter-spacing:-.03em;color:var(--text)}
 .sub-meta{color:var(--muted);font-size:13px;margin-top:4px;font-weight:500}
@@ -33,28 +35,28 @@ input::placeholder{color:var(--muted)}
 h2{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:18px 4px 8px}
 #list>div{background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.04);margin-bottom:16px}
 @media (prefers-color-scheme:dark){#list>div{box-shadow:0 4px 20px rgba(0,0,0,0.2)}}
-.row{position:relative;display:flex;align-items:center;gap:16px;padding:16px 18px;border-bottom:1px solid var(--line);transition:background 0.15s}
-.row:last-child{border-bottom:0}
-@media (prefers-color-scheme:dark){.row:hover{background:rgba(255,255,255,0.02)}}
+.row{position:relative;display:flex;align-items:center;gap:12px;padding:13px 14px;border-bottom:1px solid var(--line);transition:background 0.15s}
 .row:last-child{border-bottom:0}
 .row:hover{background:rgba(0,0,0,0.015)}
 @media (prefers-color-scheme:dark){.row:hover{background:rgba(255,255,255,0.03)}}
 .row:active{background:var(--accent-soft)}
-.pt{flex:0 0 44px;text-align:center}
-.pt b{display:block;font-size:16px;font-weight:800;color:var(--gold);letter-spacing:-0.02em}
-.pt small{display:block;font-size:11.5px;color:var(--muted);margin-top:3px}
+.pt{flex:0 0 54px;text-align:center}
+.pt b{display:block;font-size:15.5px;font-weight:800;color:var(--gold);letter-spacing:-0.02em;white-space:nowrap}
+.pt small{display:block;font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap}
 .body{flex:1;min-width:0}
-.nm{font-weight:700;font-size:15px;overflow-wrap:anywhere}
+.nm{font-weight:700;font-size:14.5px;line-height:1.3;overflow-wrap:anywhere}
 a.nm-link{color:inherit;text-decoration:none}
 a.nm-link::after{content:'';position:absolute;inset:0}
-.meta-tags{font-size:12.5px;color:var(--muted);margin-top:4px;line-height:1.4}
-.meta-adres{font-size:12.5px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere;line-height:1.4}
-.map-btn{display:inline-flex;align-items:center;justify-content:center;padding:8px 14px;border-radius:10px;background:var(--accent-soft);color:var(--accent);font-size:13px;font-weight:700;text-decoration:none;position:relative;z-index:2;white-space:nowrap;margin-left:10px;flex-shrink:0;transition:background 0.2s}
+.meta-tags{font-size:12px;color:var(--muted);margin-top:3px;line-height:1.35}
+.meta-adres{font-size:12px;color:var(--muted);margin-top:3px;overflow-wrap:anywhere;line-height:1.35}
+.map-btn{display:inline-flex;align-items:center;justify-content:center;padding:7px 10px;border-radius:10px;background:var(--accent-soft);color:var(--accent);font-size:12.5px;font-weight:700;text-decoration:none;position:relative;z-index:2;white-space:nowrap;margin-left:6px;flex-shrink:0;transition:background 0.2s}
 .map-btn:hover{background:var(--accent);color:#fff}
 .foot{color:var(--muted);font-size:11.5px;margin-top:32px;text-align:center}
 .none{color:var(--muted);text-align:center;padding:40px 0}
 #map{display:none;height:60vh;border-radius:16px;border:1px solid var(--line)}
-.fdr summary{list-style:none;cursor:pointer;font-size:13.5px;font-weight:700;color:var(--accent);padding:9px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);text-align:center}.fdr summary::-webkit-details-marker{display:none}.fdr[open] summary{margin-bottom:8px}.fdr>*:not(summary){margin-top:8px}.fdr>.frow:first-of-type{margin-top:0}</style>
+.fdr summary{list-style:none;cursor:pointer;font-size:13.5px;font-weight:700;color:var(--accent);padding:9px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);text-align:center}.fdr summary::-webkit-details-marker{display:none}.fdr[open] summary{margin-bottom:8px}.fdr>*:not(summary){margin-top:8px}.fdr>.frow:first-of-type{margin-top:0}
+@media (max-width:699px){.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:2px 24px 4px 0;-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent)}.tabs::-webkit-scrollbar{display:none}}
+@media (min-width:860px){.wrap{max-width:960px;padding:0 16px}#list>div{display:grid;grid-template-columns:1fr 1fr}#list>div .row{border-right:1px solid var(--line)}#list>div .row:nth-child(2n){border-right:0}}</style>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <style>.eniyi-not{font-size:12px;line-height:1.5;color:var(--muted);margin:10px 6px 4px}.eniyi-h{color:var(--gold)}</style><link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" integrity="sha384-pmjIAcz2bAn0xukfxADbZIb3t8oRT9Sv0rvO+BR5Csr6Dhqq+nZs59P0pPKQJkEV" crossorigin="anonymous"><link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" integrity="sha384-wgw+aLYNQ7dlhK47ZPK7FRACiq7ROZwgFNg0m04avm4CaXS+Z9Y7nMu8yNjBKYC+" crossorigin="anonymous"><script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js" integrity="sha384-eXVCORTRlv4FUUgS/xmOyr66XBVraen8ATNLMESp92FKXLAMiKkerixTiBvXriZr" crossorigin="anonymous"></script><style>/*ozellikPaketi*/.daha{display:block;width:100%;margin:-4px 0 16px;padding:12px;font:inherit;font-size:13.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent);border-radius:14px;cursor:pointer}.fav{display:inline;position:relative;z-index:2;background:none;border:0;font-size:14px;line-height:1;padding:0;margin:0;cursor:pointer}</style><style>/*paket2Paketi*/.gec{display:block;width:100%;margin:-4px 0 16px;padding:12px;font:inherit;font-size:13.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);border:1px solid var(--accent);border-radius:14px;cursor:pointer}@media (prefers-color-scheme:dark){#map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.95)}}</style><script>/*paket3Paketi*/try{var _m=/[?&]harita=(\d)/.exec(location.search);document.documentElement.setAttribute('data-hv',_m?_m[1]:'0')}catch(e){document.documentElement.setAttribute('data-hv','0')}/*haritaNormal*/</script>
 <style>/*paket3Paketi*/
@@ -80,7 +82,7 @@ html[data-hv="3"] #map .leaflet-tile-pane{filter:grayscale(1) invert(1) brightne
 #map .leaflet-bar a:hover{background:#334155}
 }
 </style>
-<style>/*temaPaketi*/html[data-tema="light"]{--bg:#f3f4f6;--card:rgba(255,255,255,.92);--text:#111827;--muted:#5b6678;--line:rgba(15,23,42,.12);--accent:#0369a1;--accent-soft:rgba(3,105,161,.09);--gold:#b45309;color-scheme:light}html[data-tema="dark"]{--bg:#0b0f17;--card:rgba(26,32,44,.7);--text:#f8fafc;--muted:#94a3b8;--line:rgba(255,255,255,.08);--accent:#38bdf8;--accent-soft:rgba(56,189,248,.14);--gold:#fbbf24;color-scheme:dark}.tema-btn{font:inherit;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;margin:0 0 14px 0;vertical-align:baseline}.tema-btn:hover{border-color:var(--muted)}html[data-tema="light"] .no{color:#fff}html[data-tema="light"] #map .leaflet-tile-pane{filter:none!important}html[data-tema="light"] #map{background:#f3f4f6}html[data-tema="light"] #map .leaflet-bar a{background:#fff;color:#111827}html[data-tema="dark"] #map{background:#0f172a}html[data-tema="dark"] #map .leaflet-bar a{background:#1e293b;color:#e2e8f0}</style><script>/*temaPaketi*/try{var _t=localStorage.getItem('tema');document.documentElement.dataset.tema=(_t==='light')?'light':'dark';}catch(e){document.documentElement.dataset.tema='dark';}</script><style>/*harita456Paketi*/
+<style>/*temaPaketi*/html[data-tema="light"]{--bg:#f3f4f6;--card:rgba(255,255,255,.92);--text:#111827;--muted:#5b6678;--line:rgba(15,23,42,.12);--accent:#0369a1;--accent-soft:rgba(3,105,161,.09);--gold:#b45309;color-scheme:light}html[data-tema="dark"]{--bg:#0b0f17;--card:rgba(26,32,44,.7);--text:#f8fafc;--muted:#94a3b8;--line:rgba(255,255,255,.08);--accent:#38bdf8;--accent-soft:rgba(56,189,248,.14);--gold:#fbbf24;color-scheme:dark}.tema-btn{font:inherit;font-size:13px;font-weight:600;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer;margin:0;white-space:nowrap}.tema-btn:hover{border-color:var(--muted)}html[data-tema="light"] .no{color:#fff}html[data-tema="light"] #map .leaflet-tile-pane{filter:none!important}html[data-tema="light"] #map{background:#f3f4f6}html[data-tema="light"] #map .leaflet-bar a{background:#fff;color:#111827}html[data-tema="dark"] #map{background:#0f172a}html[data-tema="dark"] #map .leaflet-bar a{background:#1e293b;color:#e2e8f0}</style><script>/*temaPaketi*/try{var _t=localStorage.getItem('tema');document.documentElement.dataset.tema=(_t==='light')?'light':'dark';}catch(e){document.documentElement.dataset.tema='dark';}</script><style>/*harita456Paketi*/
 @media (prefers-color-scheme:dark){
 html[data-hv="4"] #map .leaflet-tile-pane{filter:saturate(.5) brightness(.7) contrast(1.05)}
 html[data-hv="5"] #map .leaflet-tile-pane{filter:grayscale(.7) invert(.9) hue-rotate(185deg) brightness(1.25) contrast(.85)}
@@ -90,11 +92,11 @@ html[data-hv="6"] #map .leaflet-tile-pane{filter:saturate(.55) brightness(.92)}
 <style>/*haritaNormal*/html[data-hv="0"] #map .leaflet-tile-pane{filter:none}</style>
 <style>/*butonStil*/.reset{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:7px 13px;font-size:12.5px;color:var(--muted)}.reset:hover{border-color:var(--muted);color:var(--text)}</style></head><body><div class="wrap">
 
-<a class="back" href="https://cisey.github.io/LocalRadar/">← Rehberler</a>
+<div class="top"><a class="back" href="../index.html">← Ana sayfa</a>__IL_LINK__</div>
 
 <div class="head">
   <h1>📡 __BASLIK__</h1>
-  <div class="sub-meta">Veri tarihi: __TARIH__ · <span id="yerSayisi">0</span> mekan</div>
+  <div class="sub-meta">Veri tarihi: __TARIH__ · <span id="yerSayisi">0</span> mekan</div>__POPULER_BANNER__
 </div>
 
 <div class="filters">
@@ -208,17 +210,18 @@ function haritaCiz(){
 }
 
 function satir(x){
-  const puan=x.u?'<b>—</b><small>puansız</small>':`<b>★ ${x.p}</b><small>${x.y} oy</small>`;
+  const oy=(x.y||0).toLocaleString('tr-TR');
+  const puan=x.u?'<b>—</b><small>puansız</small>':`<b>★ ${x.p}</b><small>${oy} oy</small>`;
   const mah=x.m!=='Bilinmiyor'?x.m.replace(' Mahallesi',''):'';
   const dm=uzak(x);const meta=[x.t,dm!=null?'📍 '+mesafeYazi(dm):''].filter(Boolean).map(esc).join(' · ');
   return `<div class="row">
     <div class="pt">${puan}</div>
     <div class="body">
-      <div class="nm"><a class="nm-link" href="#" onclick="return false;" style="cursor:default;text-decoration:none;">${esc(x.n)}</a></div>
+      <div class="nm"><a class="nm-link" href="${esc(x.l)}" target="_blank" rel="noopener">${esc(x.n)}</a></div>
       ${meta?`<div class="meta-tags">${meta}</div>`:''}
       ${/*adresGizli*/''}
     </div>
-    <a class="map-btn" href="${esc(x.l)}" target="_blank" rel="noopener">🗺️ Haritada Aç</a>
+    <a class="map-btn" href="${esc(x.l)}" target="_blank" rel="noopener">🗺️ Harita</a>
   </div>`;
 }
 
@@ -442,33 +445,19 @@ draw();
   w.style.flexWrap='wrap';
 })();
 </script>
-<script>/*populerLink*/
-(function(){
-  const m=location.pathname.match(/\/([^\/]+?)(?:-Tum-Ilceler)?\.html$/i);if(!m||/^(index|harita|bolge|puanlama)$/i.test(m[1]))return;
-  const u='../populer/'+m[1]+'.html';
-  fetch(u,{method:'HEAD'}).then(r=>{
-    if(!r.ok)return;
-    const hedef=document.querySelector('.sub-meta');if(!hedef)return;
-    const a=document.createElement('a');a.href=u;
-    a.innerHTML='<span style="font-size:26px">🍽</span><span style="flex:1;line-height:1.25"><b style="display:block;font-size:16px">Burada neler yenir?</b><span style="font-size:12.5px;color:var(--muted)">Şehrin en çok sevilen yerleri · Misafir rehberi</span></span><b style="font-size:20px;color:var(--gold)">→</b>';
-    a.style.cssText='display:flex;align-items:center;gap:12px;margin:12px 0 4px;padding:14px 16px;border-radius:16px;background:var(--card);background:color-mix(in srgb,var(--gold) 15%,var(--card));border:1.5px solid var(--gold);color:var(--text);text-decoration:none;box-shadow:0 4px 14px rgba(180,120,20,.22)';
-    hedef.parentNode.insertBefore(a,hedef.nextSibling);
-  }).catch(()=>{});
-})();
-</script>
 <script>/*temaPaketi*/
 (function(){
   var d=document.documentElement;
   function efektif(){var t=d.dataset.tema;if(t)return t;return (window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}
-  var hedef=document.querySelector('a.back');
-  if(!hedef){var g=document.querySelectorAll('header a.geri');hedef=g[g.length-1];}
+  var bar=document.querySelector('.top');
+  var hedef=bar||document.querySelector('a.back');
   if(!hedef)return;
   var b=document.createElement('button');b.type='button';b.className='tema-btn';
   function yaz(){var k=efektif()==='dark';b.textContent=k?'☀️ Açık':'🌙 Koyu';
     b.setAttribute('aria-label',k?'Açık temaya geç':'Koyu temaya geç');}
   b.onclick=function(){var y=efektif()==='dark'?'light':'dark';d.dataset.tema=y;
     try{localStorage.setItem('tema',y);}catch(e){}yaz();};
-  hedef.insertAdjacentElement('afterend',b);yaz();
+  if(bar)bar.appendChild(b);else hedef.insertAdjacentElement('afterend',b);yaz();
 })();
 </script>
-</body></html>
+<script>/*temaSenkron*/(function(){function u(){try{var v=localStorage.getItem('tema');if(v!=='light'&&v!=='dark')return;document.documentElement.dataset.tema=v;var k=v==='dark';document.querySelectorAll('.tema-btn,#temaBtn').forEach(function(b){b.textContent=k?'\u2600\uFE0F Açık':'\uD83C\uDF19 Koyu';b.setAttribute('aria-label',k?'Açık temaya geç':'Koyu temaya geç')})}catch(e){}}addEventListener('pageshow',function(e){if(e.persisted)u()});addEventListener('storage',function(e){if(e.key==='tema')u()});document.addEventListener('visibilitychange',function(){if(!document.hidden)u()})})();</script><script src="../nav.js"></script></body></html>

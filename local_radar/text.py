@@ -95,12 +95,22 @@ def kapali_mi(metin):
 def _ek_de(ad):
     """Yer eki: Gaziantep'te, Kilis'te, Hatay'da, İstanbul'da."""
     l = (ad or "").replace("İ", "i").replace("I", "ı").lower()
-    unluler = "aıoueiöü"
+    unluler = "aıoueiöüâîû"
     son_unlu = next((c for c in reversed(l) if c in unluler), "e")
-    arka = son_unlu in "aıou"
+    arka = son_unlu in "aıouâû"
     son = l[-1:] or "e"
     t = "t" if (son in "fstkçşhp" and son not in unluler) else "d"
     return f"{ad}'{t}{'a' if arka else 'e'}"
+
+
+def _ek_e(ad):
+    """Yönelme eki: Gaziantep'e, İstanbul'a, Antalya'ya, İzmir'e, Bolu'ya."""
+    l = (ad or "").replace("İ", "i").replace("I", "ı").lower()
+    unluler = "aıoueiöüâîû"
+    son_unlu = next((c for c in reversed(l) if c in unluler), "e")
+    arka = son_unlu in "aıouâû"
+    kayn = "y" if (l[-1:] in unluler) else ""
+    return f"{ad}'{kayn}{'a' if arka else 'e'}"
 
 
 def _populer_anahtar(ad):
