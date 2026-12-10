@@ -3,7 +3,7 @@ Local Radar - Gece Taraması (sıralı ilçe kuyruğu)
 
 local_radar_core.py ile AYNI klasöre koy, çift tıklayıp çalıştır.
 - gece_ilceler.txt içindeki ilçeleri sırayla tarar (her biri ayrı HTML).
-- Her ilçe bitince HTML'yi GitHub'daki local-radar-output deposuna yükler.
+- Her ilçe bitince verileri ayarlar.json içindeki site deposuna yükler.
 - Kategori / puan / yorum ayarlarını Local Radar penceresinde en son
   kullandığın ayarlardan (settings.json) alır.
 - Biten ilçeler gece_durum.json'a yazılır; tekrar çalıştırınca atlanır.
@@ -112,6 +112,35 @@ _AYAR_VARSAYILAN = {
 }
 
 
+def _lezzet_atlasina_gecir(ayarlar):
+    """Yalnız cisey/LocalRadar yayın hedefinin eski ayarlarını taşır."""
+    eski_depolar = {
+        "https://github.com/cisey/localradar",
+        "https://github.com/cisey/localradar.git",
+        "git@github.com:cisey/localradar.git",
+        "git@github.com:cisey/localradar",
+    }
+    depo = str(ayarlar.get("github_depo") or "").strip().rstrip("/").lower()
+    if depo not in eski_depolar:
+        return ayarlar
+    yeni = dict(ayarlar)
+    yeni["github_depo"] = "https://github.com/cisey/lezzet-atlasi.git"
+    adres = str(yeni.get("site_adresi") or "").strip().rstrip("/")
+    if not adres or adres.lower() in {
+        "https://cisey.github.io/localradar", "http://cisey.github.io/localradar",
+    }:
+        yeni["site_adresi"] = "https://cisey.github.io/lezzet-atlasi"
+    gecici = AYAR_DOSYASI + ".tmp"
+    try:
+        with open(gecici, "w", encoding="utf-8") as f:
+            json.dump(yeni, f, ensure_ascii=False, indent=2)
+        os.replace(gecici, AYAR_DOSYASI)
+    except OSError as hata:
+        raise RuntimeError(f"Lezzet Atlası ayarları kaydedilemedi: {hata}") from hata
+    print("Yayın hedefi Lezzet Atlası olarak güncellendi: cisey/lezzet-atlasi")
+    return yeni
+
+
 def _ayarlari_yukle():
     global GITHUB_DEPO, DEPO_ALT_KLASOR, SITE_ADRESI, GA_KODU, VARSAYILAN_IL
     global BITIS_SAATI, EKRANDA_GOSTER, PARALEL_SAYISI, DEPO_KLASORU, TEKRAR_ONLEME_GUN, GERCEK_ILCE_ATA
@@ -129,6 +158,7 @@ def _ayarlari_yukle():
         except Exception as e:
             print(f"{AYAR_DOSYASI} okunamadı ({e}); varsayılanlar kullanılıyor.")
             d = {}
+    d = _lezzet_atlasina_gecir(d)
     GITHUB_DEPO = d.get("github_depo", GITHUB_DEPO) or ""
     DEPO_ALT_KLASOR = d.get("depo_alt_klasor", DEPO_ALT_KLASOR)
     SITE_ADRESI = (d.get("site_adresi", SITE_ADRESI) or "").rstrip("/")

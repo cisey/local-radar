@@ -10,7 +10,7 @@ Local Radar is a personal travel-guide generator. It scrapes Google Maps for hig
 
 Guides for all **81 Turkish provinces and 600+ districts**, built with this tool, are published here:
 
-👉 **[https://cisey.github.io/LocalRadar/](https://cisey.github.io/LocalRadar/)** (repo: [cisey/LocalRadar](https://github.com/cisey/LocalRadar))
+👉 **[https://cisey.github.io/lezzet-atlasi/](https://cisey.github.io/lezzet-atlasi/)** (repo: [cisey/lezzet-atlasi](https://github.com/cisey/lezzet-atlasi))
 
 - 🗺️ Pick a province or district from an interactive Turkey map
 - 📍 "Find my location" lists the best places near you, sortable by food type
@@ -46,6 +46,19 @@ Guides for all **81 Turkish provinces and 600+ districts**, built with this tool
 7. **Neighborhood detection** — OpenStreetMap boundaries (Overpass) + address parsing + Nominatim fallback
 8. **Deduplication** — Google Place ID and name + coordinates merged automatically
 9. **Export** — CSV, XLSX, JSON, KML, and standalone HTML rendered from clean templates (`templates/`)
+
+## Lezzet Atlası yayın hedefi
+
+Kişisel `ayarlar.json` dosyasında yayın deposu ve site adresi şu şekilde olmalı:
+
+```json
+{
+  "github_depo": "https://github.com/cisey/lezzet-atlasi.git",
+  "site_adresi": "https://cisey.github.io/lezzet-atlasi"
+}
+```
+
+Güncel `gece_tarama.py`, `cisey/LocalRadar` yayın hedefini açılışta algılar ve bu iki ayarı Lezzet Atlası'na taşır. Diğer kişisel ayarlar korunur. Yeni hedef için program kendi altında `lezzet-atlasi` klasörünü kullanır. Veri yüklemeye başlamadan önce bu klasörü yeni depodan indirir. Eski ve yeni depolar ayrı olduğu için geçişten sonra güncellemeleri yeni depoda sürdürün.
 
 ## 🌙 Night Scan (batch mode)
 
