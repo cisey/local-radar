@@ -21,6 +21,17 @@ pub fn run(op:&str,input:&str)->Result<String,Box<dyn std::error::Error>>{
                 _=>serde_json::to_string(&storage::kml_text(&records))?,
             }
         }
+        "district-key"=>{
+            let (p,d):(String,String)=serde_json::from_str(input)?;
+            serde_json::to_string(&crate::district::ilce_anahtar(&p,&d))?
+        }
+        "district-assign"=>{
+            let (point,districts):(crate::boundaries::Point,Vec<crate::district::District>)=serde_json::from_str(input)?;
+            serde_json::to_string(&crate::district::assign(point,&districts)?)?
+        }
+        "pool-merge"=>serde_json::to_string(&crate::pool::merge(serde_json::from_str(input)?)?)?,
+        "guide-data"=>serde_json::to_string(&crate::guide::prepare(serde_json::from_str(input)?)?)?,
+        "guide-html"=>serde_json::to_string(&crate::guide::render(serde_json::from_str(input)?)?)?,
         _=>return Err("unknown JSON operation".into()),
     })
 }

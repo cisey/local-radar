@@ -51,3 +51,7 @@ jobs:
         run: python rust/tests/offline_parity.py rust/target/release/local-radar.exe
       - if: runner.os == 'Linux'
         run: python rust/tests/offline_parity.py rust/target/release/local-radar
+      - if: runner.os == 'Windows'
+        run: python rust/tests/guide_pool_district_parity.py rust/target/release/local-radar.exe
+      - if: runner.os == 'Linux'
+        run: python rust/tests/guide_pool_district_parity.py rust/target/release/local-radar
