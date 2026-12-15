@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "offline_guide_pool_district",
+  "phase": "offline_bundle",
   "ported": [
     "fold",
     "tr_title",
@@ -46,10 +46,12 @@
     "district_assign_preassociated_valid_polygons",
     "havuz_birlestir_memory",
     "rehber_verisi_hazirla",
-    "render_rehber"
+    "render_rehber",
+    "xlsx_export",
+    "offline_bundle"
   ],
   "verification": {
-    "status": "pending_guide_pool_district_ci",
+    "status": "pending_bundle_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -77,7 +79,12 @@
       "unit_tests": 12,
       "doc_tests": 1,
       "fix": "assignment spacing"
+    },
+    "offline_ci": {
+      "run": 49656807877,
+      "linux": "success",
+      "windows": "in_progress"
     }
   },
-  "note": "Custom status ledger; real ADM data, benchmarks, full parity and native Google telemetry pending."
+  "note": "Custom status ledger; benchmarks, live scan, complete ADM workflow and native Google telemetry pending."
 }

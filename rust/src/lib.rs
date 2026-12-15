@@ -20,3 +20,6 @@ pub mod offline_cli;
 pub mod district;
 pub mod pool;
 pub mod guide;
+
+pub mod bundle;
+pub mod excel;

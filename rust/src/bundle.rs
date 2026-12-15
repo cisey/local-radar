@@ -1,0 +1,60 @@
+//! A runnable offline command: raw cards to JSON, CSV, XLSX, KML and HTML.
+//! Explicit output directory only; existing directories are never overwritten.
+use crate::{excel,guide,pipeline,storage};
+use serde::{Deserialize,Serialize};
+use serde_json::{json,Value};
+use std::{path::PathBuf,io::Write};
+
+#[derive(Debug,Deserialize)]
+pub struct Request{
+    pub output_dir:PathBuf,
+    pub title:String,
+    pub today:String,
+    #[serde(default)] pub food_only:bool,
+    #[serde(default="yes")] pub shopping:bool,
+    pub request:pipeline::Request,
+}
+fn yes()->bool{true}
+
+#[derive(Debug,Serialize)]
+pub struct Summary{
+    pub output_dir:PathBuf,
+    pub records:usize,
+    pub unrated:usize,
+    pub files:Vec<String>,
+}
+
+/// Build all contents before reserving a new output directory.
+/// No browser launch, network, Git push, pool overwrite, or external service.
+pub fn run(req:Request)->Result<Summary,Box<dyn std::error::Error>>{
+    if req.output_dir.exists(){return Err("output directory already exists; choose a new directory".into());}
+    let parent=req.output_dir.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||std::path::Path::new("."));
+    let prepared=pipeline::prepare(req.request);
+    let records:Vec<Value>=prepared.records.iter().map(serde_json::to_value).collect::<Result<_,_>>()?;
+    let guide=guide::prepare(guide::Request{records:records.clone(),today:req.today.clone(),food_only:req.food_only,shopping:req.shopping})?;
+    let guide_json=serde_json::to_vec_pretty(&guide)?;
+    let html=guide::render(guide::RenderRequest{guide,title:req.title,date:req.today,seo:String::new(),province_link:String::new(),popular_banner:String::new()})?;
+    let payloads=[
+        ("places.json",serde_json::to_vec_pretty(&storage::json_rows(&records,storage::POOL_FIELDS))?),
+        ("places.csv",storage::csv_text(&records,storage::POOL_FIELDS).into_bytes()),
+        ("places.xlsx",excel::xlsx_bytes(&records)?),
+        ("places.kml",storage::kml_text(&records).into_bytes()),
+        ("guide.json",guide_json),
+        ("guide.html",html.into_bytes()),
+    ];
+    let summary=Summary{output_dir:req.output_dir.clone(),records:records.len(),unrated:prepared.unrated,
+        files:payloads.iter().map(|(name,_)|(*name).to_owned()).chain(std::iter::once("summary.json".into())).collect()};
+    std::fs::create_dir_all(parent)?;
+    // Stage all files in the same parent; reserve final directory exclusively.
+    let stage=tempfile::tempdir_in(parent)?;
+    for (name,data) in payloads{storage::atomic_write(&stage.path().join(name),&data)?;}
+    storage::atomic_write(&stage.path().join("summary.json"),&serde_json::to_vec_pretty(&json!(&summary))?)?;
+    std::fs::create_dir(&req.output_dir)?;
+    for name in &summary.files{
+        // Create-new prevents any accidental replacement of a pre-existing file.
+        let mut output=std::fs::OpenOptions::new().write(true).create_new(true).open(req.output_dir.join(name))?;
+        output.write_all(&std::fs::read(stage.path().join(name))?)?;
+        output.sync_all()?;
+    }
+    Ok(summary)
+}

@@ -35,3 +35,21 @@ Windows'ta ikili dosyanın sonuna .exe ekleyin. Python 3.10+ ve mevcut Python ba
 - 2026-12-16: CI 49654611657 iki platformda 12 unit + 1 doc test geçti; Clippy suspicious-assignment-formatting (inside=!inside) engel oldu. Düzeltildi. Ham kart puan/yorum/tür/adres/fiyat ayrıştırma, adres/önbellek mahalle seçimi, çevrimdışı kayıt hazırlama ve filtreleme, JSON/CSV/KML dışa aktarım içeriği ve atomik yazma yardımcı işlevi eklendi. CLI JSON için stdin destekler. Python ile sentetik uçtan uca karşılaştırma eklendi. JSON/CSV/KML şu an içerik olarak stdout'a döner; atomik yazıcı ayrı test edilir. Tam tarayıcı, GUI, gerçek ilçe, Excel, HTML, havuz ve manuel kayıtlar henüz taşınmadı. Unicode sayısal karakterler, Python round sınırları ve hatalı tipler henüz tam eşitlik kapsamında değil. Yeni CI bekleniyor.
 
 - 2026-12-16: İlçe anahtarı ve önceden il ile eşleştirilmiş geçerli ADM2 poligonlarında mesafe/atama (delikler ve çoklu poligon destekli; 250/1000 m eşikleri), bellek içi havuz birleştirme (ilk tarih/ilçe korunur, eksik kayıtlar silinmez), mevcut O/I rehber verisi ve aynı HTML şablonuyla render eklendi. Sınır eşitliğinde giriş sırası kullanılır; gerçek ADM1/ADM2 indirme, GEOS buffer(0) onarımı, mekansal indeks, temsilci nokta, il eşleştirmesi ve cache henüz eksik. Tarih gün bazında deterministik; Python saat/DST uç durumları ayrı. Rehber SEO/banner yalnız güvenilir çağıran HTML'i kabul eder. Sentetik Shapely ve Python havuz/rehber A/B testi eklendi. CI doğrulaması bekleniyor.
+
+## Çevrimdışı uçtan uca deneme
+
+Sahte örnek kartlar ile, depo kökünde (PowerShell):
+
+```powershell
+Get-Content -Raw -Encoding UTF8 rust/examples/offline_request.json | cargo run --manifest-path rust/Cargo.toml --release -- bundle
+```
+
+Linux/macOS:
+
+```sh
+cargo run --manifest-path rust/Cargo.toml --release -- bundle < rust/examples/offline_request.json
+```
+
+Windows PowerShell 5.1 boru kodlaması için önce `$OutputEncoding = [System.Text.UTF8Encoding]::new($false)` kullanın. Sonuç: `rust/output/demo/` altında places.json/csv/xlsx/kml, guide.json/html ve summary.json. İkinci çalıştırmada mevcut klasörün üzerine yazılmaz; örnek JSON'daki output_dir değiştirilmeli. Bu komut tarayıcı açmaz, ağ isteği veya push yapmaz. Dosya içerikleri önce geçici klasörde hazırlanır; son klasöre aktarımda disk hatası yaşanırsa kısmi yeni çıktı kalabilir, mevcut klasörler değiştirilmez.
+
+- 2026-12-16: rust_xlsxwriter 0.106 ile Excel başlıkları, renkli puanlar, sütun genişliği, sabit başlık, filtre ve HTTP(S) bağlantıları; tek komutla çevrimdışı dosya paketi üretimi ve örnek eklendi. XLSX açık kaynak kütüphane kullanır; ücretli hizmet yok. Openpyxl ile dosya içeriği ve mevcut klasör koruması CI'da denetlenir. Test sonucu bekleniyor.

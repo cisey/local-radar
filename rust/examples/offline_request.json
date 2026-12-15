@@ -1,0 +1,46 @@
+{
+  "output_dir": "rust/output/demo",
+  "title": "Nizip — Çevrimdışı deneme",
+  "today": "16.12.2026",
+  "food_only": true,
+  "request": {
+    "district": "Nizip",
+    "areas": [
+      [
+        37.01,
+        37.79,
+        5,
+        null
+      ]
+    ],
+    "sections": [
+      "Kebap & Et",
+      "Restoran",
+      "Kafe & Kahvaltı",
+      "Diğer"
+    ],
+    "min_rating": 4,
+    "min_reviews": 10,
+    "thresholds": {
+      "Kebap & Et": {
+        "puan": 4,
+        "oy": 10,
+        "puansiz": false
+      }
+    },
+    "cards": [
+      {
+        "ad": "Örnek Kokoreç",
+        "yildiz": "4,7 yıldız 123",
+        "metin": "Kokoreççi · Fatih Mah. · ₺100",
+        "link": "https://www.google.com/maps/place/Example/data=!3d37.01!4d37.79!1s0x1:0x2"
+      },
+      {
+        "ad": "Örnek Kafe",
+        "yildiz": "4,5 yıldız 60",
+        "metin": "Kafe · Atatürk Cd. 12",
+        "link": "https://www.google.com/maps/place/Example2/data=!3d37.02!4d37.79!1s0x1:0x3"
+      }
+    ]
+  }
+}
