@@ -1,0 +1,31 @@
+name: Rust desktop preview
+on:
+  push:
+    branches: [rust-migration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo test --manifest-path rust/Cargo.toml --lib
+      - run: cargo clippy --manifest-path rust/Cargo.toml --features desktop --bin local-radar-gui -- -D warnings
+      - run: cargo build --manifest-path rust/Cargo.toml --release --features desktop --bin local-radar-gui
+      - name: Stage native GUI preview
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force desktop-package | Out-Null
+          Copy-Item rust/target/release/local-radar-gui.exe desktop-package/
+          Copy-Item rust/windows/MASAUSTU-OKU.txt, LICENSE desktop-package/
+          Get-FileHash desktop-package/local-radar-gui.exe -Algorithm SHA256 | Format-List | Out-File desktop-package/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: local-radar-rust-desktop-${{ github.sha }}
+          path: desktop-package/
+          if-no-files-found: error
+          retention-days: 30

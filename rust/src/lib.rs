@@ -26,3 +26,6 @@ pub mod excel;
 
 pub mod manual;
 pub mod legacy_import;
+
+pub mod desktop_request;
+pub mod job_queue;

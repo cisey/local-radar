@@ -1,0 +1,9 @@
+LOCAL RADAR RUST - DENEYSEL MASAUSTU
+
+ZIP dosyasini ayiklayin ve local-radar-gui.exe dosyasini acin.
+Cikti icin bir ust klasor secin ve Ornek verilerle dene dugmesine basin.
+Kendi ham / devam JSON dosyaniz icin ilce, koordinat, yaricap ve filtreleri
+kontrol edin. Ornek koordinatlar Nizip'e aittir. Program yeni bir alt klasor
+olusturur, mevcut kaynak dosyalarini degistirmez.
+Canli Google Maps taramasi ve GitHub yayini yoktur. Tam Python GUI esdegeri degildir.
+Gercek Windows ekran testi ve kullanici onayi olmadan main'e birlestirme yok.

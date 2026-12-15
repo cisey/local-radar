@@ -2,6 +2,7 @@
 name = "local-radar"
 version = "0.1.0"
 edition = "2021"
+default-run = "local-radar"
 publish = false
 license = "MIT"
 
@@ -23,3 +24,16 @@ tempfile = "3"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 
 rust_xlsxwriter = "0.106"
+
+[features]
+default = []
+desktop = ["dep:eframe", "dep:rfd"]
+
+[[bin]]
+name = "local-radar-gui"
+path = "src/bin/desktop.rs"
+required-features = ["desktop"]
+
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow"], optional = true }
+rfd = { version = "0.15", default-features = false, optional = true }

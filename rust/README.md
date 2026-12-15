@@ -66,3 +66,9 @@ Kullanıcının açık talimatı: Rust sürümü kendi Windows bilgisayarında d
 ## Eski taramayı yeniden işleme
 
 `import-bundle --file request.json` komutu, `raw_*.json` liste formatını ve `scan_resume_*.json` içindeki `tum` haritasını okuyabilir. İstek yapısı: `{"raw_path":"eski.json","manual_path":"manual_places.json","bundle":{...}}`. bundle içeriği offline_request.json ile aynı, request.cards alanı kaldırılabilir. manual_path isteğe bağlıdır. Çıktı klasörü yeni olmalıdır. Eski ham ve manuel dosyalara hiçbir yazma yapılmaz; bozuk ham dosya işlem hatasıdır. Manuel kayıtlar eski ilçe filtresi ve Türkçe isim tekilleştirmesiyle eklenir, ardından eşikler yeniden uygulanır. Normalleştirilmiş Rust kaydı _puansiz=false içerir; hatalı/negatif sayı türlerinin Python ile tam eşitliği henüz yok. Yeni CI bekleniyor.
+
+## Yerel Windows masaüstü ve çevrimdışı kuyruk
+
+- Yeni isteğe bağlı `desktop` özelliği: egui/eframe 0.31.1 ve Windows dosya seçici rfd ile gerçek Rust masaüstü önizlemesi. Ham/devam JSON, manuel dosya, çıktı üst klasörü, koordinat/yarıçap, kategori ve eşikler, örnek deneme, rehber/Excel açma. İşlem ayrı iş parçacığında; canlı tarama ve tam eski arayüz eşitliği yok. Windows CI derleme ve Clippy yapar, grafik pencere testi PC'de yapılır. Ayrı artifact; mevcut komut satırı derlemesi GUI bağımlılıklarını derlemez.
+- `queue-run --file queue.json`: {"jobs":[{"id":"nizip","request":"import-request.json"}],"state_file":"queue-state.json","retry_failed":false}. İstekler import-bundle formatındadır. Her işin önce/sonra durumu atomik kaydedilir; tamamlananlar atlanır, başarısız/yarım işler yalnız retry_failed=true ile tekrar denenir. İşlem çökmesinde .lock kalır; çalışan işlem olmadığı doğrulandıktan sonra kullanıcı silmeli. Yarım çıktı varsa yeni output_dir gerekir. Henüz gece canlı taraması, zamanlama, yükleme veya Telegram yoktur.
+- PC üzerinde pencere ve gerçek ham dosya testi, ayrıca canlı tarama katmanı henüz yapılmadı. main onay kapısı geçerlidir.

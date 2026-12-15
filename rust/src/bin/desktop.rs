@@ -1,0 +1,142 @@
+#![cfg_attr(all(windows,not(debug_assertions)),windows_subsystem="windows")]
+#![forbid(unsafe_code)]
+#[cfg(windows)]
+mod windows_app{
+    use eframe::egui;
+    use local_radar::{bundle,desktop_request::{self,Input,SECTIONS},legacy_import};
+    use std::{path::{Path,PathBuf},sync::mpsc::{self,Receiver,TryRecvError},time::{SystemTime,UNIX_EPOCH,Duration}};
+    type ResultMessage=Result<bundle::Summary,String>;
+
+    fn date()->String{
+        (chrono::DateTime::<chrono::Utc>::from(SystemTime::now())+chrono::Duration::hours(3)).format("%d.%m.%Y").to_string()
+    }
+    fn unique_dir(parent:&Path)->PathBuf{
+        let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        parent.join(format!("local-radar-rust-{stamp}"))
+    }
+    fn open_local(path:&Path)->Result<(),String>{
+        std::process::Command::new("explorer.exe").arg(path).spawn().map(|_|()).map_err(|e|e.to_string())
+    }
+
+    struct App{
+        raw:Option<PathBuf>,manual:Option<PathBuf>,parent:Option<PathBuf>,
+        district:String,lat:String,lon:String,radius:String,min_rating:String,min_reviews:String,
+        selected:[bool;8],food_only:bool,status:String,
+        pending:Option<Receiver<ResultMessage>>,last:Option<bundle::Summary>,
+    }
+    impl Default for App{
+        fn default()->Self{
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None}
+        }
+    }
+    fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
+    impl App{
+        fn input(&self)->Result<Input,String>{
+            Ok(Input{raw:self.raw.clone().ok_or("Ham dosya seçin.")?,manual:self.manual.clone(),
+                output:unique_dir(self.parent.as_deref().ok_or("Çıktı klasörü seçin.")?),
+                district:self.district.clone(),latitude:number(&self.lat)?,longitude:number(&self.lon)?,radius:number(&self.radius)?,
+                min_rating:number(&self.min_rating)?,min_reviews:self.min_reviews.trim().parse().map_err(|_|"Yorum sayısı negatif olmayan tam sayı olmalı.")?,
+                food_only:self.food_only,sections:SECTIONS.iter().zip(self.selected).filter(|(_,on)|*on).map(|(s,_)|s.to_string()).collect(),today:date()})
+        }
+        fn start(&mut self,job:impl FnOnce()->ResultMessage+Send+'static){
+            let (tx,rx)=mpsc::channel();self.pending=Some(rx);self.last=None;self.status="İşleniyor… Lütfen uygulamayı kapatmayın.".into();
+            std::thread::spawn(move||{let _=tx.send(job());});
+        }
+        fn check(&mut self){
+            let Some(rx)=&self.pending else{return};
+            match rx.try_recv(){
+                Ok(Ok(summary))=>{self.status=format!("Tamamlandı: {} mekân. Okunamayan puan: {}.",summary.records,summary.unrated);self.last=Some(summary);self.pending=None;}
+                Ok(Err(error))=>{self.status=format!("Hata: {error}");self.pending=None;}
+                Err(TryRecvError::Disconnected)=>{self.status="İşlem beklenmedik şekilde durdu.".into();self.pending=None;}
+                Err(TryRecvError::Empty)=>{}
+            }
+        }
+        fn run_demo(&mut self){
+            let Some(parent)=&self.parent else{self.status="Önce çıktı klasörü seçin.".into();return};
+            let output=unique_dir(parent);
+            self.start(move||{
+                let mut req:bundle::Request=serde_json::from_str(include_str!("../../examples/offline_request.json")).map_err(|e|e.to_string())?;
+                req.output_dir=output;req.today=date();bundle::run(req).map_err(|e|e.to_string())
+            });
+        }
+    }
+    fn file_label(ui:&mut egui::Ui,path:&Option<PathBuf>){
+        ui.label(path.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||"Seçilmedi".into()));
+    }
+    impl eframe::App for App{
+        fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){
+            self.check();
+            if self.pending.is_some(){ctx.request_repaint_after(Duration::from_millis(100));}
+            egui::CentralPanel::default().show(ctx,|ui|{
+                egui::ScrollArea::vertical().show(ui,|ui|{
+                    ui.heading("Local Radar · Rust");
+                    ui.label("Deneysel çevrimdışı masaüstü sürümü");
+                    ui.separator();
+                    ui.add_enabled_ui(self.pending.is_none(),|ui|{
+                        ui.heading("1. Dosyalar");
+                        ui.horizontal(|ui|{
+                            if ui.button("Ham / yarım kalan tarama seç").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.raw=Some(p);}}
+                            file_label(ui,&self.raw);
+                        });
+                        ui.horizontal(|ui|{
+                            if ui.button("Manuel kayıt seç (isteğe bağlı)").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.manual=Some(p);}}
+                            if ui.button("Temizle").clicked(){self.manual=None;}
+                            file_label(ui,&self.manual);
+                        });
+                        ui.horizontal(|ui|{
+                            if ui.button("Çıktı üst klasörü seç").clicked(){if let Some(p)=rfd::FileDialog::new().pick_folder(){self.parent=Some(p);}}
+                            file_label(ui,&self.parent);
+                        });
+                        ui.separator();
+                        ui.heading("2. Bölge ve filtreler");
+                        egui::Grid::new("filters").num_columns(2).spacing([12.0,8.0]).show(ui,|ui|{
+                            for (label,value) in [("İlçe",&mut self.district),("Enlem",&mut self.lat),("Boylam",&mut self.lon),("Yarıçap (km)",&mut self.radius),("En az puan",&mut self.min_rating),("En az yorum",&mut self.min_reviews)]{
+                                ui.label(label);ui.text_edit_singleline(value);ui.end_row();
+                            }
+                        });
+                        ui.label("Örnek koordinatlar Nizip içindir; kendi verinize göre değiştirin.");
+                        ui.horizontal_wrapped(|ui|{
+                            for (i,name) in SECTIONS.iter().enumerate(){ui.checkbox(&mut self.selected[i],*name);}
+                        });
+                        ui.checkbox(&mut self.food_only,"Rehberde yalnız yemek kategorileri");
+                        ui.separator();
+                        ui.heading("3. İşlem");
+                        ui.horizontal(|ui|{
+                            if ui.button("Ham veriyi işle").clicked(){
+                                match self.input().and_then(|i|desktop_request::build(i).map_err(|e|e.to_string())){
+                                    Ok(req)=>self.start(move||legacy_import::run(req).map_err(|e|e.to_string())),
+                                    Err(e)=>self.status=e,
+                                }
+                            }
+                            if ui.button("Örnek verilerle dene").clicked(){self.run_demo();}
+                        });
+                    });
+                    ui.separator();
+                    if self.pending.is_some(){ui.spinner();}
+                    ui.label(&self.status);
+                    if let Some(summary)=&self.last{
+                        let folder=summary.output_dir.clone();
+                        let mut error=None;
+                        ui.label(folder.display().to_string());
+                        ui.horizontal(|ui|{
+                            for (label,path) in [("Klasörü aç",folder.clone()),("HTML rehber",folder.join("guide.html")),("Excel",folder.join("places.xlsx"))]{
+                                if ui.button(label).clicked(){if let Err(e)=open_local(&path){error=Some(e);}}
+                            }
+                        });
+                        if let Some(e)=error{self.status=format!("Dosya açılamadı: {e}");}
+                    }
+                    ui.add_space(12.0);
+                    ui.label("Bu sürüm canlı tarama yapmaz. Kaynak dosyaları değiştirmez ve GitHub'a yayın yapmaz.");
+                });
+            });
+        }
+    }
+    pub fn run()->eframe::Result{
+        let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([760.0,720.0]).with_min_inner_size([480.0,520.0]),..Default::default()};
+        eframe::run_native("Local Radar · Rust (deneysel)",options,Box::new(|_cc|Ok(Box::<App>::default())))
+    }
+}
+#[cfg(windows)]
+fn main()->eframe::Result{windows_app::run()}
+#[cfg(not(windows))]
+fn main(){eprintln!("The native preview is Windows-only.");}
