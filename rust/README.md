@@ -79,3 +79,7 @@ Kullanıcının açık talimatı: Rust sürümü kendi Windows bilgisayarında d
 - CI 49658445942 (cdb12e0): Windows/Linux başarılı; eski ham/ara kayıt ve manuel içe aktarma doğrulandı. Yeni masaüstü/kuyruk ve hibrit bağlantı CI'ı bekleniyor.
 
 - Popüler mekânlar/Neler yenir: 9 kategori, 24 lezzet etiketi, 26 zincir adı, mevcut Bayes+log yorum skoru, kategori/marka çeşitliliği sınırları, düşük puan bölümü, Türkçe yer ekleri ve mevcut HTML şablonu taşındı. popular-html komutu normalleştirilmiş O/I verisini kabul eder; bundle yeterli mekân varsa popular.html ekler. 24 tam HTML A/B senaryosu eklendi. HTML girdi dosyasından veri çıkarma ayrı adapter olarak henüz yok; JSON desteklenir. Yeni CI bekleniyor. Main onay kapısı korunur.
+
+- CI 49658934720 ve 49659187335: Windows/Linux başarılı; offline queue ve yerel fixture capture -> Rust export doğrulandı. Gerçek ağ/tarayıcı ve Windows GUI pencere testi yapılmadı.
+- Eski HTML rehberlerindeki const V= JSON verisini JavaScript çalıştırmadan okuyan guide-extract komutu eklendi: `local-radar.exe guide-extract --file eski-rehber.html`. JSON stdout'a yazılır, kaynak değişmez; bozuk veri hata verir. Rehber verisi popular-html ve guide-html komutlarında kullanılabilir.
+- Ölçüm: rust-benchmark.yml, iki platformda aynı 20.000 sentetik sınıflandırma girdisi, ısınma + 5 tekrar, medyan süre ve bütün çıktıların eşitliği. Süreler yalnız bellek içi sınıflandırmadır; ağ, GUI, açılış, JSON I/O dahil değildir. Rapor CI artifact olarak üretilir; ölçüm sonuçları henüz yoktur. PGO kararı ölçümden sonra.

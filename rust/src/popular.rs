@@ -53,7 +53,7 @@ fn text<'a>(v:&'a Value,key:&str)->&'a str{v[key].as_str().unwrap_or("")}
 fn comma_count(n:u64)->String{
     let digits=n.to_string();let mut out=String::new();
     for (i,c) in digits.chars().enumerate(){
-        if i>0&&(digits.len()-i)%3==0{out.push('.');}
+        if i>0&&(digits.len()-i).is_multiple_of(3){out.push('.');}
         out.push(c);
     }
     out
@@ -90,7 +90,7 @@ fn parse(v:&Value)->Option<Place>{
 fn card(p:&Place,rank:usize,max:u64)->String{
     let width=if max<=100{100}else{(100.0*((p.reviews.max(100) as f64)/100.0).ln()/((max as f64)/100.0).ln()).round_ties_even().clamp(8.0,100.0) as u32};
     let normalized=fold(&format!("{} {}",p.name,p.kind));
-    let tags=TAGS.iter().filter(|(k,_)|normalized.contains(k)).take(3).map(|(_,v)|format!("<s>{}</s>",escape(v))).collect::<String>();
+    let tags=TAGS.iter().filter(|(k,_)|normalized.contains(*k)).take(3).map(|(_,v)|format!("<s>{}</s>",escape(v))).collect::<String>();
     let chain=if p.chain{"<s class=\"z\">Ulusal zincir</s>"}else{""};
     let badge=if p.rating>=4.7{" 💎"}else{""};
     format!("<a class=\"k\" href=\"{}\" target=\"_blank\" rel=\"noopener\"><span class=\"no\">{rank}</span><span class=\"g\"><b>{}</b><small>{}</small><span class=\"et\">{chain}{tags}</span><i style=\"width:{width}%\"></i></span><span class=\"r\"><em>⭐ {}{badge}</em><u>{} yorum</u></span></a>",escape(&p.link),escape(&p.name),escape(&p.kind),escape(&p.rating_text),comma_count(p.reviews)).replace(',',".")

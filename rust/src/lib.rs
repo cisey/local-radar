@@ -33,3 +33,5 @@ pub mod job_queue;
 pub mod capture_bridge;
 
 pub mod popular;
+
+pub mod benchmark;

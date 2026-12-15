@@ -116,3 +116,13 @@ mod tests{
         assert!(html.contains("<\\/script>"));
     }
 }
+
+/// Read the JSON embedded in legacy HTML without executing JavaScript.
+/// Reject missing/malformed data; do not modify the source file.
+pub fn extract(html:&str)->Result<Guide,Box<dyn std::error::Error>>{
+    let (_,tail)=html.split_once("const V=").ok_or("guide data marker not found")?;
+    let mut stream=serde_json::Deserializer::from_str(tail.trim_start()).into_iter::<Guide>();
+    let guide=stream.next().ok_or("missing guide JSON")??;
+    if guide.items.iter().any(|v|!v.is_object()){return Err("guide items must be objects".into());}
+    Ok(guide)
+}
