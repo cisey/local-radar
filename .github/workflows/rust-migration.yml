@@ -59,3 +59,29 @@ jobs:
         run: python rust/tests/bundle_parity.py rust/target/release/local-radar.exe
       - if: runner.os == 'Linux'
         run: python rust/tests/bundle_parity.py rust/target/release/local-radar
+      - if: runner.os == 'Windows'
+        name: Verify file-based Windows demo
+        shell: pwsh
+        run: |
+          $request = Get-Content -Raw -Encoding UTF8 rust/examples/offline_request.json | ConvertFrom-Json
+          $request.output_dir = "rust/output/ci-file-demo"
+          $request | ConvertTo-Json -Depth 100 | Set-Content -Encoding utf8 rust/ci-request.json
+          & rust/target/release/local-radar.exe bundle --file rust/ci-request.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path rust/output/ci-file-demo/guide.html)) { throw "Missing demo guide" }
+      - if: runner.os == 'Windows'
+        name: Stage experimental Windows package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force windows-package | Out-Null
+          Copy-Item rust/target/release/local-radar.exe windows-package/
+          Copy-Item rust/examples/offline_request.json windows-package/
+          Copy-Item rust/windows/Deneme.cmd, rust/windows/OKU.txt, LICENSE windows-package/
+          Get-FileHash windows-package/local-radar.exe -Algorithm SHA256 | Format-List | Out-File windows-package/SHA256.txt
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-radar-rust-windows-offline-${{ github.sha }}
+          path: windows-package/
+          if-no-files-found: error
+          retention-days: 30

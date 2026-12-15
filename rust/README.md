@@ -55,3 +55,10 @@ Windows PowerShell 5.1 boru kodlaması için önce `$OutputEncoding = [System.Te
 - 2026-12-16: rust_xlsxwriter 0.106 ile Excel başlıkları, renkli puanlar, sütun genişliği, sabit başlık, filtre ve HTTP(S) bağlantıları; tek komutla çevrimdışı dosya paketi üretimi ve örnek eklendi. XLSX açık kaynak kütüphane kullanır; ücretli hizmet yok. Openpyxl ile dosya içeriği ve mevcut klasör koruması CI'da denetlenir. Test sonucu bekleniyor.
 
 - CI 49656807877 Windows ve Linux başarılı (ızgara/mahalle, ham kart hattı, JSON/CSV/KML eşitliği dahil). CI 49657097771 Linux unit/doc başarılı, Clippy possible-missing-else (iki bağımsız if aynı satırda) uyarısı düzeltilmiştir. Son birleşik derleme ve karşılaştırma henüz doğrulanmadı.
+
+## Zorunlu ana dal onay kapısı
+
+Kullanıcının açık talimatı: Rust sürümü kendi Windows bilgisayarında denenip açıkça onaylanmadan `main` dalına birleştirilmeyecek. Otomatik test başarısı onay değildir. Lezzet Atlası'na yayın yapılmayacak. Bkz. [AGENTS.md](../AGENTS.md).
+
+- CI [49657384083](https://github.com/cisey/local-radar/actions/runs/49657384083): 12d60cc commit'i Windows ve Linux üzerinde başarılı (Excel/HTML/havuz/çevrimdışı ilçe ve bundle dahil). Gerçek PC testi değil.
+- Yeni deneysel Windows ZIP, yalnız başarılı Windows CI işinin sonunda artifact olarak hazırlanır. EXE, sahte örnek JSON, Deneme.cmd, kullanım notu ve SHA256 bilgisi içerir. GitHub Releases veya main kullanılmaz. EXE'nin --file seçeneği UTF-8 BOM'lu JSON dahil dosyayı doğrudan okur. Paket tam masaüstü uygulaması değildir. Yeni CI sonucu bekleniyor.

@@ -100,6 +100,12 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let input;
     let (operation,value) = match args.as_slice() {
+        [_,op,flag,path] if flag == "--file" => {
+            match std::fs::read_to_string(path) {
+                Ok(data) => { input = data.strip_prefix('\u{feff}').unwrap_or(&data).to_owned(); (op,&input) }
+                Err(error) => { eprintln!("{error}"); return ExitCode::from(2); }
+            }
+        }
         [_,op,value] => (op,value),
         [_,op] => {
             use std::io::Read;
@@ -109,7 +115,7 @@ fn main() -> ExitCode {
             (op,&input)
         }
         _ => {
-        eprintln!("Usage: local-radar <fold|title|closed|popular-key|classify|score|filter|food-alt|non-food|place-id|dedup|coords|distance|zoom|staggered-grid|expand-grid|root-zoom|root-tiles|split-tile|fixed-grid|estimate-searches|boundaries|neighborhood|rating-parse|card-info|prepare|export-json|export-csv|export-kml|district-key|district-assign|pool-merge|guide-data|guide-html|bundle> [text or stdin]");
+        eprintln!("Usage: local-radar <fold|title|closed|popular-key|classify|score|filter|food-alt|non-food|place-id|dedup|coords|distance|zoom|staggered-grid|expand-grid|root-zoom|root-tiles|split-tile|fixed-grid|estimate-searches|boundaries|neighborhood|rating-parse|card-info|prepare|export-json|export-csv|export-kml|district-key|district-assign|pool-merge|guide-data|guide-html|bundle> [text or stdin or --file PATH]");
         return ExitCode::from(2);
         }
     };

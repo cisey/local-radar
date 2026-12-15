@@ -1,5 +1,7 @@
 # 📡 Local Radar
 
+> Experimental Rust migration: [progress, Windows test instructions and release gate](rust/README.md). The owner must test on their PC and explicitly approve before any merge to main.
+
 **Scan, discover, plan.** — Find the best local places around you.
 
 Local Radar is a personal travel-guide generator. It scrapes Google Maps for highly rated places in a given district or neighborhood, filters them by rating and review count, categorizes them automatically, and generates a modern interactive HTML guide.

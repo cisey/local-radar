@@ -1,0 +1,16 @@
+LOCAL RADAR RUST - DENEYSEL WINDOWS KOMUT SATIRI SURUMU
+
+ZIP dosyasini tamamen ayiklayin. Deneme.cmd dosyasini cift tiklayin.
+Ornek sahte kartlari isleyerek HTML, Excel, CSV, JSON ve KML uretir.
+Python veya Rust kurulumu gerekmez. Harita goruntulemede HTML sablonu
+harici harita kaynaklarina baglanabilir. Tarama ve GitHub yayini yapilmaz.
+
+Kendi veriniz icin offline_request.json dosyasinin kopyasini duzenleyin.
+Komut:
+  local-radar.exe bundle --file kendi_istegim.json
+Yeni bir output_dir secin. Var olan klasorun uzerine yazilmaz.
+Dosyalarinizi yedekleyin. Bu paket tam masaustu uygulamasi degildir.
+Gercek tarama, gece tarama ve GUI henuz Rust'a tasinmadi.
+
+MAIN DALI: Sahibi kendi Windows PC'sinde test edip acikca onay verene
+kadar hicbir birlestirme veya yayin yapilmayacaktir.
