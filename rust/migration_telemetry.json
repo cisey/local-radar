@@ -83,7 +83,13 @@
     "offline_ci": {
       "run": 49656807877,
       "linux": "success",
-      "windows": "in_progress"
+      "windows": "success"
+    },
+    "guide_pool_district_ci": {
+      "run": 49657097771,
+      "linux": "unit_tests_passed_clippy_failure",
+      "windows": "pending_at_check",
+      "fix": "split adjacent independent if statements onto separate lines"
     }
   },
   "note": "Custom status ledger; benchmarks, live scan, complete ADM workflow and native Google telemetry pending."

@@ -80,7 +80,8 @@ pub fn prepare(req:Request)->Result<Guide,&'static str>{
     if req.food_only{order.insert("Yemek".into(),json!(FOOD_ALT));}
     else{
         let mut food=FOOD.to_vec();
-        if butcher{food.push("Kasap");}if fish{food.push(FISH);}
+        if butcher { food.push("Kasap"); }
+        if fish { food.push(FISH); }
         order.insert("Yemek".into(),json!(food));
         order.insert("Gezilecek yerler".into(),json!(["Gezi ve doğa","Camiler","Eğlence ve Sanat"]));
         order.insert("Alışveriş".into(),json!(["Market, Fırın, Kasap","Giyim, Teknoloji, Mağaza"]));
