@@ -68,6 +68,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: python rust/tests/queue_integration.py rust/target/release/local-radar
       - if: runner.os == 'Windows'
+        run: python rust/tests/capture_bridge_integration.py rust/target/release/local-radar.exe
+      - if: runner.os == 'Linux'
+        run: python rust/tests/capture_bridge_integration.py rust/target/release/local-radar
+      - if: runner.os == 'Windows'
         name: Verify file-based Windows demo
         shell: pwsh
         run: |
