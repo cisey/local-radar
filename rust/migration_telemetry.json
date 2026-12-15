@@ -1,0 +1,20 @@
+{
+  "schema": "local-radar-migration-status-v1",
+  "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
+  "reference_skill": "google/skills migrate-to-rust 1.0.1",
+  "phase": "initial_port",
+  "ported": [
+    "fold",
+    "tr_title",
+    "kapali_mi",
+    "_populer_anahtar"
+  ],
+  "verification": {
+    "status": "pending_ci",
+    "legacy_baseline_ms": null,
+    "rust_ms": null,
+    "coverage_percent": null,
+    "parity_cases_passed": null
+  },
+  "note": "Initial status ledger; not the Google telemetry CLI's native schema. No benchmark or test results claimed."
+}

@@ -1,0 +1,33 @@
+name: Rust migration checks
+on:
+  push:
+    branches: [rust-migration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: python -m pip install -r requirements.txt
+      - run: python test_local_radar.py
+      - run: cargo test --manifest-path rust/Cargo.toml --all-targets
+      - run: cargo test --manifest-path rust/Cargo.toml --doc
+      - run: cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+      - run: cargo build --manifest-path rust/Cargo.toml --release
+      - if: runner.os == 'Windows'
+        run: python rust/tests/parity.py rust/target/release/local-radar.exe
+        env:
+          PYTHONUTF8: '1'
+      - if: runner.os == 'Linux'
+        run: python rust/tests/parity.py rust/target/release/local-radar
