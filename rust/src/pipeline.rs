@@ -1,0 +1,85 @@
+//! Offline raw-card pipeline; existing browser capture and publication are not invoked.
+use crate::{boundaries::Boundary,classify::siniflandir,geo::{koordinat,mesafe_km},grid::Area,
+    parsing::{bilgi_ayikla,mahalle_bul,puan_oy},scoring::{esik_uygula,guvenilir_skor,Record,Threshold},
+    text::{fold,kapali_mi}};
+use serde::{Deserialize,Serialize};
+use serde_json::{json,Map,Value};
+use std::collections::HashMap;
+
+#[derive(Debug,Deserialize)]
+pub struct RawCard{
+    #[serde(default)] pub ad:String,
+    #[serde(default)] pub yildiz:String,
+    #[serde(default)] pub metin:String,
+    #[serde(default)] pub link:String,
+}
+#[derive(Debug,Deserialize)]
+pub struct Request{
+    pub cards:Vec<RawCard>,
+    pub areas:Vec<Area>,
+    pub sections:Vec<String>,
+    pub district:String,
+    pub min_rating:f64,
+    pub min_reviews:u64,
+    #[serde(default)] pub thresholds:HashMap<String,Threshold>,
+    #[serde(default)] pub neighborhood_active:bool,
+    #[serde(default)] pub boundaries:Vec<Boundary>,
+}
+#[derive(Debug,Serialize)]
+pub struct Prepared{
+    pub records:Vec<Record>,
+    pub unrated:usize,
+}
+const FOOD:&[&str]=&["Kebap & Et","Restoran","Hızlı Atıştırmalık","Tatlı & Pastane","Kafe & Kahvaltı"];
+const DEFAULT_GROUPS:&[&str]=&["Kebap & Et","Restoran","Hızlı Atıştırmalık","Tatlı & Pastane","Kafe & Kahvaltı","Gezilecek yerler","Eğlence ve Sanat","Camiler","Konaklama","Market, Fırın, Kasap","Giyim, Teknoloji, Mağaza","Sağlık ve Bakım","Düğün ve Organizasyon","Çiçekçi","Ulaşım ve Araç","Banka ve ATM","Kargo ve Posta","Evcil Hayvan","Diğer hizmetler"];
+
+fn key(r:&Record)->String{
+    let name=fold(&r.name);
+    let lat=r.extra.get("Enlem").and_then(Value::as_f64);
+    let lon=r.extra.get("Boylam").and_then(Value::as_f64);
+    if let (Some(a),Some(b))=(lat,lon){
+        let round=|v:f64|(v*1000.0).round_ties_even() as i64;
+        return format!("{}|{}|{}",name,round(a),round(b));
+    }
+    format!("{}|m|{}",name,r.extra.get("Mahalle").and_then(Value::as_str).unwrap_or(""))
+}
+
+/// Prepare normalized records with original exclusions and deterministic order.
+/// Caller supplies cached boundaries; no network, output files or global state.
+pub fn prepare(request:Request)->Prepared{
+    let fallback=Threshold{puan:request.min_rating,oy:request.min_reviews,puansiz:false};
+    let default=Threshold{puan:0.0,oy:0,puansiz:true};
+    let mut thresholds:HashMap<String,Threshold>=DEFAULT_GROUPS.iter().map(|s|(s.to_string(),default)).collect();
+    thresholds.extend(request.thresholds);
+    let aliases=HashMap::from([("Fatih Sultan Mehmet".to_owned(),"Fatih Sultan".to_owned())]);
+    let mut records:Vec<Record>=Vec::new();
+    let mut positions:HashMap<String,usize>=HashMap::new();
+    let mut unrated=0;
+    for card in request.cards{
+        if kapali_mi(&card.metin){continue;}
+        let rating=puan_oy(&card.yildiz,&card.metin);
+        let coords=koordinat(&card.link);
+        if coords.is_some_and(|p|!request.areas.iter().any(|a|mesafe_km((a.0,a.1),p)<=a.2)){continue;}
+        let (kind,address,price)=bilgi_ayikla(&card.metin);
+        let (section,group)=siniflandir(&card.ad,&kind,&price);
+        let threshold=thresholds.get(if FOOD.contains(&section){section}else{group}).copied().unwrap_or(fallback);
+        if rating.is_none(){unrated+=1;}
+        if !rating.map_or(threshold.puansiz,|(r,n)|r>=threshold.puan&&n>=threshold.oy){continue;}
+        if !request.sections.iter().any(|s|s==section){continue;}
+        let (r,n)=rating.unwrap_or((0.0,0));
+        let neighborhood=mahalle_bul(&address,coords,request.neighborhood_active,&request.boundaries,&aliases);
+        let mut extra=Map::new();
+        for (k,v) in [
+            ("İlçe",json!(request.district)),("Mahalle",json!(neighborhood)),("Tür",json!(kind)),
+            ("Fiyat",json!(price)),("Adres",json!(address)),("Enlem",json!(coords.map(|p|p.0))),
+            ("Boylam",json!(coords.map(|p|p.1))),("Harita Linki",json!(card.link.split('?').next().unwrap_or("")))
+        ]{extra.insert(k.to_owned(),v);}
+        let record=Record{name:card.ad.trim().to_owned(),section:section.into(),group:group.into(),rating:r,reviews:n,
+            score:guvenilir_skor(r,n,request.min_reviews,rating.is_none()),unrated:rating.is_none(),extra};
+        let k=key(&record);
+        if let Some(&i)=positions.get(&k){
+            if record.score>records[i].score{records[i]=record;}
+        }else{positions.insert(k,records.len());records.push(record);}
+    }
+    Prepared{records:esik_uygula(records,fallback,&thresholds),unrated}
+}

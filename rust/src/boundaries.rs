@@ -72,7 +72,7 @@ pub fn icinde_mi(lat:f64,lon:f64,ring:&[Point])->bool {
     let mut inside=false;
     for p in ring.windows(2) {
         let ((y1,x1),(y2,x2))=(p[0],p[1]);
-        if (y1>lat)!=(y2>lat)&&lon<(x2-x1)*(lat-y1)/(y2-y1)+x1 {inside=!inside;}
+        if (y1>lat)!=(y2>lat)&&lon<(x2-x1)*(lat-y1)/(y2-y1)+x1 {inside = !inside;}
     }
     inside
 }

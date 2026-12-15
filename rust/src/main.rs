@@ -92,22 +92,33 @@ fn json_operation(operation: &str, value: &str) -> Result<String, Box<dyn std::e
             let (lat,lon,boundaries): (f64,f64,Vec<local_radar::boundaries::Boundary>)=serde_json::from_str(value)?;
             serde_json::to_string(&local_radar::boundaries::sinirdan_mahalle(lat,lon,&boundaries))?
         }
-        _ => return Err("unknown JSON operation".into()),
+        _ => return local_radar::offline_cli::run(operation,value),
     })
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
-    let [_, operation, value] = args.as_slice() else {
-        eprintln!("Usage: local-radar <fold|title|closed|popular-key|classify|score|filter|food-alt|non-food|place-id|dedup|coords|distance|zoom|staggered-grid|expand-grid|root-zoom|root-tiles|split-tile|fixed-grid|estimate-searches|boundaries|neighborhood> <text>");
+    let input;
+    let (operation,value) = match args.as_slice() {
+        [_,op,value] => (op,value),
+        [_,op] => {
+            use std::io::Read;
+            let mut data=String::new();
+            if let Err(error)=std::io::stdin().read_to_string(&mut data){eprintln!("{error}");return ExitCode::from(2);}
+            input=data;
+            (op,&input)
+        }
+        _ => {
+        eprintln!("Usage: local-radar <fold|title|closed|popular-key|classify|score|filter|food-alt|non-food|place-id|dedup|coords|distance|zoom|staggered-grid|expand-grid|root-zoom|root-tiles|split-tile|fixed-grid|estimate-searches|boundaries|neighborhood|rating-parse|card-info|prepare|export-json|export-csv|export-kml> [text or stdin]");
         return ExitCode::from(2);
+        }
     };
     let result = match operation.as_str() {
         "fold" => fold(value),
         "title" => tr_title(value),
         "closed" => kapali_mi(value).to_string(),
         "popular-key" => populer_anahtar(value),
-        "classify" | "score" | "filter" | "food-alt" | "non-food" | "place-id" | "dedup" | "coords" | "distance" | "zoom" | "staggered-grid" | "expand-grid" | "root-zoom" | "root-tiles" | "split-tile" | "fixed-grid" | "estimate-searches" | "boundaries" | "neighborhood" => match json_operation(operation, value) {
+        "classify" | "score" | "filter" | "food-alt" | "non-food" | "place-id" | "dedup" | "coords" | "distance" | "zoom" | "staggered-grid" | "expand-grid" | "root-zoom" | "root-tiles" | "split-tile" | "fixed-grid" | "estimate-searches" | "boundaries" | "neighborhood" | "rating-parse" | "card-info" | "prepare" | "export-json" | "export-csv" | "export-kml" => match json_operation(operation, value) {
             Ok(result) => result,
             Err(error) => {
                 eprintln!("{error}");
