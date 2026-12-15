@@ -56,6 +56,42 @@ fn json_operation(operation: &str, value: &str) -> Result<String, Box<dyn std::e
             let (radius, lat): (f64, f64) = serde_json::from_str(value)?;
             serde_json::to_string(&local_radar::geo::zoom_sec(radius, lat))?
         }
+        "staggered-grid" => {
+            let (a,b,r,active): (f64,f64,f64,bool)=serde_json::from_str(value)?;
+            serde_json::to_string(&local_radar::grid::izgara_noktalari(a,b,r,active))?
+        }
+        "expand-grid" => {
+            let (areas,active): (Vec<local_radar::grid::Area>,bool)=serde_json::from_str(value)?;
+            serde_json::to_string(&local_radar::grid::izgara_genislet(&areas,active))?
+        }
+        "root-zoom" => {
+            let areas: Vec<local_radar::grid::Area>=serde_json::from_str(value)?;
+            serde_json::to_string(&local_radar::grid::kok_seviye(&areas))?
+        }
+        "root-tiles" => {
+            let (areas,t): (Vec<local_radar::grid::Area>,i32)=serde_json::from_str(value)?;
+            serde_json::to_string(&local_radar::grid::kok_kareleri(&areas,t)?)?
+        }
+        "split-tile" => {
+            let tile: local_radar::grid::Tile=serde_json::from_str(value)?;
+            serde_json::to_string(&local_radar::grid::kare_bol(tile))?
+        }
+        "fixed-grid" => {
+            let (areas,width): (Vec<local_radar::grid::Area>,f64)=serde_json::from_str(value)?;
+            serde_json::to_string(&local_radar::grid::sabit_izgara_hucreleri(&areas,width)?)?
+        }
+        "estimate-searches" => {
+            let (areas,keywords,width): (Vec<local_radar::grid::Area>,i64,f64)=serde_json::from_str(value)?;
+            serde_json::to_string(&local_radar::grid::arama_sayisi_tahmini(&areas,keywords,width)?)?
+        }
+        "boundaries" => {
+            let data: local_radar::boundaries::Overpass=serde_json::from_str(value)?;
+            serde_json::to_string(&local_radar::boundaries::sinirlari_isle(data))?
+        }
+        "neighborhood" => {
+            let (lat,lon,boundaries): (f64,f64,Vec<local_radar::boundaries::Boundary>)=serde_json::from_str(value)?;
+            serde_json::to_string(&local_radar::boundaries::sinirdan_mahalle(lat,lon,&boundaries))?
+        }
         _ => return Err("unknown JSON operation".into()),
     })
 }
@@ -63,7 +99,7 @@ fn json_operation(operation: &str, value: &str) -> Result<String, Box<dyn std::e
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     let [_, operation, value] = args.as_slice() else {
-        eprintln!("Usage: local-radar <fold|title|closed|popular-key|classify|score|filter|food-alt|non-food|place-id|dedup|coords|distance|zoom> <text>");
+        eprintln!("Usage: local-radar <fold|title|closed|popular-key|classify|score|filter|food-alt|non-food|place-id|dedup|coords|distance|zoom|staggered-grid|expand-grid|root-zoom|root-tiles|split-tile|fixed-grid|estimate-searches|boundaries|neighborhood> <text>");
         return ExitCode::from(2);
     };
     let result = match operation.as_str() {
@@ -71,7 +107,7 @@ fn main() -> ExitCode {
         "title" => tr_title(value),
         "closed" => kapali_mi(value).to_string(),
         "popular-key" => populer_anahtar(value),
-        "classify" | "score" | "filter" | "food-alt" | "non-food" | "place-id" | "dedup" | "coords" | "distance" | "zoom" => match json_operation(operation, value) {
+        "classify" | "score" | "filter" | "food-alt" | "non-food" | "place-id" | "dedup" | "coords" | "distance" | "zoom" | "staggered-grid" | "expand-grid" | "root-zoom" | "root-tiles" | "split-tile" | "fixed-grid" | "estimate-searches" | "boundaries" | "neighborhood" => match json_operation(operation, value) {
             Ok(result) => result,
             Err(error) => {
                 eprintln!("{error}");

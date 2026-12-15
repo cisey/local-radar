@@ -8,3 +8,6 @@ pub mod scoring;
 
 pub mod places;
 pub mod geo;
+
+pub mod grid;
+pub mod boundaries;

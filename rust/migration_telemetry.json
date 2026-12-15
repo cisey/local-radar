@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "places_geo_port",
+  "phase": "grid_boundary_port",
   "ported": [
     "fold",
     "tr_title",
@@ -19,10 +19,23 @@
     "koordinat",
     "mesafe_km",
     "kenar_km",
-    "zoom_sec"
+    "zoom_sec",
+    "izgara_noktalari",
+    "izgara_genislet",
+    "kok_seviye",
+    "kok_kareleri",
+    "kare_bol",
+    "tile_hucre",
+    "sabit_izgara_hucreleri",
+    "arama_sayisi_tahmini",
+    "_halkalar_olustur",
+    "_halka_alani",
+    "_icinde_mi",
+    "sinirlari_isle",
+    "_sinirdan_mahalle"
   ],
   "verification": {
-    "status": "pending_places_geo_ci",
+    "status": "pending_grid_boundary_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -36,8 +49,13 @@
     "domain_ci": {
       "run": 49652894564,
       "linux": "success",
-      "windows": "legacy_python_passed_rust_pending"
+      "windows": "success"
+    },
+    "places_geo_ci": {
+      "run": 49653225634,
+      "linux": "success",
+      "windows": "success"
     }
   },
-  "note": "Initial ledger; not Google native telemetry schema. Benchmarks and full parity not yet measured."
+  "note": "Initial status ledger; Google native telemetry and performance measurements pending."
 }
