@@ -33,6 +33,7 @@ pub fn run(op:&str,input:&str)->Result<String,Box<dyn std::error::Error>>{
         "guide-data"=>serde_json::to_string(&crate::guide::prepare(serde_json::from_str(input)?)?)?,
         "guide-html"=>serde_json::to_string(&crate::guide::render(serde_json::from_str(input)?)?)?,
         "bundle"=>serde_json::to_string(&crate::bundle::run(serde_json::from_str(input)?)?)?,
+        "import-bundle"=>serde_json::to_string(&crate::legacy_import::run(serde_json::from_str(input)?)?)?,
         _=>return Err("unknown JSON operation".into()),
     })
 }

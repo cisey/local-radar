@@ -62,3 +62,7 @@ Kullanıcının açık talimatı: Rust sürümü kendi Windows bilgisayarında d
 
 - CI [49657384083](https://github.com/cisey/local-radar/actions/runs/49657384083): 12d60cc commit'i Windows ve Linux üzerinde başarılı (Excel/HTML/havuz/çevrimdışı ilçe ve bundle dahil). Gerçek PC testi değil.
 - Yeni deneysel Windows ZIP, yalnız başarılı Windows CI işinin sonunda artifact olarak hazırlanır. EXE, sahte örnek JSON, Deneme.cmd, kullanım notu ve SHA256 bilgisi içerir. GitHub Releases veya main kullanılmaz. EXE'nin --file seçeneği UTF-8 BOM'lu JSON dahil dosyayı doğrudan okur. Paket tam masaüstü uygulaması değildir. Yeni CI sonucu bekleniyor.
+
+## Eski taramayı yeniden işleme
+
+`import-bundle --file request.json` komutu, `raw_*.json` liste formatını ve `scan_resume_*.json` içindeki `tum` haritasını okuyabilir. İstek yapısı: `{"raw_path":"eski.json","manual_path":"manual_places.json","bundle":{...}}`. bundle içeriği offline_request.json ile aynı, request.cards alanı kaldırılabilir. manual_path isteğe bağlıdır. Çıktı klasörü yeni olmalıdır. Eski ham ve manuel dosyalara hiçbir yazma yapılmaz; bozuk ham dosya işlem hatasıdır. Manuel kayıtlar eski ilçe filtresi ve Türkçe isim tekilleştirmesiyle eklenir, ardından eşikler yeniden uygulanır. Normalleştirilmiş Rust kaydı _puansiz=false içerir; hatalı/negatif sayı türlerinin Python ile tam eşitliği henüz yok. Yeni CI bekleniyor.

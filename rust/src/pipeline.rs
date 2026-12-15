@@ -15,7 +15,8 @@ pub struct RawCard{
 }
 #[derive(Debug,Deserialize)]
 pub struct Request{
-    pub cards:Vec<RawCard>,
+    #[serde(default)] pub cards:Vec<RawCard>,
+    #[serde(default)] pub manual_places:Vec<Value>,
     pub areas:Vec<Area>,
     pub sections:Vec<String>,
     pub district:String,
@@ -81,5 +82,11 @@ pub fn prepare(request:Request)->Prepared{
             if record.score>records[i].score{records[i]=record;}
         }else{positions.insert(k,records.len());records.push(record);}
     }
-    Prepared{records:esik_uygula(records,fallback,&thresholds),unrated}
+    let mut records=esik_uygula(records,fallback,&thresholds);
+    if !request.manual_places.is_empty(){
+        let manual=crate::manual::convert(&request.manual_places,&request.district,request.min_reviews,true);
+        crate::manual::merge(&mut records,manual);
+        records=esik_uygula(records,fallback,&thresholds);
+    }
+    Prepared{records,unrated}
 }

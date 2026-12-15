@@ -23,3 +23,6 @@ pub mod guide;
 
 pub mod bundle;
 pub mod excel;
+
+pub mod manual;
+pub mod legacy_import;
