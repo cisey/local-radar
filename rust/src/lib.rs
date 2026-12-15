@@ -5,3 +5,6 @@ pub mod text;
 
 pub mod classify;
 pub mod scoring;
+
+pub mod places;
+pub mod geo;
