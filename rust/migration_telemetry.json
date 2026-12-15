@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "desktop_queue_and_transitional_capture",
+  "phase": "popular_food_pages",
   "ported": [
     "fold",
     "tr_title",
@@ -55,10 +55,13 @@
     "desktop_request_validation",
     "native_desktop_offline_preview",
     "offline_job_queue",
-    "transitional_python_capture_bridge"
+    "transitional_python_capture_bridge",
+    "popular_food_ranking",
+    "popular_html_template",
+    "popular_bundle"
   ],
   "verification": {
-    "status": "pending_desktop_queue_bridge_ci",
+    "status": "pending_popular_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -109,7 +112,7 @@
       "windows": "success"
     }
   },
-  "note": "Live browser capture remains Python; fixture-only bridge CI. Real Windows GUI/scan, nightly live orchestration and performance pending.",
+  "note": "Full HTML parity tests pending; native GUI/live capture/night scanning remain partially migrated.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,

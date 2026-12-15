@@ -31,3 +31,5 @@ pub mod desktop_request;
 pub mod job_queue;
 
 pub mod capture_bridge;
+
+pub mod popular;

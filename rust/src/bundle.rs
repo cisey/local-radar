@@ -33,8 +33,9 @@ pub fn run(req:Request)->Result<Summary,Box<dyn std::error::Error>>{
     let records:Vec<Value>=prepared.records.iter().map(serde_json::to_value).collect::<Result<_,_>>()?;
     let guide=guide::prepare(guide::Request{records:records.clone(),today:req.today.clone(),food_only:req.food_only,shopping:req.shopping})?;
     let guide_json=serde_json::to_vec_pretty(&guide)?;
+    let popular=crate::popular::render(crate::popular::Request{guide:serde_json::to_value(&guide)?,filename:"guide.html".into(),city:records.first().and_then(|r|r["İlçe"].as_str()).unwrap_or("").to_owned(),date:req.today.clone(),parent:String::new(),seo:String::new()});
     let html=guide::render(guide::RenderRequest{guide,title:req.title,date:req.today,seo:String::new(),province_link:String::new(),popular_banner:String::new()})?;
-    let payloads=[
+    let mut payloads=vec![
         ("places.json",serde_json::to_vec_pretty(&storage::json_rows(&records,storage::POOL_FIELDS))?),
         ("places.csv",storage::csv_text(&records,storage::POOL_FIELDS).into_bytes()),
         ("places.xlsx",excel::xlsx_bytes(&records)?),
@@ -42,6 +43,7 @@ pub fn run(req:Request)->Result<Summary,Box<dyn std::error::Error>>{
         ("guide.json",guide_json),
         ("guide.html",html.into_bytes()),
     ];
+    if let Some(html)=popular{payloads.push(("popular.html",html.into_bytes()));}
     let summary=Summary{output_dir:req.output_dir.clone(),records:records.len(),unrated:prepared.unrated,
         files:payloads.iter().map(|(name,_)|(*name).to_owned()).chain(std::iter::once("summary.json".into())).collect()};
     std::fs::create_dir_all(parent)?;
