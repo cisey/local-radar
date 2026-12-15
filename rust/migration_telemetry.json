@@ -2,19 +2,28 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "initial_port",
+  "phase": "domain_port",
   "ported": [
     "fold",
     "tr_title",
     "kapali_mi",
-    "_populer_anahtar"
+    "_populer_anahtar",
+    "siniflandir",
+    "guvenilir_skor",
+    "esik_uygula_normalized"
   ],
   "verification": {
-    "status": "pending_ci",
+    "status": "pending_domain_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
-    "parity_cases_passed": null
+    "parity_cases_passed": null,
+    "previous_ci": {
+      "run": 49652467860,
+      "linux": "success",
+      "windows": "failed_legacy_console_encoding",
+      "linux_text_parity_cases": 460
+    }
   },
-  "note": "Initial status ledger; not the Google telemetry CLI's native schema. No benchmark or test results claimed."
+  "note": "Initial ledger; not Google native telemetry schema. New domain tests pending."
 }

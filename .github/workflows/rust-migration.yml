@@ -5,9 +5,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
 jobs:
   verify:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
@@ -31,3 +35,7 @@ jobs:
           PYTHONUTF8: '1'
       - if: runner.os == 'Linux'
         run: python rust/tests/parity.py rust/target/release/local-radar
+      - if: runner.os == 'Windows'
+        run: python rust/tests/domain_parity.py rust/target/release/local-radar.exe
+      - if: runner.os == 'Linux'
+        run: python rust/tests/domain_parity.py rust/target/release/local-radar

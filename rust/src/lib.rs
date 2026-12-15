@@ -2,3 +2,6 @@
 #![forbid(unsafe_code)]
 
 pub mod text;
+
+pub mod classify;
+pub mod scoring;
