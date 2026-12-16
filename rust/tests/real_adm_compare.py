@@ -75,7 +75,19 @@ for i,(province,name,g) in enumerate(districts):
 assert len(edge_rows)==7*len(districts)
 edge_path=out/"generated-edge-points.json"
 edge_path.write_text(json.dumps(edge_rows,ensure_ascii=False),encoding="utf-8")
-edge_report=compare(binary,boundaries,edge_path,{})
+edge_report=compare(binary,boundaries,edge_path,{},compatibility=True)
+compat=edge_report.pop('compatibility')
+(out/'edge-compatibility.json').write_text(json.dumps(compat,ensure_ascii=False,indent=2),encoding='utf-8')
+assert len(compat['rows'])==len(edge_rows)
+assert compat['decisions'].get('unresolved',0)==0, compat['decisions']
+assert compat['decisions'].get('legacy_boundary_resolution',0)==edge_report['mismatch_count']
+assert compat['decisions'].get('rust_match',0)==edge_report['matched']
+for row in compat['rows']:
+    selected, expected=row['selected'],row['python']
+    assert selected is not None and expected is not None
+    assert all(selected[k]==expected[k] for k in ('province','district','category'))
+    assert math.isclose(selected['distance_m'],expected['distance_m'],rel_tol=0,abs_tol=0.01)
+print(json.dumps({'compatibility_decisions':compat['decisions'],'geos_version':compat['geos_version']}))
 edge_report["source"]=report["source"]
 edge_report["scope"]="strict legacy comparison at district edges and offsets, including shared-boundary ties"
 edge_report["offsets_m"]=[0,-0.5,0.5,-25,25,-250,250]
