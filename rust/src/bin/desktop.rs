@@ -3,9 +3,10 @@
 #[cfg(windows)]
 mod windows_app{
     use eframe::egui;
-    use local_radar::{bundle,capture_bridge,district_data,detail_import,desktop_preferences,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture,job_queue,queue_schedule};
+    use local_radar::{bundle,capture_bridge,district_data,detail_import,desktop_preferences,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture,job_queue,queue_schedule,notification};
     use std::{path::{Path,PathBuf},sync::mpsc::{self,Receiver,TryRecvError},time::{SystemTime,UNIX_EPOCH,Duration}};
     type ResultMessage=Result<bundle::Summary,String>;
+    type QueueMessage=(Result<job_queue::State,String>,Option<Result<(),&'static str>>);
 
     fn date()->String{
         (chrono::DateTime::<chrono::Utc>::from(SystemTime::now())+chrono::Duration::hours(3)).format("%d.%m.%Y").to_string()
@@ -32,10 +33,10 @@ mod windows_app{
         audit_pending:Option<Receiver<Result<district_data::ExportSummary,String>>>,audit_last:Option<district_data::ExportSummary>,
         python:Option<PathBuf>,source:Option<PathBuf>,keywords:String,fixed_grid:bool,cell_width:String,
         profile_path:Option<PathBuf>,profile_loaded:Option<desktop_preferences::Preferences>,
-        queue_request:Option<job_queue::Request>,queue_pending:Option<Receiver<Result<job_queue::State,String>>>,
+        queue_request:Option<job_queue::Request>,queue_pending:Option<Receiver<QueueMessage>>,
         queue_state:Option<PathBuf>,queue_stop:Option<PathBuf>,queue_live:bool,queue_retry:bool,
         queue_schedule:Option<queue_schedule::Schedule>,schedule_time:String,queue_create_kind:job_queue::Kind,
-        queue_keep_awake:bool,queue_review:Option<job_queue::FrozenQueue>,queue_schedule_approved:bool,
+        queue_keep_awake:bool,queue_review:Option<job_queue::FrozenQueue>,queue_schedule_approved:bool,queue_telegram:bool,
         detail_records:Option<PathBuf>,detail_source:Option<PathBuf>,
         detail_pending:Option<Receiver<Result<detail_import::Summary,String>>>,detail_last:Option<detail_import::Summary>,
         detail_links:String,detail_live_approval:Option<(String,String,String)>,
@@ -44,7 +45,7 @@ mod windows_app{
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,queue_keep_awake:false,queue_review:None,queue_schedule_approved:false,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None,adaptive_session:None,adaptive_report:None}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,queue_keep_awake:false,queue_review:None,queue_schedule_approved:false,queue_telegram:false,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None,adaptive_session:None,adaptive_report:None}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -89,7 +90,7 @@ mod windows_app{
             self.audit_records=p.audit_records.clone();
             self.audit_site=p.audit_site.clone();
             self.detail_records=p.detail_records.clone();self.detail_source=p.detail_source.clone();self.detail_live_approval=None;
-            self.live_request=None;self.native_request=None;self.live_approved=false;self.native_approved=false;self.native_resume_mode=false;self.queue_request=None;self.queue_live=false;self.queue_retry=false;self.queue_keep_awake=false;self.queue_review=None;self.queue_schedule_approved=false;
+            self.live_request=None;self.native_request=None;self.live_approved=false;self.native_approved=false;self.native_resume_mode=false;self.queue_request=None;self.queue_live=false;self.queue_retry=false;self.queue_keep_awake=false;self.queue_telegram=false;self.queue_review=None;self.queue_schedule_approved=false;
         }
         fn save_preferences(&mut self)->Result<(),String>{
             let path=self.profile_path.as_ref().ok_or("LOCALAPPDATA bulunamadı.")?;
@@ -136,8 +137,14 @@ mod windows_app{
             }
             if let Some(rx)=&self.queue_pending{
                 match rx.try_recv(){
-                    Ok(Ok(state))=>{self.status=format!("Kuyruk durdu veya tamamlandı: {} tamamlanan, {} hatalı.",state.entries.iter().filter(|e|e.status=="done").count(),state.entries.iter().filter(|e|e.status=="failed").count());self.queue_pending=None;}
-                    Ok(Err(e))=>{self.status=format!("Kuyruk hatası: {e}");self.queue_pending=None;}
+                    Ok((result,notice))=>{
+                        self.status=match result{
+                            Ok(state)=>format!("Kuyruk durdu veya tamamlandı: {} tamamlanan, {} hatalı.",state.entries.iter().filter(|e|e.status=="done").count(),state.entries.iter().filter(|e|e.status=="failed").count()),
+                            Err(e)=>format!("Kuyruk hatası: {e}"),
+                        };
+                        match notice{Some(Ok(()))=>self.status.push_str(" Telegram bildirimi gönderildi."),Some(Err(e))=>self.status.push_str(&format!(" Telegram bildirimi başarısız: {e}")),None=>{}}
+                        self.queue_pending=None;
+                    }
                     Err(TryRecvError::Disconnected)=>{self.status="Kuyruk beklenmedik şekilde durdu.".into();self.queue_pending=None;}
                     Err(TryRecvError::Empty)=>{}
                 }
@@ -295,7 +302,7 @@ mod windows_app{
             }
         }
         fn load_queue(&mut self,path:&Path){
-            self.queue_request=None;self.queue_state=None;self.queue_stop=None;self.queue_live=false;self.queue_retry=false;self.queue_keep_awake=false;self.queue_review=None;self.queue_schedule_approved=false;
+            self.queue_request=None;self.queue_state=None;self.queue_stop=None;self.queue_live=false;self.queue_retry=false;self.queue_keep_awake=false;self.queue_telegram=false;self.queue_review=None;self.queue_schedule_approved=false;
             match job_queue::load_desktop(path){
                 Ok(req)=>{
                     self.queue_state=Some(req.state_file.clone());self.queue_stop=req.stop_file.clone();
@@ -326,6 +333,8 @@ mod windows_app{
             self.queue_state=Some(req.state_file.clone());self.queue_stop=req.stop_file.clone();
             let(tx,rx)=mpsc::channel();self.queue_pending=Some(rx);self.status="Kuyruk çalışıyor…".into();
             let keep_awake=std::mem::take(&mut self.queue_keep_awake);
+            let telegram=if std::mem::take(&mut self.queue_telegram){Some(notification::Telegram::from_env())}else{None};
+            let notice_request=req.clone();
             std::thread::spawn(move||{
                 // The request belongs to this worker thread; drop before reporting.
                 // No display, explicit-sleep override or power-plan changes.
@@ -337,7 +346,8 @@ mod windows_app{
                     }else{None};
                     job()
                 })();
-                let _=tx.send(result);
+                let notice=telegram.map(|config|config.and_then(|tg|tg.send_completion(&notice_request,&result)));
+                let _=tx.send((result,notice));
             });
         }
         fn review_native_schedule(&mut self){
@@ -369,12 +379,12 @@ mod windows_app{
             let Some(s)=&self.queue_schedule else{return;};
             match s.timing(now){
                 queue_schedule::Timing::Waiting=>{},
-                queue_schedule::Timing::Expired=>{self.queue_schedule=None;self.queue_keep_awake=false;self.status="Başlama zamanı kaçırıldı. Yeniden planlayın.".into();}
+                queue_schedule::Timing::Expired=>{self.queue_schedule=None;self.queue_keep_awake=false;self.queue_telegram=false;self.status="Başlama zamanı kaçırıldı. Yeniden planlayın.".into();}
                 queue_schedule::Timing::Due=>{
                     let Some(s)=self.queue_schedule.take()else{return;};
                     match s.into_frozen(now){
                         Ok(req)=>self.launch_frozen_queue(req),
-                        Err(e)=>{self.queue_keep_awake=false;self.status=format!("Planlanan kuyruk başlatılmadı: {e}");}
+                        Err(e)=>{self.queue_keep_awake=false;self.queue_telegram=false;self.status=format!("Planlanan kuyruk başlatılmadı: {e}");}
                     }
                 }
             }
@@ -435,7 +445,7 @@ mod windows_app{
         fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){
             self.check();
             if ctx.input(|i|i.viewport().close_requested()){
-                self.queue_schedule=None;self.queue_review=None;self.queue_schedule_approved=false;self.queue_keep_awake=false;
+                self.queue_schedule=None;self.queue_review=None;self.queue_schedule_approved=false;self.queue_keep_awake=false;self.queue_telegram=false;
                 if self.busy(){
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 }else if self.profile_loaded.as_ref().is_some_and(|p|*p!=self.preferences()){
@@ -672,6 +682,8 @@ mod windows_app{
                                 ui.checkbox(&mut self.queue_live,"Planı inceledim; varsa canlı tarama işlerini onaylıyorum.");
                                 ui.checkbox(&mut self.queue_retry,"Hatalı veya yarım işleri kontrol ettim, tekrar dene.");
                                 ui.checkbox(&mut self.queue_keep_awake,"Kuyruk çalışırken otomatik uykuyu engelle (tek seferlik).");
+                                ui.checkbox(&mut self.queue_telegram,"Kuyruk sonunda Telegram özet bildirimi gönder (tek seferlik).");
+                                ui.label("Telegram: LOCAL_RADAR_TELEGRAM_TOKEN ve LOCAL_RADAR_TELEGRAM_CHAT_ID ortam değişkenleri. Yalnız durum/sayılar gönderilir; hata bildirimi kuyruğu değiştirmez.");
                                 ui.label("Ekran kapanabilir. Zamanlama beklerken uyku engellenmez; elle uyku/kapağı kapatma engellenmez.");
                                 if ui.button("Kuyruğu başlat / devam et").clicked(){self.start_queue();}
                                 ui.label("Tek seferlik zamanlama (Türkiye saati, gg.aa.yyyy SS:dd)");
@@ -697,7 +709,7 @@ mod windows_app{
                         if self.queue_schedule.is_some(){
                             ui.label(format!("Planlanan başlangıç: {} (Türkiye saati)",self.schedule_time));
                             ui.label("Uygulama açık kalmalı; 5 dakikadan fazla gecikmede plan iptal olur.");
-                            if ui.button("Zamanlamayı iptal et").clicked(){self.queue_schedule=None;self.queue_keep_awake=false;self.status="Zamanlama iptal edildi.".into();}
+                            if ui.button("Zamanlamayı iptal et").clicked(){self.queue_schedule=None;self.queue_keep_awake=false;self.queue_telegram=false;self.status="Zamanlama iptal edildi.".into();}
                         }
                         if self.queue_pending.is_some()&&ui.button("Sonraki işe geçmeden duraklat").clicked(){
                             if let Some(path)=&self.queue_stop{

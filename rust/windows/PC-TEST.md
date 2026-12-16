@@ -78,3 +78,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Uyku engelleme: kısa bir kuyrukla seçeneği aç; işlem sırasında Windows `powercfg /requests` ile sistem talebini gözlemle, tamamlanınca tekrar kontrol et. Ekran kapanabilmeli; normal güç planı değişmemeli. Hata/iptal sonrası talep kalmamalı. Zamanlama beklerken talep yok. Gerçek donanım testi zorunlu; CI bunu kanıtlamaz.
 
 - Native zamanlama: kuyruk seç, native plan önizlemesini aç, tüm URL'leri kontrol et, saati gir ve ayrı onayla. Plan dosyası değişirse başlamamalı. Uygulama açık ve PC uyanık kalmalı. Hibrit, resume ve manuel dosyalı native işleri reddedilir. Gerçek PC testi yapılmadı.
+
+- Telegram: kendi botunuzla sohbeti başlatın, token ve sayısal chat ID'yi yalnız yerel süreç ortamında LOCAL_RADAR_TELEGRAM_TOKEN / LOCAL_RADAR_TELEGRAM_CHAT_ID olarak tanımlayın. Uygulamayı aynı ortamdan açın. Önce kısa offline kuyrukta tek seferlik Telegram seçeneğini açın; yalnız sayılar gelmeli. Yanlış/eksik kimlikte kuyruk sonucu korunmalı, hata ayrı gösterilmeli. Tokenı GitHub'a veya sohbete koymayın. Gerçek gönderim denenmedi.

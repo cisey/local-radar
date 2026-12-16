@@ -51,3 +51,5 @@ pub mod detail_import;
 pub mod queue_schedule;
 
 pub mod adaptive_stage;
+
+pub mod notification;
