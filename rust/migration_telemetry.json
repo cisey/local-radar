@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "lock_import_history_fix",
+  "phase": "tracked_lock_strict_package",
   "ported": [
     "fold",
     "tr_title",
@@ -124,7 +124,7 @@
     "telegram_queue_completion"
   ],
   "verification": {
-    "status": "lock_import_retry_and_security_pending",
+    "status": "tracked_lock_package_fix_and_security_pending",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -210,7 +210,7 @@
       "actual_pc_test": false
     },
     "latest_full_ci": {
-      "run": 49760293748,
+      "run": 49762133583,
       "linux": "success",
       "windows": "success"
     },
@@ -462,13 +462,24 @@
         "crates.io",
         "local package"
       ],
-      "tracked": false
+      "tracked": true,
+      "tracked_commit": "7f5017b3df15d31aa95791120865f386ab87bcb9"
     },
     "lock_import": {
       "run": 49762874320,
       "result": "failure",
       "reason": "shallow checkout omitted HEAD parent; no commit created",
       "retry": "fetch-depth 3; both parent and original ancestor verified"
+    },
+    "lock_import_retry": {
+      "run": 49763447410,
+      "result": "success",
+      "commit": "7f5017b3df15d31aa95791120865f386ab87bcb9"
+    },
+    "package_check_regression": {
+      "run": 49762133389,
+      "result": "failure",
+      "reason": "PowerShell parser error from malformed replacement; fixed, CI pending"
     }
   },
   "note": "Downloaded Telegram build ZIP verified statically. Lock evidence packaging added; lock not yet tracked, dependency audit not performed. Actual Windows PC acceptance and strict boundary parity remain unresolved.",

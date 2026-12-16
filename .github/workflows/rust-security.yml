@@ -6,7 +6,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
 jobs:
   audit:
     runs-on: ubuntu-latest
@@ -16,39 +15,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - name: Check whether lock is tracked
-        id: lock
-        shell: bash
-        run: |
-          if git ls-files --error-unmatch rust/Cargo.lock >/dev/null 2>&1; then
-            echo 'tracked=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'tracked=false' >> "$GITHUB_OUTPUT"
-          fi
-      - uses: actions/download-artifact@v4
-        if: steps.lock.outputs.tracked == 'false'
-        with:
-          name: cargo-lock-Linux-52e675da139855802391f275fce58b98daf38a65
-          run-id: 49762133583
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/verified-lock
-      - name: Use tracked lock or verify original resolution
+      - name: Require tracked dependency lock
         shell: bash
         run: |
           set -euo pipefail
-          if test -f rust/Cargo.lock; then
-            git ls-files --error-unmatch rust/Cargo.lock
-          else
-            test "$GITHUB_REPOSITORY" = cisey/local-radar
-            echo '7f4f2db4d830d21903591e4301058ebef6c5b13c371fae7129575ca609d50a72  Cargo.lock' | (cd "$RUNNER_TEMP/verified-lock" && sha256sum -c -)
-            cp "$RUNNER_TEMP/verified-lock/Cargo.lock" rust/Cargo.lock
-          fi
+          git ls-files --error-unmatch rust/Cargo.lock
           cargo metadata --locked --manifest-path rust/Cargo.toml --format-version 1 --no-deps > /tmp/local-radar-metadata.json
           mkdir -p rust-security
           sha256sum rust/Cargo.lock > rust-security/lock-sha256.txt
           cp rust/Cargo.lock rust-security/
           rustc --version > rust-security/toolchain.txt
-          echo 'tracked_lock=${{ steps.lock.outputs.tracked }}' >> rust-security/toolchain.txt
+          echo 'tracked_lock=true' >> rust-security/toolchain.txt
       - name: Install RustSec cargo-audit
         run: cargo install cargo-audit --locked --version 0.23.0
       - name: Audit locked dependency graph (warnings are failures)

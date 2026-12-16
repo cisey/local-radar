@@ -51,3 +51,5 @@ Denetimde rust-migration dalının gerçek HEAD değerini ayrıca kaydedin.
 - Cargo.lock import kaynağı: Linux CI 49762133583, artifact 16982045765, SHA256 7f4f2db4d830d21903591e4301058ebef6c5b13c371fae7129575ca609d50a72. RustSec --deny warnings, JSON raporu hedefleniyor. Denetim sonucu bekleniyor.
 
 - İlk Cargo.lock import başarısız: shallow checkout HEAD^ bulunamadı. Güvenlik kontrolü aynı doğrulanmış artefaktı kullanırsa tracked_lock=false olarak raporlanır. Depoya commit edilmesi ve --locked doğrulaması ayrı kabul koşullarıdır.
+
+- Lock import 49763447410 başarılı, commit 7f5017b3df15d31aa95791120865f386ab87bcb9. Geçici workflow kaldırıldı, tracked lock zorunlu. Windows paket doğrulama 49762133389 parser hatası nedeniyle başarısız; yeni kontrol henüz doğrulanmadı.

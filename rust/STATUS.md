@@ -30,3 +30,5 @@ Cargo.lock / bağımlılık ağacı paket kanıtı ve --locked CI eklendi (CI be
 Linux lock artefaktı 16982045765 indirildi, SHA256 doğrulandı (390 paket). Tek seferlik lock import ve RustSec kontrolü eklendi; lock commit ve güvenlik sonucu bekleniyor.
 
 İlk lock import başarısız (49762874320: shallow checkout). Commit zinciri kontrolü korunarak düzeltildi; RustSec aynı hash doğrulanmış artefakt üzerinden başlatılıyor. Lock hâlâ depoda yok.
+
+Cargo.lock depoya sabitlendi (7f5017b3df15d31aa95791120865f386ab87bcb9); geçici import kaldırıldı. Windows paket kontrolü 49762133389 parser hatasıyla başarısız, düzeltilmiş betik CI bekliyor. RustSec sonucu bekleniyor.
