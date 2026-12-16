@@ -168,6 +168,48 @@ pub fn prepare_adaptive_followup(session:&std::path::Path,output:PathBuf)->Resul
 }
 
 
+/// Reconstruct the original root and each completed follow-up in the chosen
+/// order. This only prepares the next plan; authorization is never restored.
+pub fn prepare_adaptive_chain_followup(session:&std::path::Path,followups:Vec<PathBuf>,output:PathBuf)->Result<Followup,Box<dyn std::error::Error>>{
+    if !output.is_absolute()||output.exists()||followups.len()>4{return Err("new absolute output and at most four follow-ups required".into());}
+    let source=std::fs::read_to_string(session)?;
+    let saved:AdaptiveSession=serde_json::from_str(source.strip_prefix('\u{feff}').unwrap_or(&source))?;
+    let raw=std::fs::read_to_string(session.parent().ok_or("session parent missing")?.join("native-request.json"))?;
+    let mut request:serde_json::Value=serde_json::from_str(raw.strip_prefix('\u{feff}').unwrap_or(&raw))?;
+    let original:native_capture::Request=serde_json::from_value(request.clone())?;
+    if original.workspace!=saved.workspace||original.searches!=adaptive_stage::seed(&saved.seed)?.searches{return Err("original request does not match adaptive session".into());}
+    let mut workspaces=vec![saved.workspace];
+    workspaces.extend(followups);
+    let parent=output.parent().ok_or("output parent missing")?.canonicalize()?;
+    for source in &workspaces{
+        if parent.starts_with(source.canonicalize()?){return Err("output inside a completed workspace".into());}
+    }
+    let chain=adaptive_stage::chain(adaptive_stage::ChainRequest{seed:saved.seed,workspaces})?;
+    let folder=output.with_extension("adaptive-chain");
+    let workspace=output.with_extension("adaptive-capture");
+    if workspace.exists(){return Err("follow-up workspace already exists".into());}
+    let next=if chain.next.searches.is_empty(){None}else{
+        request["workspace"]=json!(workspace);
+        request["bundle"]["output_dir"]=json!(output);
+        request["searches"]=json!(chain.next.searches);
+        request["resume"]=json!(false);
+        request["allow_live"]=json!(true);
+        let candidate:native_capture::Request=serde_json::from_value(request.clone())?;
+        native_capture::validate_desktop_request(candidate)?;
+        Some(serde_json::to_vec_pretty(&request)?)
+    };
+    std::fs::create_dir(&folder)?;
+    let report=folder.join("adaptive-chain.json");
+    storage::atomic_write(&report,&serde_json::to_vec_pretty(&chain)?)?;
+    let path=if let Some(bytes)=next{
+        let path=folder.join("native-request.json");
+        storage::atomic_write(&path,&bytes)?;
+        Some(path)
+    }else{None};
+    Ok(Followup{report,request:path,candidates:chain.next.candidate_count})
+}
+
+
 /// Combine two fully committed stages offline. A completed plan is not proof
 /// of exhaustive venue coverage; preserve this distinction in the output.
 #[derive(Debug,serde::Deserialize)]
@@ -274,7 +316,18 @@ mod tests{
         std::fs::write(&checkpoint,&bytes).unwrap();
         let report=prepare_adaptive_followup(&session,next).unwrap();
         assert_eq!(report.candidates,0);assert!(report.request.is_none());assert!(report.report.is_file());
-        assert_eq!(std::fs::read(checkpoint).unwrap(),bytes);
+        assert_eq!(std::fs::read(&checkpoint).unwrap(),bytes);
+        let chain_output=dir.path().join("chain");
+        let chain=prepare_adaptive_chain_followup(&session,vec![],chain_output.clone()).unwrap();
+        assert!(chain.request.is_none());
+        let report:serde_json::Value=serde_json::from_str(&std::fs::read_to_string(chain.report).unwrap()).unwrap();
+        assert_eq!(report["stop_reason"],"no_recommended_children");
+        assert_eq!(report["stages"].as_array().unwrap().len(),1);
+        assert!(!chain_output.exists());
+        let invalid=dir.path().join("duplicate");
+        assert!(prepare_adaptive_chain_followup(&session,vec![saved.workspace.clone()],invalid.clone()).is_err());
+        assert!(!invalid.with_extension("adaptive-chain").exists());
+        assert_eq!(std::fs::read(&checkpoint).unwrap(),bytes);
     }
     #[test]
     fn prepares_without_launching(){
