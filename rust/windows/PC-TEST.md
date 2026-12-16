@@ -43,3 +43,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Masaüstü 7. Gece / toplu işlem: yerel queue-run JSON'unu seç, iş listesini kontrol et, önce çevrimdışı işler ile dene. Durdurma mevcut işin bitiminde gerçekleşir; devam için işaret kaldırılır ve yeniden başlatılır. Canlı/tekrar onayları dosyadan taşınmaz. Zamanlama ve yayın yok.
 
 - Native durdurma sonrası orijinal native-request.json dosyasını Yarım kalan native tarama isteği seç düğmesiyle yükle. Aynı planı ve ilerlemeyi kontrol et. Açık onayla devam et; tamamlanmış aramalar atlanır, aktif kilit varsa işlem reddedilir. Gerçek tarama yalnız izinli kullanımda test edilir.
+
+- Native tarama tamamlanmadan durursa orijinal istek dosyasıyla Tamamlanan kartları çevrimdışı kurtar seçeneğini deneyin. Yeni raw.json ve coverage.json üretilir; eksik arama ID'leri kontrol edilir. Kısmi veriyi tam ilçe sonucu gibi değerlendirmeyin. Kaynak checkpoint değişmemeli.

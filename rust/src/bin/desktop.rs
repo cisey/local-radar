@@ -214,6 +214,16 @@ mod windows_app{
             self.capture_workspace=Some(workspace);
             self.native_active=true;
         }
+        fn recover_native(&mut self,path:&Path){
+            let Some(parent)=&self.parent else{self.status="Çıktı üst klasörünü seçin.".into();return;};
+            let output=unique_dir(parent).with_extension("recovered");
+            let request=native_capture::RecoveryRequest{original_request:path.to_path_buf(),output};
+            // Small local operation: no browser, no processing of the live job.
+            match native_capture::recover(request){
+                Ok(r)=>{self.raw=Some(r.output.join("raw.json"));self.status=format!("{} / {} tamamlanan arama, {} kart kurtarıldı. coverage.json dosyasını inceleyin.",r.completed,r.total,r.cards);}
+                Err(e)=>self.status=format!("Kurtarma hatası: {e}"),
+            }
+        }
         fn request_stop(&mut self){
             let Some(workspace)=&self.capture_workspace else{return};
             let result=if self.native_active{native_capture::request_stop(workspace)}else{capture_bridge::request_stop(workspace)};
@@ -396,6 +406,9 @@ mod windows_app{
                             ui.label("En fazla 100 arama; önce planı inceleyin. Hazırlama tarama başlatmaz.");
                             if ui.button("Native istek seç").clicked(){
                                 if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_native(&path);}
+                            }
+                            if ui.button("Tamamlanan kartları çevrimdışı kurtar").clicked(){
+                                if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.recover_native(&path);}
                             }
                             if ui.button("Yarım kalan native tarama isteği seç").clicked(){
                                 if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_native_mode(&path,true);}

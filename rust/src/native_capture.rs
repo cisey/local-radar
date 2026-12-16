@@ -134,6 +134,9 @@ fn save(path:&Path,state:&Checkpoint)->Result<(),Error>{
 }
 struct Lock(PathBuf);
 impl Drop for Lock{fn drop(&mut self){let _=std::fs::remove_file(&self.0);}}
+fn valid_card_link(s:&str)->bool{
+    Url::parse(s).is_ok_and(|u|u.scheme()=="https"&&u.host_str()==Some("www.google.com")&&u.port().is_none()&&u.username().is_empty()&&u.password().is_none()&&u.path().starts_with("/maps/place/"))
+}
 fn valid_url(s:&str)->bool{
     Url::parse(s).is_ok_and(|u|u.scheme()=="https"&&u.host_str()==Some("www.google.com")&&u.port().is_none()&&u.username().is_empty()&&u.password().is_none()&&u.path().starts_with("/maps/search/"))
 }
@@ -144,6 +147,7 @@ fn collect(driver:&Driver,workspace:&Path,url:&str)->Result<Map<String,Value>,Er
     std::thread::sleep(Duration::from_secs(2));
     let mut found=Map::new();
     let mut still=0;
+    let mut settled=false;
     for _ in 0..40{
         stop(workspace)?;
         driver.check()?;
@@ -152,16 +156,18 @@ fn collect(driver:&Driver,workspace:&Path,url:&str)->Result<Map<String,Value>,Er
         let before=found.len();
         for v in rows{
             let link=v["link"].as_str().ok_or("missing card link")?;
-            if !link.contains("/maps/place/")||!v["ad"].is_string()||!v["metin"].is_string()||!v["yildiz"].is_string(){return Err("unexpected card shape".into());}
+            if !valid_card_link(link)||!v["ad"].is_string()||!v["metin"].is_string()||!v["yildiz"].is_string(){return Err("unexpected card shape".into());}
             found.insert(link.to_owned(),v.clone());
         }
         if found.is_empty(){return Err("no recognizable cards; stop and inspect page".into());}
         still=if before==found.len(){still+1}else{0};
-        if still>=3{break;}
+        if still>=3{settled=true;break;}
         driver.script(SCROLL)?;
         std::thread::sleep(Duration::from_millis(1500));
     }
     stop(workspace)?;
+    driver.check()?;
+    if !settled{return Err("search reached collection limit before settling; not marked complete".into());}
     Ok(found)
 }
 /// Load a native desktop request with absolute local paths.
@@ -213,7 +219,55 @@ fn load_checkpoint(path:&Path,searches:&[Search])->Result<Checkpoint,Error>{
     let state:Checkpoint=serde_json::from_str(&std::fs::read_to_string(path)?)?;
     let ids:std::collections::HashSet<_>=searches.iter().map(|s|&s.id).collect();
     if state.version!=1||state.searches!=searches||state.completed.iter().any(|s|!ids.contains(s))||state.completed.iter().collect::<std::collections::HashSet<_>>().len()!=state.completed.len(){return Err("resume plan mismatch".into());}
+    validate_saved_cards(&state)?;
     Ok(state)
+}
+fn validate_saved_cards(state:&Checkpoint)->Result<(),Error>{
+    if state.completed.is_empty()&&!state.cards.is_empty(){return Err("checkpoint contains cards but no completed searches".into());}
+    if state.cards.iter().any(|(key,v)|!valid_card_link(key)||v["link"].as_str()!=Some(key.as_str())||!v["ad"].is_string()||!v["metin"].is_string()||!v["yildiz"].is_string()){
+        return Err("invalid card in checkpoint".into());
+    }
+    Ok(())
+}
+#[derive(Debug,Deserialize)]
+pub struct RecoveryRequest{
+    pub original_request:PathBuf,
+    pub output:PathBuf,
+}
+#[derive(Debug,Serialize)]
+pub struct RecoverySummary{
+    pub output:PathBuf,pub completed:usize,pub total:usize,pub cards:usize,
+    pub coverage_complete:bool,
+}
+/// Export ONLY committed cards to a new folder, offline, without touching
+/// the original capture, its checkpoint, or its output. Never resume here.
+pub fn recover(req:RecoveryRequest)->Result<RecoverySummary,Error>{
+    use std::io::Write;
+    let input=std::fs::read_to_string(&req.original_request)?;
+    let original:Request=serde_json::from_str(input.strip_prefix('\u{feff}').unwrap_or(&input))?;
+    if !original.workspace.is_dir(){return Err("capture workspace missing".into());}
+    if req.output.exists(){return Err("recovery directory already exists".into());}
+    if req.output.starts_with(&original.workspace){return Err("recovery output must be outside capture workspace".into());}
+    let parent=req.output.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
+    if !parent.is_dir(){return Err("recovery parent must exist".into());}
+    if parent.canonicalize()?.starts_with(original.workspace.canonicalize()?){return Err("recovery output must be outside capture workspace".into());}
+    let lock=original.workspace.join(".native.lock");
+    std::fs::OpenOptions::new().write(true).create_new(true).open(&lock)?;
+    let _lock=Lock(lock);
+    let state=load_checkpoint(&original.workspace.join("native-resume.json"),&original.searches)?;
+    if state.cards.is_empty(){return Err("no completed cards to recover".into());}
+    let summary=RecoverySummary{output:req.output.clone(),completed:state.completed.len(),total:state.searches.len(),cards:state.cards.len(),coverage_complete:state.completed.len()==state.searches.len()};
+    let missing:Vec<_>=state.searches.iter().filter(|s|!state.completed.contains(&s.id)).map(|s|s.id.as_str()).collect();
+    let manifest=json!({"scope":"committed searches only; not a verified complete inventory","completed":summary.completed,"total":summary.total,"cards":summary.cards,"coverage_complete":summary.coverage_complete,"missing_search_ids":missing});
+    let rows=state.cards.into_iter().map(|(_,v)|v).collect::<Vec<_>>();
+    let raw=serde_json::to_vec_pretty(&rows)?;
+    let meta=serde_json::to_vec_pretty(&manifest)?;
+    std::fs::create_dir(&req.output)?;
+    for (name,bytes) in [("raw.json",raw),("coverage.json",meta)]{
+        let mut file=std::fs::OpenOptions::new().write(true).create_new(true).open(req.output.join(name))?;
+        file.write_all(&bytes)?;file.sync_all()?;
+    }
+    Ok(summary)
 }
 fn run_inner(req:Request,clear_stop:bool)->Result<bundle::Summary,Error>{
     if !req.allow_live{return Err("native scan requires explicit allow_live=true".into());}

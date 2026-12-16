@@ -90,6 +90,29 @@ try:
         assert json.loads((p/"capture/progress.json").read_text())=={"completed":1,"total":1,"cards":2}
         before=len(events)
         assert call().returncode!=0 and len(events)==before
+        # Recovery is offline, and reports partial coverage truthfully.
+        checkpoint=p/"capture/native-resume.json"
+        state=json.loads(checkpoint.read_text())
+        second={"id":"two","url":"https://www.google.com/maps/search/kafe?hl=tr"}
+        state["searches"].append(second)
+        checkpoint.write_text(json.dumps(state),encoding="utf-8")
+        request["searches"].append(second)
+        original=p/"original.json"
+        original.write_text(json.dumps(request),encoding="utf-8")
+        saved=checkpoint.read_bytes()
+        recovery={"original_request":str(original),"output":str(p/"recovery")}
+        def recover():
+            return subprocess.run([str(binary),"native-recover"],input=json.dumps(recovery),encoding="utf-8",capture_output=True)
+        result=recover()
+        assert result.returncode==0,result.stderr
+        summary=json.loads(result.stdout)
+        assert summary["completed"]==1 and summary["total"]==2 and not summary["coverage_complete"]
+        assert json.loads((p/"recovery/coverage.json").read_text())["missing_search_ids"]==["two"]
+        assert len(json.loads((p/"recovery/raw.json").read_text()))==2
+        assert recover().returncode!=0
+        assert checkpoint.read_bytes()==saved and len(events)==before
+        recovery["output"]=str(p/"capture/inside")
+        assert recover().returncode!=0
 finally:
     server.shutdown();server.server_close()
 print("Native localhost WebDriver protocol, challenge stop, resume and export passed")
