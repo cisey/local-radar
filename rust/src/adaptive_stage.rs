@@ -107,6 +107,13 @@ pub struct ChainPlan{
     pub exhaustive_inventory:bool,
 }
 pub fn chain(req:ChainRequest)->Result<ChainPlan,Error>{
+    verify_chain(req,|_,_|Ok(()))
+}
+/// Consumers may inspect each exact validated snapshot before its observations
+/// are consumed by the next-plan calculation. Never re-read a validated stage.
+pub(crate) fn verify_chain<F>(req:ChainRequest,mut visit:F)->Result<ChainPlan,Error>
+where F:FnMut(usize,&native_capture::Checkpoint)->Result<(),Error>{
+
     if req.workspaces.is_empty()||req.workspaces.len()>MAX_STAGES{return Err("adaptive chain requires 1–5 completed workspaces".into());}
     let mut plan=seed(&req.seed)?;
     let mut existing:HashSet<_>=plan.tasks.iter().map(|t|(t.keyword_index,t.tile)).collect();
@@ -123,6 +130,7 @@ pub fn chain(req:ChainRequest)->Result<ChainPlan,Error>{
         if completed_searches>MAX_STAGES*CAP{return Err("chain budget exceeded".into());}
         stages.push(StageEvidence{stage:index+1,searches:plan.searches.len(),cards:state.cards.len()});
         all_links.extend(state.cards.keys().cloned());
+        visit(index+1,&state)?;
         let mut next=next_from_seen(&req.seed,&plan,state.observations,&mut existing)?;
         if index+1<req.workspaces.len(){
             if next.searches.is_empty(){return Err("next workspace cannot follow stopped or over-budget plan".into());}
