@@ -137,3 +137,12 @@ Denetçi 74e2fbf için CLI koşullu kabul, Windows paket ret, main ret verdi. LR
 - Bu ZIP f78b26b değildir: aradaki tek Rust değişikliği 062311fca0ea0d2e587b367a919d63de2e8aea13, bundle-check'in legacy raw unrated sayısını final kayıt sayısı sanmamasını sağlar; kalan dosyalar belgeler. Güncel f78b Windows 49817361757 henüz derleniyor; onun ZIP'i ayrıca doğrulanmadan güncel paket kabul edilmez.
 - Gerçek ADM 49817135579 strict FAILURE: 6811 sınır/eşik örneğinde 6331 Rust eşleşmesi, 480 GEOS çözümü, 0 unresolved, strict 480 fark. Aynı açık kabul sınırı. Atlas 49816244938 iki platform SUCCESS. Gerçek mekan, fiziksel PC, canlı tarayıcı ve Telegram yapılmadı.
 - Güncel PC kabul listesi: [windows/PC-ACCEPTANCE-CURRENT.md](windows/PC-ACCEPTANCE-CURRENT.md). Eski PC-TEST.md kronolojik kayıt olarak kalır.
+
+## Güncel aday Windows paketi — doğrulandı
+
+f78b26b [49817361757](https://github.com/cisey/local-radar/actions/runs/49817361757) SUCCESS. [Artifact 17008804436](https://github.com/cisey/local-radar/actions/runs/49817361757/artifacts/17008804436) indirildi ve gerçek ZIP üzerinde CRC, x64 PE, SHA256, 13 Python kaynak manifesti, Cargo.lock ve bağımlılık manifesti kontrol edildi.
+- ZIP 10,031,118 bayt; SHA256 d0d6fb140d018280a4c1445e8b79f9a3e986634d0f6d88ff6b866d5007874013
+- GUI 14,743,552 bayt; SHA256 101084062a5986981ab69367828d2de2108a2b8722173248fdd5c87785f0ed57
+- CLI 9,305,088 bayt; SHA256 7269f03e7e6492e2ad484bebeaeacd9c09442736b8fef6839a81dd212e520313
+- Cargo.lock SHA256 e1c9963fe2cc65304f311289e4a50af220b82c5fc493fdf63bc62eb7ea63bb21; 13 Python dosyası ve lock daha önce Git blob'larına karşı 14/14 doğrulanmış 0c3eeb7 paketiyle byte-for-byte aynı. BUILD/check-report commit ve run ID doğru; checksum, dependency checksum, source checksum, offline_bundle, overwrite PASS, kayıt 2. Windows-idle 2 unit ve 1 compile-fail doctest, 60 ana test, Clippy, packaged source mutation ve relocated fixture geçti.
+- Bu otomatik paket doğrulamasıdır; gerçek GUI, canlı browser, fiziksel uyku, Telegram, gerçek mekan doğruluğu ve owner approval yok. Saf Rust 480 fark açık. Güncel kaynak ve paketin bağımsız tekrarı için [SECOND_AUDIT_REQUEST.md](SECOND_AUDIT_REQUEST.md) hazır. Main unchanged.
