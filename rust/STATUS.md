@@ -6,7 +6,7 @@
 - Python/Rust temel veri, ham hazırlama, rapor, HTML/Excel/CSV/KML, manuel ve havuz karşılaştırmaları: [Windows/Linux CI 49760293748](https://github.com/cisey/local-radar/actions/runs/49760293748).
 - Yerel WebDriver protokolü ve Chromium DOM örneği: [49734311364](https://github.com/cisey/local-radar/actions/runs/49734311364). Gerçek web taraması değil.
 - ADM1/ADM2: [gerçek Türkiye sınır testi](https://github.com/cisey/local-radar/actions/runs/49742877085), 81 il, 973 ilçe, 978/978 üretilmiş nokta eşit, 0 fark; geometri yükleme dahil Python 1,994 s / Rust 0,477 s. Gerçek işletme noktaları değil.
-- [Birleşik Windows ZIP](https://github.com/cisey/local-radar/actions/runs/49760294284/artifacts/16980293646), 4b2e171, iki EXE. Clippy, derleme ve çevrimdışı paket kontrolü başarılı. Telegram dahil; indirilen ZIP CRC, iki EXE SHA256 ve PE x64 doğrulandı.
+- [Birleşik Windows ZIP](https://github.com/cisey/local-radar/actions/runs/49763730794/artifacts/16983306647), b17a656, tracked lock, iki EXE; CRC, SHA256, PE x64 ve dependency hash doğrulandı. Windows CRLF normalize edilince özgün lock eşit; LF sabitleme CI bekliyor.
 - [Performans](https://github.com/cisey/local-radar/actions/runs/49733846671): 10.000 ham karttan 8.786 eşit kayıt; Windows 2,93x, Linux 4,29x. Ağ/GUI/export ölçülmedi.
 
 ## Kısmi veya doğrulama bekleyen
@@ -38,3 +38,5 @@ RustSec 49763731064: 0 açık, 5 bakım uyarısı, katı kontrol başarısız. A
 Adaptif chain CLI: 1–5 tamamlanmış aşama, sonraki planın çevrimdışı üretimi ve toplam kapsam sayacı (CI bekliyor); GUI iki aşamalı, otomatik canlı tarama yok.
 
 Tracked lock Windows/Linux CI 49763730836 başarılı. RustSec hedef bağımlılık grafikleri eklendi; strict başarısızlığı değişmedi.
+
+İlk chain derlemesi 49765051660 Map API hatası nedeniyle başarısız; 9b76bc4 düzeltildi, test bekliyor. Windows bağımlılık ağacında chrono ve ttf-parser görülüyor, diğer üç uyarı görülmüyor; katı denetim başarısız.

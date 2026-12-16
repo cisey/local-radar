@@ -125,7 +125,7 @@
     "adaptive_chain_offline"
   ],
   "verification": {
-    "status": "integrity_chain_and_target_graph_ci_pending",
+    "status": "integrity_chain_security_graph_and_lock_lf_ci_pending",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -203,11 +203,11 @@
       }
     },
     "desktop_ci": {
-      "run": 49760294284,
-      "commit": "4b2e1710b4f647ae9615c72912a136589e7452f4",
+      "run": 49763730794,
+      "commit": "b17a656b11c0db1e8f33dac7b57ddd402b97d7ac",
       "windows_build": "success",
       "offline_package_check": "success",
-      "artifact_id": 16980293646,
+      "artifact_id": 16983306647,
       "actual_pc_test": false
     },
     "latest_full_ci": {
@@ -496,6 +496,35 @@
         "RUSTSEC-2026-0372"
       ],
       "strict_result": "failure"
+    },
+    "downloaded_locked_zip": {
+      "artifact_id": 16983306647,
+      "bytes": 9291951,
+      "sha256": "b7b4e1bbc5ea5f4744cffafa458f4facc659f3ee72e1afeab59ce9296b141493",
+      "zip_crc": "pass",
+      "exe_sha256": "both_match",
+      "pe_machine": "x64",
+      "dependency_sha256": "both_match",
+      "lock_tracked": true,
+      "lock_sha256_windows": "228bb1de3e0952fc3ae20591a83e871f8ab2d5e0a413e5061145a2055c728946",
+      "lock_lf_sha256": "7f4f2db4d830d21903591e4301058ebef6c5b13c371fae7129575ca609d50a72",
+      "crlf_lines": 3987,
+      "normalized_lock_matches": true,
+      "exe_executed": false,
+      "windows_tree_warnings_present": [
+        "chrono",
+        "ttf-parser"
+      ],
+      "windows_tree_warnings_absent": [
+        "zbus_names",
+        "zvariant",
+        "zvariant_derive"
+      ]
+    },
+    "adaptive_chain_initial": {
+      "run": 49765051660,
+      "result": "failure",
+      "reason": "serde_json::Map has no into_keys; corrected in 9b76bc4, retest pending"
     }
   },
   "note": "Offline chain verifies up to five explicit stages; no automatic live scan, no complete inventory assertion. Security strict failure and owner PC gate remain.",

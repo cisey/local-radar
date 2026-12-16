@@ -25,7 +25,9 @@ jobs:
           components: clippy
       - name: Require tracked dependency lock
         shell: bash
-        run: git ls-files --error-unmatch rust/Cargo.lock
+        run: |
+          git ls-files --error-unmatch rust/Cargo.lock
+          test "$(git hash-object --no-filters rust/Cargo.lock)" = "$(git rev-parse HEAD:rust/Cargo.lock)"
       - run: python -m pip install -r requirements.txt
       - run: python test_local_radar.py
       - run: cargo test --locked --manifest-path rust/Cargo.toml --all-targets

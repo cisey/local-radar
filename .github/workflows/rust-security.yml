@@ -20,6 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           git ls-files --error-unmatch rust/Cargo.lock
+          test "$(git hash-object --no-filters rust/Cargo.lock)" = "$(git rev-parse HEAD:rust/Cargo.lock)"
           cargo metadata --locked --manifest-path rust/Cargo.toml --format-version 1 --no-deps > /tmp/local-radar-metadata.json
           mkdir -p rust-security
           sha256sum rust/Cargo.lock > rust-security/lock-sha256.txt
@@ -30,8 +31,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo tree --locked --manifest-path rust/Cargo.toml --target x86_64-pc-windows-msvc --features desktop --prefix none --format '{p}' > rust-security/windows-desktop-tree.txt
-          cargo tree --locked --manifest-path rust/Cargo.toml --target x86_64-unknown-linux-gnu --prefix none --format '{p}' > rust-security/linux-cli-tree.txt
+          cargo tree --color never --locked --manifest-path rust/Cargo.toml --target x86_64-pc-windows-msvc --features desktop --prefix none --format '{p}' > rust-security/windows-desktop-tree.txt
+          cargo tree --color never --locked --manifest-path rust/Cargo.toml --target x86_64-unknown-linux-gnu --prefix none --format '{p}' > rust-security/linux-cli-tree.txt
       - name: Install RustSec cargo-audit
         run: cargo install cargo-audit --locked --version 0.23.0
       - name: Audit locked dependency graph (warnings are failures)
