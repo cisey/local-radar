@@ -59,21 +59,30 @@ pub(crate) fn polygon_distance(p:Point,poly:&Polygon)->f64{
     }
     0.0
 }
-/// Return nearest valid pre-associated district. Ties use input order.
+/// A strict interior point differs from a zero-distance boundary point.
+pub(crate) fn strictly_contains(p:Point,poly:&Polygon)->bool{
+    icinde_mi(p.0,p.1,&poly.outer)&&!poly.holes.iter().any(|h|icinde_mi(p.0,p.1,h))
+        &&boundary_distance(p,poly)>1e-7
+}
+/// Return nearest valid pre-associated district. Strict interior takes priority
+/// over boundary contact; remaining ties use input order.
 /// Geometry distance uses the same fixed projection and 250/1000 m thresholds.
 pub fn assign(point:Point,districts:&[District])->Result<Option<Assignment>,&'static str>{
     if !valid(point){return Err("invalid location");}
-    let mut best:Option<(&District,f64)>=None;
+    let mut best:Option<(&District,f64,bool)>=None;
     for d in districts{
         if d.polygons.is_empty(){continue;}
         let mut min=f64::INFINITY;
+        let mut interior=false;
         for p in &d.polygons{
             if !ring_valid(&p.outer)||p.holes.iter().any(|r|!ring_valid(r)){return Err("invalid or unclosed polygon");}
-            min=min.min(polygon_distance(point,p));
+            let distance=polygon_distance(point,p);
+            if distance==0.0&&strictly_contains(point,p){interior=true;}
+            min=min.min(distance);
         }
-        if best.is_none_or(|(_,old)|min<old){best=Some((d,min));}
+        if best.is_none_or(|(_,old,old_inside)|min<old||(min==old&&interior&&!old_inside)){best=Some((d,min,interior));}
     }
-    Ok(best.map(|(d,m)|Assignment{province:d.province.clone(),district:d.district.clone(),distance_m:m,
+    Ok(best.map(|(d,m,_)|Assignment{province:d.province.clone(),district:d.district.clone(),distance_m:m,
         category:if m==0.0{"ic"}else if m<=250.0{"yakin"}else if m<=1000.0{"orta"}else{"uzak"}}))
 }
 
@@ -93,4 +102,17 @@ mod tests{
         assert_eq!(polygon_distance((37.01,37.01),&p),0.0);
         assert!(polygon_distance((37.05,37.05),&p)>800.0);
     }
+    #[test]
+    fn strict_interior_precedes_boundary_contact(){
+        let rectangle=|w:f64,e:f64|Polygon{outer:vec![(37.0,w),(37.0,e),(37.1,e),(37.1,w),(37.0,w)],holes:vec![]};
+        let districts=vec![
+            District{province:"A".into(),district:"Boundary".into(),polygons:vec![rectangle(37.0,37.05)]},
+            District{province:"A".into(),district:"Interior".into(),polygons:vec![rectangle(37.04,37.08)]}
+        ];
+        let point=(37.02,37.05);
+        assert!(!strictly_contains(point,&districts[0].polygons[0]));
+        assert!(strictly_contains(point,&districts[1].polygons[0]));
+        assert_eq!(assign(point,&districts).unwrap().unwrap().district,"Interior");
+    }
+
 }
