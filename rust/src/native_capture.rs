@@ -183,6 +183,9 @@ fn load_desktop_mode(path:&Path,resume:bool)->Result<Request,Error>{
     let input=std::fs::read_to_string(path)?;
     let mut req:Request=serde_json::from_str(input.strip_prefix('\u{feff}').unwrap_or(&input))?;
     if resume{req.resume=true;}
+    validate_desktop_request(req)
+}
+pub(crate) fn validate_desktop_request(req:Request)->Result<Request,Error>{
     if !req.allow_live{return Err("native scan requires allow_live=true".into());}
     Driver::new(&req.endpoint)?;
     if !matches!(req.browser.as_str(),"MicrosoftEdge"|"chrome"){return Err("unsupported browser".into());}

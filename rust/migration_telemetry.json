@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "queue_idle_sleep_guard",
+  "phase": "reviewed_native_queue_schedule",
   "ported": [
     "fold",
     "tr_title",
@@ -118,10 +118,12 @@
     "adaptive_next",
     "adaptive_desktop_session",
     "adaptive_merge_bundle",
-    "queue_idle_sleep_guard"
+    "queue_idle_sleep_guard",
+    "reviewed_native_queue_schedule",
+    "frozen_request_bytes"
   ],
   "verification": {
-    "status": "pending_adaptive_merge_and_sleep_guard_ci",
+    "status": "pending_native_schedule_and_desktop_sleep_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -207,7 +209,7 @@
       "actual_pc_test": false
     },
     "latest_full_ci": {
-      "run": 49756268445,
+      "run": 49758333546,
       "linux": "success",
       "windows": "success"
     },
@@ -425,9 +427,16 @@
       "windows": "success",
       "desktop_run": 49756268573,
       "desktop": "success"
+    },
+    "adaptive_merge": {
+      "run": 49757499020,
+      "linux": "success",
+      "windows": "success",
+      "desktop_run": 49757498948,
+      "desktop": "success"
     }
   },
-  "note": "Optional Windows desktop queue idle guard; actual power-state test pending. Strict edge parity failure remains. No live capture or production merge.",
+  "note": "Native schedule bounded and explicitly approved. Hybrid scheduling excluded. Actual power/live/PC tests pending; strict edge parity remains failed.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,

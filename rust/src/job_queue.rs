@@ -120,9 +120,8 @@ pub fn request_pause(path:&Path)->Result<(),Box<dyn std::error::Error>>{
         Err(e)=>Err(e.into()),
     }
 }
-fn execute(path:&Path,kind:Kind,allow_live:bool)->Result<PathBuf,Box<dyn std::error::Error>>{
-    let input=read(path)?;
-    let value:Value=serde_json::from_str(&input)?;
+fn execute(input:&str,kind:Kind,allow_live:bool)->Result<PathBuf,Box<dyn std::error::Error>>{
+    let value:Value=serde_json::from_str(input.trim_start_matches('\u{feff}'))?;
     match kind{
         Kind::Import=>Ok(legacy_import::run(serde_json::from_value(value)?)?.output_dir),
         Kind::Native=>{
@@ -140,7 +139,8 @@ fn execute(path:&Path,kind:Kind,allow_live:bool)->Result<PathBuf,Box<dyn std::er
 /// Sequentially execute explicit import requests; persist before and after each job.
 /// A create-new lock rejects simultaneous workers. Interrupted jobs require manual
 /// inspection and explicit retry with a fresh output directory.
-pub fn run(req:Request)->Result<State,Box<dyn std::error::Error>>{
+pub fn run(req:Request)->Result<State,Box<dyn std::error::Error>>{run_inner(req,None)}
+fn run_inner(req:Request,frozen:Option<Vec<Vec<u8>>>)->Result<State,Box<dyn std::error::Error>>{
     let mut ids=HashSet::new();
     if req.jobs.iter().any(|j|j.id.trim().is_empty()||!ids.insert(j.id.clone())){return Err("job IDs must be nonempty and unique".into());}
     let parent=req.state_file.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
@@ -157,7 +157,7 @@ pub fn run(req:Request)->Result<State,Box<dyn std::error::Error>>{
             if e.request!=job.request||e.kind!=job.kind{return Err("request path or kind changed for existing job ID".into());}
         }
     }
-    for job in req.jobs{
+    for (index,job) in req.jobs.into_iter().enumerate(){
         if req.stop_file.as_ref().is_some_and(|p|p.exists()){break;}
         let pos=state.entries.iter().position(|e|e.id==job.id);
         if let Some(i)=pos{
@@ -168,11 +168,17 @@ pub fn run(req:Request)->Result<State,Box<dyn std::error::Error>>{
                 continue;
             }
         }
+        // Check just before each job and execute only the reviewed bytes, never a reread.
+        let input=if let Some(snapshots)=&frozen{
+            let bytes=&snapshots[index];
+            if bounded_read(&job.request,bytes.len())?!=*bytes{return Err("reviewed queue request changed; stopped before job".into());}
+            std::str::from_utf8(bytes)?.to_owned()
+        }else{read(&job.request)?};
         let i=pos.unwrap_or(state.entries.len());
         let entry=Entry{id:job.id,request:job.request,kind:job.kind,status:"running".into(),message:String::new(),output:None};
         if i==state.entries.len(){state.entries.push(entry);}else{state.entries[i]=entry;}
         save(&req.state_file,&state)?;
-        match execute(&state.entries[i].request,job.kind,req.allow_live){
+        match execute(&input,job.kind,req.allow_live){
             Ok(path)=>{state.entries[i].status="done".into();state.entries[i].output=Some(path);}
             Err(error)=>{state.entries[i].status="failed".into();state.entries[i].message=error.to_string();}
         }
@@ -182,6 +188,75 @@ pub fn run(req:Request)->Result<State,Box<dyn std::error::Error>>{
         if job.kind!=Kind::Import&&state.entries[i].status=="failed"{break;}
     }
     Ok(state)
+}
+/// In-memory frozen request files. No persistent authorization.
+pub struct FrozenQueue{
+    request:Request,
+    bytes:Vec<Vec<u8>>,
+    preview:Vec<String>,
+}
+fn bounded_read(path:&Path,remaining:usize)->Result<Vec<u8>,Box<dyn std::error::Error>>{
+    use std::io::Read;
+    let mut bytes=Vec::new();
+    std::fs::File::open(path)?.take(remaining as u64+1).read_to_end(&mut bytes)?;
+    if bytes.len()>remaining{return Err("queue request snapshot limit exceeded".into());}
+    Ok(bytes)
+}
+impl FrozenQueue{
+    pub(crate) fn offline(mut request:Request)->Result<Self,Box<dyn std::error::Error>>{
+        if request.jobs.is_empty()||request.jobs.iter().any(|j|j.kind!=Kind::Import){return Err("only offline import jobs can be scheduled".into());}
+        request.allow_live=false;
+        Self::freeze(request,false)
+    }
+    /// Review exactly the native plans to be scheduled; hybrid scripts are excluded.
+    pub fn review_native(mut request:Request)->Result<Self,Box<dyn std::error::Error>>{
+        if !request.jobs.iter().any(|j|j.kind==Kind::Native)||request.jobs.iter().any(|j|j.kind==Kind::Capture){return Err("native/import jobs only; hybrid scheduling unavailable".into());}
+        request.allow_live=false;
+        Self::freeze(request,true)
+    }
+    fn freeze(request:Request,native:bool)->Result<Self,Box<dyn std::error::Error>>{
+        if request.jobs.is_empty()||request.jobs.len()>1000{return Err("invalid queue size".into());}
+        let mut remaining=16*1024*1024;
+        let mut bytes=Vec::new();
+        let mut preview=Vec::new();
+        let mut searches=0;
+        for job in &request.jobs{
+            let data=bounded_read(&job.request,remaining)?;
+            remaining-=data.len();
+            if native&&job.kind==Kind::Native{
+                let req:native_capture::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
+                let req=native_capture::validate_desktop_request(req)?;
+                // Native resume and external manual overrides require immediate review.
+                if req.resume||req.manual_path.is_some(){return Err("scheduled native jobs must be fresh and have no external manual file".into());}
+                searches+=req.searches.len();
+                if searches>100{return Err("scheduled native queue limited to 100 searches in total".into());}
+                preview.push(format!("{} · {} · {} · {}",job.id,req.browser,req.endpoint,req.workspace.display()));
+                preview.extend(req.searches.iter().map(|s|s.url.clone()));
+            }else if native{
+                let _:legacy_import::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
+                preview.push(format!("{} · offline · {}",job.id,job.request.display()));
+            }
+            bytes.push(data);
+        }
+        Ok(Self{request,bytes,preview})
+    }
+    pub fn preview(&self)->&[String]{&self.preview}
+    pub fn request(&self)->&Request{&self.request}
+    pub(crate) fn authorize_native(&mut self,retry:bool){
+        self.request.allow_live=true;
+        self.request.retry_failed=retry;
+    }
+    pub(crate) fn verify(&self)->Result<(),Box<dyn std::error::Error>>{
+        if self.request.stop_file.as_ref().is_some_and(|p|p.exists()){return Err("queue paused".into());}
+        for (job,old) in self.request.jobs.iter().zip(&self.bytes){
+            if bounded_read(&job.request,old.len())?!=*old{return Err("scheduled request file changed; review again".into());}
+        }
+        Ok(())
+    }
+    pub fn run(self)->Result<State,Box<dyn std::error::Error>>{
+        self.verify()?;
+        run_inner(self.request,Some(self.bytes))
+    }
 }
 struct Lock{path:PathBuf}
 impl Lock{
