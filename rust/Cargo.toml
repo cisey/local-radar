@@ -28,7 +28,7 @@ reqwest = { version = "0.12", default-features = false, features = ["blocking", 
 
 [features]
 default = []
-desktop = ["dep:eframe", "dep:rfd"]
+desktop = ["dep:eframe", "dep:rfd", "dep:keepawake"]
 
 [[bin]]
 name = "local-radar-gui"
@@ -38,3 +38,4 @@ required-features = ["desktop"]
 [target.'cfg(windows)'.dependencies]
 eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow"], optional = true }
 rfd = { version = "0.15", default-features = false, optional = true }
+keepawake = { version = "=0.6.1", optional = true }

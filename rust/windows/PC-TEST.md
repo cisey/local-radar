@@ -74,3 +74,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Native bölümünde adaptif kök planı hazırla, planı incele/onayla. İlk tarama bitince kayıtlı adaptive-session.json seçerek takip planı hazırla; yoğunluk raporu ayrı, plan varsa ikinci kez onayla. İki çıktı ayrı tutulur; otomatik birleşmez. Gerçek PC testi yapılmadı.
 
 - İki aşama da tamamlandıktan sonra adaptif oturum seçili iken birleştirme düğmesini kullan ve ikinci native-request.json dosyasını seç. Yeni çıktı klasöründe adaptive-coverage.json ve normal raporları incele. Kısmi veya farklı plan reddedilir. İki kaynak korunur.
+
+- Uyku engelleme: kısa bir kuyrukla seçeneği aç; işlem sırasında Windows `powercfg /requests` ile sistem talebini gözlemle, tamamlanınca tekrar kontrol et. Ekran kapanabilmeli; normal güç planı değişmemeli. Hata/iptal sonrası talep kalmamalı. Zamanlama beklerken talep yok. Gerçek donanım testi zorunlu; CI bunu kanıtlamaz.
