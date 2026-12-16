@@ -49,6 +49,17 @@ with tempfile.TemporaryDirectory() as tmp:
         assert assignment["category"]==("ic" if m==0 else "yakin" if m<=250 else "orta" if m<=1000 else "uzak")
     assert sum(result["counts"].values())==len(rows)
     assert before==[path.read_bytes() for path in paths]
+    exported=p/"rust-report.json"
+    command=[str(binary),"district-report"]
+    payload=json.dumps({"request":req,"output":str(exported)})
+    summary=json.loads(subprocess.check_output(command,input=payload,encoding="utf-8"))
+    assert summary["records"]==len(rows) and summary["counts"]==result["counts"]
+    assert json.loads(exported.read_text(encoding="utf-8"))==result
+    saved=exported.read_bytes()
+    assert subprocess.run(command,input=payload,encoding="utf-8",capture_output=True).returncode!=0
+    assert exported.read_bytes()==saved
+    # Report cannot replace the source.
+    assert subprocess.run(command,input=json.dumps({"request":req,"output":str(paths[2])}),encoding="utf-8",capture_output=True).returncode!=0
     # Exercise the same local comparison utility owners can run on their own data.
     # Legacy reader opens UTF-8, not BOM; use separate clean local copies.
     clean=p/"clean"

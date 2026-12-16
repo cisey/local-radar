@@ -156,3 +156,40 @@ pub fn audit(req:Request)->Result<Report,Error>{
     }
     Ok(Report{provinces:provinces.districts.len(),districts:index.districts.len(),counts,rows})
 }
+
+#[derive(Debug,Deserialize)]
+pub struct ExportRequest{
+    pub request:Request,
+    pub output:PathBuf,
+}
+#[derive(Debug,Serialize)]
+pub struct ExportSummary{
+    pub output:PathBuf,
+    pub provinces:usize,
+    pub districts:usize,
+    pub records:usize,
+    pub counts:BTreeMap<String,usize>,
+}
+/// Save a new report only; never overwrite an existing file, including sources.
+pub fn export(req:ExportRequest)->Result<ExportSummary,Error>{
+    use std::io::Write;
+    if req.output.exists(){return Err("report already exists; choose a new file".into());}
+    let parent=req.output.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
+    if !parent.is_dir(){return Err("report parent directory not found".into());}
+    let report=audit(req.request)?;
+    let mut temp=tempfile::NamedTempFile::new_in(parent)?;
+    serde_json::to_writer_pretty(&mut temp,&report)?;
+    temp.write_all(b"\n")?;
+    temp.as_file().sync_all()?;
+    temp.persist_noclobber(&req.output).map_err(|e|e.error)?;
+    Ok(ExportSummary{output:req.output,provinces:report.provinces,districts:report.districts,records:report.rows.len(),counts:report.counts})
+}
+/// Prepare a local request from the GUI's boundary directory and file picker.
+pub fn desktop_request(boundaries:&Path,records:&Path,site_names:Option<&Path>,output:PathBuf)->Result<ExportRequest,Error>{
+    let adm1=boundaries.join("ADM1.geojson");
+    let adm2=boundaries.join("ADM2.geojson");
+    if !adm1.is_file()||!adm2.is_file(){return Err("ADM1.geojson ve ADM2.geojson bulunamadı.".into());}
+    if !records.is_file(){return Err("Mekân JSON dosyası bulunamadı.".into());}
+    let site_names=if let Some(path)=site_names{serde_json::from_value(read(path)?)?}else{BTreeMap::new()};
+    Ok(ExportRequest{request:Request{adm1,adm2,records:records.to_path_buf(),site_names},output})
+}

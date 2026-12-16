@@ -3,7 +3,7 @@
 #[cfg(windows)]
 mod windows_app{
     use eframe::egui;
-    use local_radar::{bundle,capture_bridge,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture};
+    use local_radar::{bundle,capture_bridge,district_data,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture};
     use std::{path::{Path,PathBuf},sync::mpsc::{self,Receiver,TryRecvError},time::{SystemTime,UNIX_EPOCH,Duration}};
     type ResultMessage=Result<bundle::Summary,String>;
 
@@ -28,15 +28,18 @@ mod windows_app{
         native_request:Option<native_capture::Request>,native_approved:bool,native_active:bool,
         native_endpoint:String,native_browser:String,native_keywords:String,native_width:String,
         driver_check:Option<Receiver<Result<String,String>>>,
+        audit_boundaries:Option<PathBuf>,audit_records:Option<PathBuf>,audit_site:Option<PathBuf>,
+        audit_pending:Option<Receiver<Result<district_data::ExportSummary,String>>>,audit_last:Option<district_data::ExportSummary>,
         python:Option<PathBuf>,source:Option<PathBuf>,keywords:String,fixed_grid:bool,cell_width:String,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into()}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into()}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
     impl App{
+        fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()}
         fn input(&self)->Result<Input,String>{
             Ok(Input{raw:self.raw.clone().unwrap_or_default(),manual:self.manual.clone(),
                 output:unique_dir(self.parent.as_deref().ok_or("Çıktı klasörü seçin.")?),
@@ -49,6 +52,14 @@ mod windows_app{
             std::thread::spawn(move||{let _=tx.send(job());});
         }
         fn check(&mut self){
+            if let Some(rx)=&self.audit_pending{
+                match rx.try_recv(){
+                    Ok(Ok(report))=>{self.status=format!("İlçe denetimi tamamlandı: {} kayıt.",report.records);self.audit_last=Some(report);self.audit_pending=None;}
+                    Ok(Err(error))=>{self.status=format!("İlçe denetimi hatası: {error}");self.audit_pending=None;}
+                    Err(TryRecvError::Disconnected)=>{self.status="İlçe denetimi beklenmedik şekilde durdu.".into();self.audit_pending=None;}
+                    Err(TryRecvError::Empty)=>{}
+                }
+            }
             if let Some(rx)=&self.driver_check{
                 match rx.try_recv(){
                     Ok(Ok(message))=>{self.status=message;self.driver_check=None;}
@@ -143,6 +154,20 @@ mod windows_app{
                 Err(e)=>self.status=format!("Durdurma işareti henüz yazılamadı: {e}"),
             }
         }
+        fn run_audit(&mut self){
+            let (Some(boundaries),Some(records),Some(parent))=(&self.audit_boundaries,&self.audit_records,&self.parent)else{
+                self.status="Sınır klasörü, mekân JSON ve çıktı üst klasörünü seçin.".into();return;
+            };
+            let output=unique_dir(parent).with_extension("district-report.json");
+            let req=match district_data::desktop_request(boundaries,records,self.audit_site.as_deref(),output){
+                Ok(req)=>req,
+                Err(e)=>{self.status=e.to_string();return;}
+            };
+            let (tx,rx)=mpsc::channel();
+            self.audit_pending=Some(rx);self.audit_last=None;
+            self.status="Yerel ilçe sınırları inceleniyor…".into();
+            std::thread::spawn(move||{let _=tx.send(district_data::export(req).map_err(|e|e.to_string()));});
+        }
         fn run_demo(&mut self){
             let Some(parent)=&self.parent else{self.status="Önce çıktı klasörü seçin.".into();return};
             let output=unique_dir(parent);
@@ -158,16 +183,16 @@ mod windows_app{
     impl eframe::App for App{
         fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){
             self.check();
-            if self.pending.is_some() && ctx.input(|i|i.viewport().close_requested()) {
+            if self.busy() && ctx.input(|i|i.viewport().close_requested()) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             }
-            if self.pending.is_some()||self.driver_check.is_some(){ctx.request_repaint_after(Duration::from_millis(100));}
+            if self.busy()||self.driver_check.is_some(){ctx.request_repaint_after(Duration::from_millis(100));}
             egui::CentralPanel::default().show(ctx,|ui|{
                 egui::ScrollArea::vertical().show(ui,|ui|{
                     ui.heading("Local Radar · Rust");
                     ui.label("Deneysel masaüstü · çevrimdışı ve isteğe bağlı hibrit tarama");
                     ui.separator();
-                    ui.add_enabled_ui(self.pending.is_none(),|ui|{
+                    ui.add_enabled_ui(!self.busy(),|ui|{
                         ui.heading("1. Dosyalar");
                         ui.horizontal(|ui|{
                             if ui.button("Ham / yarım kalan tarama seç").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.raw=Some(p);}}
@@ -208,7 +233,7 @@ mod windows_app{
                     });
                     ui.separator();
                     ui.collapsing("4. Hibrit canlı tarama (Python/Playwright gerekli)",|ui|{
-                        ui.add_enabled_ui(self.pending.is_none(),|ui|{
+                        ui.add_enabled_ui(!self.busy(),|ui|{
                             ui.label("Kaynak Python tarayıcı katmanı kullanılır. Üstteki bölge ve filtre ayarlarından yeni bir istek hazırlayabilirsiniz.");
                             ui.horizontal(|ui|{
                                 if ui.button("Python.exe seç").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("EXE",&["exe"]).pick_file(){self.python=Some(p);}}
@@ -246,7 +271,7 @@ mod windows_app{
                         }
                     });
                     ui.collapsing("5. Native Rust tarama (deneysel)",|ui|{
-                        ui.add_enabled_ui(self.pending.is_none(),|ui|{
+                        ui.add_enabled_ui(!self.busy(),|ui|{
                             ui.label("Yerel Edge/Chrome WebDriver ayrıca başlatılmalıdır. Python gerekmez.");
                             ui.horizontal(|ui|{
                                 ui.label("Tarayıcı");
@@ -288,8 +313,36 @@ mod windows_app{
                             if self.pending.is_some()&&ui.button("Native taramayı durdur").clicked(){self.request_stop();}
                         }
                     });
+                    ui.collapsing("6. Yerel ilçe denetimi",|ui|{
+                        ui.add_enabled_ui(!self.busy(),|ui|{
+                            ui.label("ADM1/ADM2 ve mevcut mekân JSON'unu seçin. Kaynak dosyalar değişmez, internet gerekmez.");
+                            ui.horizontal(|ui|{
+                                if ui.button("Sınır klasörü seç").clicked(){if let Some(p)=rfd::FileDialog::new().pick_folder(){self.audit_boundaries=Some(p);}}
+                                file_label(ui,&self.audit_boundaries);
+                            });
+                            ui.horizontal(|ui|{
+                                if ui.button("Mekân JSON seç").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.audit_records=Some(p);}}
+                                file_label(ui,&self.audit_records);
+                            });
+                            ui.horizontal(|ui|{
+                                if ui.button("İl/ilçe adları JSON (isteğe bağlı)").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.audit_site=Some(p);}}
+                                if ui.button("Temizle").clicked(){self.audit_site=None;}
+                                file_label(ui,&self.audit_site);
+                            });
+                            ui.label("Rapor, seçilen çıktı üst klasörüne yeni dosya olarak yazılır.");
+                            if ui.button("İlçe denetimini çalıştır").clicked(){self.run_audit();}
+                        });
+                        if let Some(report)=&self.audit_last{
+                            ui.label(format!("{} il · {} ilçe · {} kayıt",report.provinces,report.districts,report.records));
+                            for (key,label) in [("ic","Sınır içinde"),("yakin","250 m içinde"),("orta","250–1000 m"),("uzak","1000 m üzerinde"),("koordinat_yok","Koordinat yok/geçersiz")]{
+                                ui.label(format!("{label}: {}",report.counts.get(key).copied().unwrap_or(0)));
+                            }
+                            ui.label(report.output.display().to_string());
+                            if ui.button("Denetim raporunu aç").clicked(){if let Err(e)=open_local(&report.output){self.status=e;}}
+                        }
+                    });
                     ui.separator();
-                    if self.pending.is_some(){ui.spinner();}
+                    if self.busy(){ui.spinner();}
                     ui.label(&self.status);
                     if let Some(summary)=&self.last{
                         let folder=summary.output_dir.clone();

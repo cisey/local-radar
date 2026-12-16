@@ -115,7 +115,7 @@ fn main() -> ExitCode {
             (op,&input)
         }
         _ => {
-        eprintln!("Usage: local-radar <fold|title|closed|popular-key|classify|score|filter|food-alt|non-food|place-id|dedup|coords|distance|zoom|staggered-grid|expand-grid|root-zoom|root-tiles|split-tile|fixed-grid|estimate-searches|boundaries|neighborhood|rating-parse|card-info|prepare|export-json|export-csv|export-kml|district-key|district-assign|pool-merge|guide-data|guide-html|bundle|import-bundle|queue-run|capture-bundle|popular-html|guide-extract|benchmark-classify|native-plan|native-capture|driver-status|district-audit|benchmark-prepare|prepare-audit|atlas-preview|atlas-index-preview> [text or stdin or --file PATH]");
+        eprintln!("Usage: local-radar <fold|title|closed|popular-key|classify|score|filter|food-alt|non-food|place-id|dedup|coords|distance|zoom|staggered-grid|expand-grid|root-zoom|root-tiles|split-tile|fixed-grid|estimate-searches|boundaries|neighborhood|rating-parse|card-info|prepare|export-json|export-csv|export-kml|district-key|district-assign|pool-merge|guide-data|guide-html|bundle|import-bundle|queue-run|capture-bundle|popular-html|guide-extract|benchmark-classify|native-plan|native-capture|driver-status|district-audit|benchmark-prepare|prepare-audit|atlas-preview|atlas-index-preview|district-report> [text or stdin or --file PATH]");
         return ExitCode::from(2);
         }
     };
@@ -124,7 +124,7 @@ fn main() -> ExitCode {
         "title" => tr_title(value),
         "closed" => kapali_mi(value).to_string(),
         "popular-key" => populer_anahtar(value),
-        "classify" | "score" | "filter" | "food-alt" | "non-food" | "place-id" | "dedup" | "coords" | "distance" | "zoom" | "staggered-grid" | "expand-grid" | "root-zoom" | "root-tiles" | "split-tile" | "fixed-grid" | "estimate-searches" | "boundaries" | "neighborhood" | "rating-parse" | "card-info" | "prepare" | "export-json" | "export-csv" | "export-kml" | "district-key" | "district-assign" | "pool-merge" | "guide-data" | "guide-html" | "bundle" | "import-bundle" | "queue-run" | "capture-bundle" | "popular-html" | "guide-extract" | "benchmark-classify" | "native-plan" | "native-capture" | "driver-status" | "district-audit" | "benchmark-prepare" | "prepare-audit" | "atlas-preview" | "atlas-index-preview" => match json_operation(operation, value) {
+        "classify" | "score" | "filter" | "food-alt" | "non-food" | "place-id" | "dedup" | "coords" | "distance" | "zoom" | "staggered-grid" | "expand-grid" | "root-zoom" | "root-tiles" | "split-tile" | "fixed-grid" | "estimate-searches" | "boundaries" | "neighborhood" | "rating-parse" | "card-info" | "prepare" | "export-json" | "export-csv" | "export-kml" | "district-key" | "district-assign" | "pool-merge" | "guide-data" | "guide-html" | "bundle" | "import-bundle" | "queue-run" | "capture-bundle" | "popular-html" | "guide-extract" | "benchmark-classify" | "native-plan" | "native-capture" | "driver-status" | "district-audit" | "benchmark-prepare" | "prepare-audit" | "atlas-preview" | "atlas-index-preview" | "district-report" => match json_operation(operation, value) {
             Ok(result) => result,
             Err(error) => {
                 eprintln!("{error}");
