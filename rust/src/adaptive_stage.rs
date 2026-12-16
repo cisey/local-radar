@@ -5,7 +5,7 @@ use serde::{Deserialize,Serialize};
 use std::{collections::HashSet,path::PathBuf};
 type Error=Box<dyn std::error::Error>;
 const CAP:usize=100;
-#[derive(Debug,Deserialize)]
+#[derive(Debug,Serialize,Deserialize)]
 pub struct SeedRequest{
     pub areas:Vec<grid::Area>,
     pub keywords:Vec<String>,

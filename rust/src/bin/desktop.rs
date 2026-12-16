@@ -39,10 +39,11 @@ mod windows_app{
         detail_pending:Option<Receiver<Result<detail_import::Summary,String>>>,detail_last:Option<detail_import::Summary>,
         detail_links:String,detail_live_approval:Option<(String,String,String)>,
         detail_capture_pending:Option<Receiver<Result<native_capture::DetailCaptureSummary,String>>>,detail_workspace:Option<PathBuf>,
+        adaptive_session:Option<PathBuf>,adaptive_report:Option<PathBuf>,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None,adaptive_session:None,adaptive_report:None}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -207,6 +208,27 @@ mod windows_app{
                 }).map_err(|e|e.to_string());
                 let _=tx.send(result);
             });
+        }
+        fn prepare_adaptive(&mut self){
+            let result=(||{
+                desktop_request::prepare_adaptive(self.input()?,&self.native_endpoint,&self.native_browser,&self.native_keywords).map_err(|e|e.to_string())
+            })();
+            match result{
+                Ok((request,session))=>{self.adaptive_session=Some(session);self.adaptive_report=None;self.load_native(&request);}
+                Err(e)=>self.status=e,
+            }
+        }
+        fn prepare_adaptive_followup(&mut self){
+            let (Some(session),Some(parent))=(&self.adaptive_session,&self.parent)else{self.status="Adaptif oturum ve çıktı klasörü seçin.".into();return;};
+            self.native_request=None;self.native_approved=false;
+            match desktop_request::prepare_adaptive_followup(session,unique_dir(parent)){
+                Ok(result)=>{
+                    self.adaptive_report=Some(result.report);
+                    if let Some(request)=result.request{self.load_native(&request);self.status=format!("{} takip araması hazır. Planı ayrıca onaylayın.",result.candidates);}
+                    else{self.status=format!("{} aday; çalıştırılabilir takip planı yok. Raporu inceleyin.",result.candidates);}
+                }
+                Err(e)=>self.status=format!("Adaptif takip hatası: {e}"),
+            }
         }
         fn prepare_native(&mut self){
             let result=(||{
@@ -490,6 +512,21 @@ mod windows_app{
                             ui.text_edit_singleline(&mut self.native_keywords);
                             ui.horizontal(|ui|{ui.label("Sabit hücre (km)");ui.text_edit_singleline(&mut self.native_width);});
                             if ui.button("Native arama planı hazırla").clicked(){self.prepare_native();}
+                            ui.collapsing("Adaptif tarama (iki aşamalı)",|ui|{
+                                ui.label("Kök planı çalıştırıp tamamladıktan sonra takip planı oluşturun. Her aşama ayrı onay ve ayrı çıktı gerektirir.");
+                                if ui.button("Adaptif kök planı hazırla").clicked(){self.prepare_adaptive();}
+                                if ui.button("Kayıtlı adaptif oturum seç").clicked(){
+                                    if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){
+                                        self.adaptive_session=Some(path);self.adaptive_report=None;
+                                        self.native_request=None;self.native_approved=false;
+                                    }
+                                }
+                                file_label(ui,&self.adaptive_session);
+                                if ui.add_enabled(self.adaptive_session.is_some(),egui::Button::new("Takip planını hazırla")).clicked(){self.prepare_adaptive_followup();}
+                                if let Some(path)=&self.adaptive_report{
+                                    if ui.button("Yoğunluk karar raporunu aç").clicked(){if let Err(e)=open_local(path){self.status=e;}}
+                                }
+                            });
                             ui.label("En fazla 100 arama; önce planı inceleyin. Hazırlama tarama başlatmaz.");
                             if ui.button("Native istek seç").clicked(){
                                 if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_native(&path);}

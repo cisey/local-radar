@@ -70,3 +70,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Native detay GUI 9: yerel driver ayarlarını kontrol et, 1–20 açık yer bağlantısını gir, onayla ve başlat. Onay tek kullanımlık; bağlantı veya sürücü değişince yeniden onay gerekir. Durdur, coverage.json incele; kısmi details.json ancak ayrı seçimle yerel rapora aktarılır. Gerçek PC testi henüz yok.
 
 - Adaptif CLI: adaptive-seed komutu areas ve keywords ile kök arama listesi üretir. Native capture bu exact listeyi kullanmalı. Tamamlanmış yeni checkpoint sonrası adaptive-next komutu seed ve workspace ile öneri listesi verir. Eski veya kısmi checkpoint reddedilir. Otomatik tarama başlamaz; tek takip aşaması ayrı plan/onay gerektirir.
+
+- Native bölümünde adaptif kök planı hazırla, planı incele/onayla. İlk tarama bitince kayıtlı adaptive-session.json seçerek takip planı hazırla; yoğunluk raporu ayrı, plan varsa ikinci kez onayla. İki çıktı ayrı tutulur; otomatik birleşmez. Gerçek PC testi yapılmadı.

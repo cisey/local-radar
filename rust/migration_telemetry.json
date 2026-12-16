@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "adaptive_staged_plan",
+  "phase": "adaptive_desktop_stages",
   "ported": [
     "fold",
     "tr_title",
@@ -115,10 +115,11 @@
     "native_details_dom_fixture",
     "per_search_observations",
     "adaptive_seed",
-    "adaptive_next"
+    "adaptive_next",
+    "adaptive_desktop_session"
   ],
   "verification": {
-    "status": "pending_adaptive_stage_ci",
+    "status": "pending_adaptive_desktop_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -412,7 +413,7 @@
       "scope": "synthetic Chromium"
     }
   },
-  "note": "Native detail GUI and synthetic Chromium passed. Adaptive root and one follow-up offline planning added; no automatic live recursion. Strict edge parity failed; owner PC pending.",
+  "note": "Two-stage desktop adaptive planning; separate approvals and output directories. No automatic merge or recursive live scan. Owner PC pending.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,

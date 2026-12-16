@@ -1,5 +1,5 @@
 //! Shared validated input builder for the native desktop preview.
-use crate::{bundle,legacy_import,capture_bridge,native_capture,storage};
+use crate::{bundle,legacy_import,capture_bridge,native_capture,storage,adaptive_stage};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -99,6 +99,74 @@ pub fn prepare_native(input:Input,endpoint:&str,browser:&str,keywords:&str,width
     Ok(path)
 }
 
+/// Persist the immutable seed context alongside a normal native request.
+#[derive(serde::Serialize,serde::Deserialize)]
+pub struct AdaptiveSession{
+    pub seed:adaptive_stage::SeedRequest,
+    pub workspace:PathBuf,
+}
+pub fn prepare_adaptive(input:Input,endpoint:&str,browser:&str,keywords:&str)->Result<(PathBuf,PathBuf),Box<dyn std::error::Error>>{
+    let bundle=bundle_value(&input)?;
+    native_capture::validate_endpoint(endpoint)?;
+    if !matches!(browser,"MicrosoftEdge"|"chrome")||!input.output.is_absolute(){return Err("invalid browser or output path".into());}
+    let seed=adaptive_stage::SeedRequest{
+        areas:vec![(input.latitude,input.longitude,input.radius,None)],
+        keywords:keywords.split(',').map(str::trim).filter(|s|!s.is_empty()).map(str::to_owned).collect(),
+    };
+    let plan=adaptive_stage::seed(&seed)?;
+    let folder=input.output.with_extension("adaptive-seed");
+    let workspace=input.output.with_extension("adaptive-capture");
+    if workspace.exists(){return Err("adaptive workspace already exists".into());}
+    let payload=json!({"endpoint":endpoint,"browser":browser,"workspace":workspace,
+        "searches":plan.searches,"allow_live":true,"resume":false,"manual_path":input.manual,"bundle":bundle});
+    std::fs::create_dir(&folder)?;
+    let request=folder.join("native-request.json");
+    let session=folder.join("adaptive-session.json");
+    storage::atomic_write(&request,&serde_json::to_vec_pretty(&payload)?)?;
+    storage::atomic_write(&session,&serde_json::to_vec_pretty(&AdaptiveSession{seed,workspace})?)?;
+    native_capture::load_desktop_request(&request)?;
+    Ok((request,session))
+}
+pub struct Followup{
+    pub report:PathBuf,pub request:Option<PathBuf>,pub candidates:usize,
+}
+/// Rebuild only from the original session and its completed checkpoint.
+/// Retain original native bundle filters; follow-up gets a separate output directory.
+pub fn prepare_adaptive_followup(session:&std::path::Path,output:PathBuf)->Result<Followup,Box<dyn std::error::Error>>{
+    if !output.is_absolute()||output.exists(){return Err("new absolute output required".into());}
+    let source=std::fs::read_to_string(session)?;
+    let saved:AdaptiveSession=serde_json::from_str(source.strip_prefix('\u{feff}').unwrap_or(&source))?;
+    let request_file=session.parent().ok_or("session parent missing")?.join("native-request.json");
+    let raw=std::fs::read_to_string(request_file)?;
+    let mut request:serde_json::Value=serde_json::from_str(raw.strip_prefix('\u{feff}').unwrap_or(&raw))?;
+    let original:native_capture::Request=serde_json::from_value(request.clone())?;
+    if original.workspace!=saved.workspace||original.searches!=adaptive_stage::seed(&saved.seed)?.searches{
+        return Err("original request does not match adaptive session".into());
+    }
+    let plan=adaptive_stage::next(adaptive_stage::NextRequest{seed:saved.seed,workspace:saved.workspace.clone()})?;
+    let folder=output.with_extension("adaptive-followup");
+    let workspace=output.with_extension("adaptive-capture");
+    if workspace.exists(){return Err("follow-up workspace already exists".into());}
+    // Ensure the output is not inside the original workspace.
+    let parent=output.parent().ok_or("output parent missing")?.canonicalize()?;
+    if parent.starts_with(saved.workspace.canonicalize()?){return Err("output inside original workspace".into());}
+    std::fs::create_dir(&folder)?;
+    let report=folder.join("adaptive-review.json");
+    storage::atomic_write(&report,&serde_json::to_vec_pretty(&plan)?)?;
+    let path=if plan.searches.is_empty(){None}else{
+        request["workspace"]=json!(workspace);
+        request["bundle"]["output_dir"]=json!(output);
+        request["searches"]=json!(plan.searches);
+        request["resume"]=json!(false);
+        request["allow_live"]=json!(true);
+        let path=folder.join("native-request.json");
+        storage::atomic_write(&path,&serde_json::to_vec_pretty(&request)?)?;
+        native_capture::load_desktop_request(&path)?;
+        Some(path)
+    };
+    Ok(Followup{report,request:path,candidates:plan.candidate_count})
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -121,6 +189,35 @@ mod tests{
         assert!(!request.workspace.exists());
         assert!(!request.bundle.output_dir.exists());
         assert!(prepare_native(input,"http://example.invalid:9515/","chrome","restoran",2.0).is_err());
+    }
+    #[test]
+    fn adaptive_session_and_followup_without_driver(){
+        let dir=tempfile::tempdir().unwrap();
+        let input=Input{raw:PathBuf::new(),manual:None,output:dir.path().join("seed"),district:"Nizip".into(),latitude:37.01,longitude:37.79,radius:0.3,min_rating:4.0,min_reviews:10,food_only:true,sections:vec!["Restoran".into()],today:"16.12.2026".into()};
+        let (request,session)=prepare_adaptive(input,"http://127.0.0.1:1/","chrome","restoran").unwrap();
+        let original=native_capture::load_desktop_request(&request).unwrap();
+        assert!(!original.workspace.exists());
+        let next=dir.path().join("next");
+        assert!(prepare_adaptive_followup(&session,next.clone()).is_err());
+        assert!(!next.with_extension("adaptive-followup").exists());
+        let saved:AdaptiveSession=serde_json::from_str(&std::fs::read_to_string(&session).unwrap()).unwrap();
+        let plan=adaptive_stage::seed(&saved.seed).unwrap();
+        let mut observations=serde_json::Map::new();
+        let mut cards=serde_json::Map::new();
+        for t in &plan.tasks{
+            let cell=crate::grid::tile_hucre(t.tile);
+            let link=format!("https://www.google.com/maps/place/test-{}/data=!3d{:.8}!4d{:.8}",t.search.id,cell.0,cell.1);
+            cards.insert(link.clone(),json!({"link":link,"ad":"test","metin":"","yildiz":""}));
+            observations.insert(t.search.id.clone(),json!([link]));
+        }
+        std::fs::create_dir(&saved.workspace).unwrap();
+        let checkpoint=saved.workspace.join("native-resume.json");
+        let state=json!({"version":1,"searches":plan.searches,"completed":plan.tasks.iter().map(|t|&t.search.id).collect::<Vec<_>>(),"cards":cards,"observations":observations});
+        let bytes=serde_json::to_vec(&state).unwrap();
+        std::fs::write(&checkpoint,&bytes).unwrap();
+        let report=prepare_adaptive_followup(&session,next).unwrap();
+        assert_eq!(report.candidates,0);assert!(report.request.is_none());assert!(report.report.is_file());
+        assert_eq!(std::fs::read(checkpoint).unwrap(),bytes);
     }
     #[test]
     fn prepares_without_launching(){
