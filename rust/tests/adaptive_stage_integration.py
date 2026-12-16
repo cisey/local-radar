@@ -124,6 +124,41 @@ with tempfile.TemporaryDirectory() as tmp:
     (third_dir/"native-resume.json").write_text(json.dumps(third_state),encoding="utf-8")
     verified=call("adaptive-chain",{"seed":seed,"workspaces":[str(p),str(child),str(third_dir)]})
     assert len(verified["stages"])==3 and verified["stop_reason"]=="no_recommended_children"
+    # Exercise real CLI export through all three validated snapshots.
+    chain_merge={"session":str(session),"followups":[str(child),str(third_dir)],"output":str(base/"chain-merged")}
+    snapshots=[x.read_bytes() for x in [checkpoint,child_checkpoint,third_dir/"native-resume.json"]]
+    merged=call("adaptive-chain-merge",chain_merge)
+    assert "adaptive-coverage.json" in merged["files"]
+    merged_coverage=json.loads((base/"chain-merged/adaptive-coverage.json").read_text(encoding="utf-8"))
+    assert merged_coverage["stages"]==verified["stages"]
+    assert merged_coverage["completed_searches"]==verified["completed_searches"]
+    assert merged_coverage["unique_raw_cards"]==len(state["cards"])+101
+    assert merged_coverage["unique_raw_cards"]==verified["unique_raw_links"]
+    assert merged_coverage["exact_link_duplicates"]==2
+    assert merged_coverage["conflicting_duplicate_occurrences"]==1
+    assert merged_coverage["conflicting_duplicate_links"]==[duplicate]
+    assert merged_coverage["stop_reason"]=="no_recommended_children"
+    assert not merged_coverage["next_plan_available"] and not merged_coverage["exhaustive_inventory"]
+    assert all((base/"chain-merged"/name).is_file() for name in merged["files"])
+    fail("adaptive-chain-merge",chain_merge)
+    for label,paths in [("wrong-order",[str(third_dir),str(child)]),("repeated",[str(child),str(child)]),("root-repeat",[str(p)])]:
+        dest=base/label
+        fail("adaptive-chain-merge",{**chain_merge,"followups":paths,"output":str(dest)})
+        assert not dest.exists()
+    fail("adaptive-chain-merge",{**chain_merge,"output":str(child/"inside")})
+    assert not (child/"inside").exists()
+    assert [x.read_bytes() for x in [checkpoint,child_checkpoint,third_dir/"native-resume.json"]]==snapshots
+    third_bad={**third_state,"completed":[]}
+    third_path=third_dir/"native-resume.json"
+    third_path.write_text(json.dumps(third_bad),encoding="utf-8")
+    fail("adaptive-chain-merge",{**chain_merge,"output":str(base/"incomplete")})
+    assert not (base/"incomplete").exists()
+    third_path.write_bytes(snapshots[2])
+    # A valid prefix is useful, but the coverage report must disclose continuation.
+    prefix=call("adaptive-chain-merge",{**chain_merge,"followups":[str(child)],"output":str(base/"prefix")})
+    prefix_coverage=json.loads((pathlib.Path(prefix["output_dir"])/"adaptive-coverage.json").read_text(encoding="utf-8"))
+    assert len(prefix_coverage["stages"])==2 and prefix_coverage["next_plan_available"]
+    assert prefix_coverage["stop_reason"] is None and not prefix_coverage["exhaustive_inventory"]
     state.pop("observations")
     checkpoint.write_text(json.dumps(state),encoding="utf-8")
     fail("adaptive-next",req)
