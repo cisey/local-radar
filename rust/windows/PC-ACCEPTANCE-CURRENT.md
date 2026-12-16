@@ -1,3 +1,9 @@
+# Güncel paket — LR-24–28 sonrasında
+
+Sabit aday: `2e4e3d7be09456041f70621be965687ba3590281`. [Windows ZIP](https://github.com/cisey/local-radar/actions/runs/49822801073/artifacts/17012992416), 10,064,236 bayt, SHA256 `7636c9970524cabbd84a3a6f8aed0177ed35ac524e7c2cc87e9e28313e27a080`. [Windows/Linux testleri](https://github.com/cisey/local-radar/actions/runs/49822801145) ve [desktop CI](https://github.com/cisey/local-radar/actions/runs/49822801073) SUCCESS. Bu paket indirildi ve bütünlüğü doğrulandı. Aşağıdaki fiziksel test listesi yeni paket için de uygulanır; önceki SHA ve paket bilgileri tarihsel. Önceki bağımsız kabul kararı f78b26b içindir. Yeni LR-24–28 dar doğrulama ayrı. Fiziksel kabul yapılmadı.
+
+---
+
 # Local Radar Rust — güncel Windows kabul kontrolü
 
 **Bu belge PC kabulü değildir.** Kaynak adayı f78b26b087ee00c623f8c70b2063a9c031103c93 (16 Aralık 2026). [Windows/Linux otomatik testler](https://github.com/cisey/local-radar/actions/runs/49817361748): 60 unit + 1 doctest her platform, SUCCESS. [Aday Windows paketi](https://github.com/cisey/local-radar/actions/runs/49817361757) SUCCESS; aynı commit ZIP ve bütünlük kanıtı aşağıda. Önceki [0c3eeb7 paketi](https://github.com/cisey/local-radar/actions/runs/49817135634/artifacts/17010027265) bütünlük kontrolünden geçti, fakat son bundle-check düzeltmesini içermez. Aday BUILD.json commit'i ile uyuşmayan ZIP'i aday olarak kabul etme. Main'e merge yok.
