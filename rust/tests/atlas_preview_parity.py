@@ -38,7 +38,19 @@ with tempfile.TemporaryDirectory() as tmp:
         actual=json.loads(subprocess.check_output([str(binary),"atlas-preview"],input=json.dumps({**req,"existing":prior,"whole":whole,"districts":districts},ensure_ascii=False),encoding="utf-8"))
         assert actual==expected,(actual,expected)
         prior=expected
+    other=copy.deepcopy(prior)
+    other["slug"]="Sakarya"
+    other["il"]="Sakarya"
+    other["rehberler"]={}
+    legacy.DATA_ILCE_LISTESI=str(pathlib.Path(tmp)/"index"/"ilce_listesi.json")
+    (pathlib.Path(tmp)/"Sakarya.json").write_text(json.dumps(other),encoding="utf-8")
+    _,_,summary=legacy.indeks_jsonlardan_uret(il_klasoru=tmp,indeks_guncelle=False)
+    expected_index=json.loads(pathlib.Path(legacy.DATA_ILCE_LISTESI).read_text(encoding="utf-8"))
+    actual_index=json.loads(subprocess.check_output([str(binary),"atlas-index-preview"],input=json.dumps({"provinces":[other,prior]},ensure_ascii=False),encoding="utf-8"))
+    assert actual_index=={"ilce_listesi":expected_index,"rehberler":list(summary),"ozet":summary},actual_index
+    failure=subprocess.run([str(binary),"atlas-index-preview"],input=json.dumps({"provinces":[prior,prior]}),encoding="utf-8",capture_output=True)
+    assert failure.returncode!=0
     wrong={**req,"existing":{**prior,"schema_version":1}}
     failure=subprocess.run([str(binary),"atlas-preview"],input=json.dumps(wrong),encoding="utf-8",capture_output=True)
     assert failure.returncode!=0
-print("Four incremental schema-v2 previews match pinned Python reference")
+print("Four incremental schema-v2 previews and index match pinned Python reference")

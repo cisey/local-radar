@@ -192,3 +192,43 @@ pub fn merge(req:Request)->Result<Value,Error>{
     Ok(json!({"schema_version":2,"il":req.province,"slug":req.slug,"guncelleme":date,"merkez":center,"bbox":bbox,
         "O":whole_o,"I":whole,"ek":extra,"rehberler":guides}))
 }
+
+#[derive(Debug,Deserialize)]
+pub struct IndexRequest{
+    pub provinces:Vec<Value>,
+}
+/// Rebuild the three Atlas index views from already supplied province JSON.
+/// Does not read production folders, write files, or publish.
+pub fn index_preview(req:IndexRequest)->Result<Value,Error>{
+    let mut provinces=req.provinces;
+    let mut slugs=HashSet::new();
+    for p in &provinces{
+        let slug=text(p,"slug");
+        if p["schema_version"]!=2||slug.is_empty()||!slugs.insert(slug.to_owned()){
+            return Err("invalid schema version or duplicate province slug".into());
+        }
+    }
+    provinces.sort_by(|a,b|text(a,"slug").cmp(text(b,"slug")));
+    let mut entries=Vec::new();
+    let mut files=HashSet::new();
+    for p in &provinces{
+        let guides=p["rehberler"].as_object().ok_or("missing guide metadata")?;
+        for (file,r) in guides{
+            if !filename(file)||!files.insert(file.clone()){return Err("invalid or duplicate guide filename".into());}
+            let n=r.get("linkli_sayisi").or_else(||r.get("mekan_sayisi")).cloned().unwrap_or(json!(0));
+            let total=r.get("mekan_sayisi").cloned().unwrap_or_else(||n.clone());
+            let name=fallback(r["ad"].as_str(),stem(file));
+            let title=fallback(r["baslik"].as_str(),&name);
+            entries.push(json!({"f":file,"slug":fallback(r["slug"].as_str(),stem(file)),
+                "il":fallback(r["il"].as_str(),text(p,"il")),"ilce":r["ilce"],"ad":name,"baslik":title,
+                "guncelleme":fallback(r["guncelleme"].as_str(),text(p,"guncelleme")),"merkez":r["merkez"],
+                "n":n,"n_toplam":total,"n_koord":r.get("koord_sayisi").cloned().unwrap_or(json!(0)),
+                "b":r["bbox"],"k":r.get("boyut_kb").cloned().unwrap_or_else(||json!(kb(r["mekan_sayisi"].as_u64().unwrap_or(0) as usize))),
+                "t":u8::from(r["tur"]=="tum"),"kap":r.get("kap").cloned().unwrap_or(json!(1.0))}));
+        }
+    }
+    entries.sort_by_key(|r|text(r,"f").to_lowercase());
+    let names:Vec<_>=entries.iter().map(|r|text(r,"f").to_owned()).collect();
+    let summary:Map<String,Value>=entries.iter().map(|r|(text(r,"f").to_owned(),r["n"].clone())).collect();
+    Ok(json!({"ilce_listesi":{"schema_version":2,"rehberler":entries},"rehberler":names,"ozet":summary}))
+}

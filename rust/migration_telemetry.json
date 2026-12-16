@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "atlas_schema_v2_local_preview",
+  "phase": "atlas_schema_and_index_preview",
   "ported": [
     "fold",
     "tr_title",
@@ -87,10 +87,11 @@
     "excluded_csv",
     "browser_dom_fixture_validation",
     "combined_windows_preview_package",
-    "atlas_schema_v2_preview"
+    "atlas_schema_v2_preview",
+    "atlas_index_preview"
   ],
   "verification": {
-    "status": "pending_atlas_preview_ci",
+    "status": "pending_atlas_schema_index_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -168,8 +169,9 @@
       }
     },
     "desktop_ci": {
-      "run": 49731114743,
+      "run": 49734311212,
       "windows_build": "success",
+      "artifact_id": 16969902417,
       "actual_pc_test": false
     },
     "latest_full_ci": {
@@ -216,7 +218,7 @@
       "scope": "intercepted synthetic Chromium DOM"
     }
   },
-  "note": "Offline schema preview only; no Atlas publication. Real browser, real ADM data, native adaptive/detail parity and owner PC test pending.",
+  "note": "No publication; normalized schema v2 candidate previews only. Actual PC and live browser acceptance pending.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,
