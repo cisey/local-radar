@@ -56,7 +56,12 @@ mod tests{
         assert_eq!(scheduled.timing(now()+Duration::from_secs(3600)),Timing::Due);
         assert_eq!(scheduled.target,std::time::UNIX_EPOCH+Duration::from_secs(1_797_454_800));
         assert_eq!(scheduled.timing(scheduled.target+Duration::from_secs(300)),Timing::Due);
-        assert_eq!(scheduled.timing(scheduled.target+Duration::from_secs(300)+Duration::from_nanos(1)),Timing::Expired);
+        // Windows SystemTime stores 100 ns ticks. One nanosecond is not
+        // representable there; assert the first representable later instant.
+        let cutoff=scheduled.target+Duration::from_secs(300);
+        let later=cutoff+Duration::from_nanos(100);
+        assert!(later>cutoff);
+        assert_eq!(scheduled.timing(later),Timing::Expired);
         assert!(Schedule::new(request.clone(),"23.12.2026 23:00",now()).is_ok());
         assert!(Schedule::new(request.clone(),"23.12.2026 23:01",now()).is_err());
 
