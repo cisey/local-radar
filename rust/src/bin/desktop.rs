@@ -368,7 +368,7 @@ mod windows_app{
             self.queue_review=None;self.queue_schedule_approved=false;
             let Some(req)=self.queue_request.clone()else{return;};
             match job_queue::FrozenQueue::review_native(req){
-                Ok(review)=>{self.queue_review=Some(review);self.status="Native zamanlama önizlemesi hazır. Tüm aramaları inceleyin.".into();}
+                Ok(review)=>{self.queue_review=Some(review);self.status="Zamanlama önizlemesi hazır. Tüm aramaları ve yerel fixture dosyalarını inceleyin.".into();}
                 Err(e)=>self.status=e.to_string(),
             }
         }
@@ -376,7 +376,7 @@ mod windows_app{
             let Some(review)=self.queue_review.take()else{return;};
             let approved=std::mem::take(&mut self.queue_schedule_approved);
             match queue_schedule::Schedule::new_native(review,approved,self.queue_retry,&self.schedule_time,chrono::DateTime::<chrono::Utc>::from(SystemTime::now())){
-                Ok(s)=>{self.queue_schedule=Some(s);self.queue_live=false;self.queue_retry=false;self.status="Native kuyruk planlandı. Uygulama açık kalmalı.".into();}
+                Ok(s)=>{self.queue_schedule=Some(s);self.queue_live=false;self.queue_retry=false;self.status="Onaylı kuyruk planlandı. Uygulama açık kalmalı.".into();}
                 Err(e)=>self.status=format!("Zamanlama hatası: {e}"),
             }
         }
@@ -725,15 +725,16 @@ mod windows_app{
                                 ui.label("Ekran kapanabilir. Zamanlama beklerken uyku engellenmez; elle uyku/kapağı kapatma engellenmez.");
                                 if ui.button("Kuyruğu başlat / devam et").clicked(){self.start_queue();}
                                 ui.label("Tek seferlik zamanlama (Türkiye saati, gg.aa.yyyy SS:dd)");
+                                ui.label("Python köprüsü için yalnız çevrimdışı fixture zamanlanabilir; canlı Python taraması ve devam henüz desteklenmez.");
                                 ui.text_edit_singleline(&mut self.schedule_time);
                                 if ui.button("Çevrimdışı kuyruğu planla").clicked(){self.schedule_queue();}
-                                if ui.button("Native zamanlama planını incele").clicked(){self.review_native_schedule();}
+                                if ui.button("Native / çevrimdışı Python fixture planını incele").clicked(){self.review_native_schedule();}
                                 if let Some(review)=&self.queue_review{
                                     egui::ScrollArea::vertical().max_height(180.0).show(ui,|ui|{
                                         for line in review.preview(){ui.label(line);}
                                     });
-                                    ui.checkbox(&mut self.queue_schedule_approved,"Yukarıdaki native aramaları belirtilen saatte başlatmayı onaylıyorum.");
-                                    if ui.add_enabled(self.queue_schedule_approved,egui::Button::new("Onaylanan native kuyruğu planla")).clicked(){self.schedule_native_queue();}
+                                    ui.checkbox(&mut self.queue_schedule_approved,"Yukarıdaki aramaları ve güvenilir yerel fixture betiklerini belirtilen saatte çalıştırmayı onaylıyorum.");
+                                    if ui.add_enabled(self.queue_schedule_approved,egui::Button::new("Onaylanan kuyruğu planla")).clicked(){self.schedule_native_queue();}
                                 }
                             }
                             if let Some(path)=&self.queue_stop{
