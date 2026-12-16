@@ -51,6 +51,8 @@ pub fn run(op:&str,input:&str)->Result<String,Box<dyn std::error::Error>>{
         "native-resume"=>serde_json::to_string(&crate::native_capture::resume(serde_json::from_str(input)?)?)?,
         "native-recover"=>serde_json::to_string(&crate::native_capture::recover(serde_json::from_str(input)?)?)?,
         "adaptive-review"=>serde_json::to_string(&crate::adaptive_review::review(serde_json::from_str(input)?)?)?,
+        "detail-merge"=>serde_json::to_string(&crate::detail_import::merge(serde_json::from_str(input)?)?)?,
+        "detail-report"=>serde_json::to_string(&crate::detail_import::export(serde_json::from_str(input)?)?)?,
         _=>return Err("unknown JSON operation".into()),
     })
 }

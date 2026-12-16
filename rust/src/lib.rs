@@ -45,3 +45,5 @@ pub mod atlas_preview;
 pub mod desktop_preferences;
 
 pub mod adaptive_review;
+
+pub mod detail_import;

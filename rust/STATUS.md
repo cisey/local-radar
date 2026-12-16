@@ -18,7 +18,7 @@
 | Native tarama | Sınırlı sabit plan, yerel test; açık devam CI başarılı; kısmi veri kurtarma CI başarılı | İzinli küçük canlı deneme, hata/durdurma/devam kontrolü |
 | Gece taraması | Yerel ardışık kuyruk motoru CI ve GUI derleme başarılı | Gerçek PC'de devam ve hata senaryoları; eski zamanlama/uyku engelleme/Telegram özellikleri eksik |
 | Gerçek ilçe | Yerel GeoJSON okuyucu + yerel karşılaştırma aracı (sentetik CI başarılı), GUI rapor üretimi eklendi | Gerçek ADM verisi, sınır uyuşmazlığı ve GEOS onarım/cache karşılaştırması |
-| Adaptif ızgara ve detay | Çevrimdışı adaptif karar incelemesi eklendi (CI bekliyor); canlı adaptif tarama/detay eksik | Mevcut davranışın izinli örneklerde doğrulanması |
+| Adaptif ızgara ve detay | Çevrimdışı adaptif karar incelemesi eklendi (CI bekliyor); çevrimdışı detay birleştirme eklendi (CI bekliyor); canlı adaptif/detay tarama eksik | Mevcut davranışın izinli örneklerde doğrulanması |
 | Yayın | Kapalı | Şema ve indeks yerel önizlemeleri; ayrı kullanıcı onayı olmadan push yok |
 
 PGO bir kabul şartı değildir. Performans avantajı kanıtlanmadıkça optimizasyonlu derleme normal dağıtıma girmez. Gerçek kullanım testleri yapılmadan tam eşitlik iddia edilmez. Yeni geliştirmeler ve CI sonuçları [README.md](README.md) ve migration_telemetry.json'da tutulur.

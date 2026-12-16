@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "offline_adaptive_review",
+  "phase": "offline_detail_import",
   "ported": [
     "fold",
     "tr_title",
@@ -101,10 +101,12 @@
     "windows_pgo_experiment",
     "native_incomplete_search_guard",
     "native_offline_recovery",
-    "offline_adaptive_review"
+    "offline_adaptive_review",
+    "offline_detail_merge",
+    "offline_detail_report"
   ],
   "verification": {
-    "status": "pending_adaptive_review_ci",
+    "status": "pending_offline_detail_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -311,7 +313,7 @@
       "windows": "success"
     }
   },
-  "note": "Offline density decision review only; adaptive live scanning and detail collection not implemented. Owner PC and real data tests remain pending.",
+  "note": "Existing local detail values only; live details and adaptive browser integration still missing. New import semantics are not Python parity.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,
