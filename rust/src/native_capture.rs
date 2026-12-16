@@ -166,8 +166,16 @@ fn collect(driver:&Driver,workspace:&Path,url:&str)->Result<Map<String,Value>,Er
 }
 /// Load a native desktop request with absolute local paths.
 pub fn load_desktop_request(path:&Path)->Result<Request,Error>{
+    load_desktop_mode(path,false)
+}
+/// Read the original plan for explicit resume; never edit the saved request.
+pub fn load_desktop_resume(path:&Path)->Result<Request,Error>{
+    load_desktop_mode(path,true)
+}
+fn load_desktop_mode(path:&Path,resume:bool)->Result<Request,Error>{
     let input=std::fs::read_to_string(path)?;
-    let req:Request=serde_json::from_str(input.strip_prefix('\u{feff}').unwrap_or(&input))?;
+    let mut req:Request=serde_json::from_str(input.strip_prefix('\u{feff}').unwrap_or(&input))?;
+    if resume{req.resume=true;}
     if !req.allow_live{return Err("native scan requires allow_live=true".into());}
     Driver::new(&req.endpoint)?;
     if !matches!(req.browser.as_str(),"MicrosoftEdge"|"chrome"){return Err("unsupported browser".into());}
@@ -175,6 +183,11 @@ pub fn load_desktop_request(path:&Path)->Result<Request,Error>{
     if req.resume!=req.workspace.is_dir(){return Err("workspace must be new, or exist in resume mode".into());}
     if req.manual_path.as_ref().is_some_and(|p|!p.is_absolute()||!p.is_file()){return Err("invalid manual file".into());}
     if req.searches.is_empty()||req.searches.len()>100||req.searches.iter().any(|s|s.id.is_empty()||!valid_url(&s.url)){return Err("invalid native search list".into());}
+    if req.resume{
+        if req.workspace.join(".native.lock").exists(){return Err("workspace is locked; inspect the active process first".into());}
+        if req.workspace.join("capture.json").exists(){return Err("completed capture exists; use import-bundle".into());}
+        load_checkpoint(&req.workspace.join("native-resume.json"),&req.searches)?;
+    }
     Ok(req)
 }
 /// Cooperative stop, only in an active native workspace.
@@ -189,7 +202,20 @@ pub fn request_stop(workspace:&Path)->Result<(),Error>{
 
 /// Process an explicit search list. The checkpoint is committed only after a
 /// successful search. Completed jobs are skipped on resume with the same plan.
-pub fn run(req:Request)->Result<bundle::Summary,Error>{
+pub fn run(req:Request)->Result<bundle::Summary,Error>{run_inner(req,false)}
+/// Explicit resume command: validate the original plan under the exclusive
+/// workspace lock before removing a cooperative STOP marker.
+pub fn resume(mut req:Request)->Result<bundle::Summary,Error>{
+    req.resume=true;
+    run_inner(req,true)
+}
+fn load_checkpoint(path:&Path,searches:&[Search])->Result<Checkpoint,Error>{
+    let state:Checkpoint=serde_json::from_str(&std::fs::read_to_string(path)?)?;
+    let ids:std::collections::HashSet<_>=searches.iter().map(|s|&s.id).collect();
+    if state.version!=1||state.searches!=searches||state.completed.iter().any(|s|!ids.contains(s))||state.completed.iter().collect::<std::collections::HashSet<_>>().len()!=state.completed.len(){return Err("resume plan mismatch".into());}
+    Ok(state)
+}
+fn run_inner(req:Request,clear_stop:bool)->Result<bundle::Summary,Error>{
     if !req.allow_live{return Err("native scan requires explicit allow_live=true".into());}
     if req.searches.is_empty()||req.searches.len()>100||req.searches.iter().any(|s|s.id.is_empty()||!valid_url(&s.url)){return Err("invalid native search list".into());}
     let mut ids=std::collections::HashSet::new();
@@ -204,15 +230,20 @@ pub fn run(req:Request)->Result<bundle::Summary,Error>{
     let checkpoint=req.workspace.join("native-resume.json");
     let raw=req.workspace.join("capture.json");
     if raw.exists(){return Err("completed capture exists; use import-bundle".into());}
-    stop(&req.workspace)?;
     let mut state=if req.resume{
-        let state:Checkpoint=serde_json::from_str(&std::fs::read_to_string(&checkpoint)?)?;
-        if state.version!=1||state.searches!=req.searches||state.completed.iter().any(|s|!ids.contains(s))||state.completed.iter().collect::<std::collections::HashSet<_>>().len()!=state.completed.len(){return Err("resume plan mismatch".into());}
-        state
+        load_checkpoint(&checkpoint,&req.searches)?
     }else{
         let state=Checkpoint{version:1,searches:req.searches.clone(),completed:Vec::new(),cards:Map::new()};
         save(&checkpoint,&state)?;state
     };
+    if clear_stop&&req.resume{
+        match std::fs::remove_file(req.workspace.join("STOP")){
+            Ok(())=>{},
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},
+            Err(e)=>return Err(e.into()),
+        }
+    }
+    stop(&req.workspace)?;
     update_progress(&req.workspace,&state);
     if state.completed.len()!=req.searches.len(){
         if driver_status(&req.endpoint)?["ready"].as_bool()!=Some(true){return Err("local WebDriver is not ready".into());}

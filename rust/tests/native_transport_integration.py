@@ -65,8 +65,23 @@ try:
         state=json.loads((p/"capture/native-resume.json").read_text())
         assert state["completed"]==[]
         blocked=False
+        marker=p/"capture/STOP"
+        marker.touch()
         request["resume"]=True
-        result=call()
+        before=len(events)
+        assert call().returncode!=0 and len(events)==before and marker.exists()
+        def resume(payload):
+            return subprocess.run([str(binary),"native-resume"],input=json.dumps(payload),encoding="utf-8",capture_output=True,timeout=60)
+        wrong=copy.deepcopy(request)
+        wrong["searches"][0]["id"]="changed"
+        assert resume(wrong).returncode!=0 and marker.exists() and len(events)==before
+        lock=p/"capture/.native.lock"
+        lock.touch()
+        assert resume(request).returncode!=0 and marker.exists() and len(events)==before
+        lock.unlink()
+        request["resume"]=False
+        result=resume(request)
+        assert not marker.exists()
         assert result.returncode==0,result.stderr
         assert json.loads(result.stdout)["records"]==2
         assert (p/"output/places.xlsx").exists()

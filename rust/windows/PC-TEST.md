@@ -41,3 +41,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Bölge/filtre ve dosya seçimlerini değiştir, Ayarları kaydet, kapatıp aç. Ayarlar geri gelmeli; canlı tarama onayı ve hazırlanmış tarama isteği geri gelmemeli. Bozuk ayar dosyası varsa yedeklemeden üzerine yazılmaz.
 
 - Masaüstü 7. Gece / toplu işlem: yerel queue-run JSON'unu seç, iş listesini kontrol et, önce çevrimdışı işler ile dene. Durdurma mevcut işin bitiminde gerçekleşir; devam için işaret kaldırılır ve yeniden başlatılır. Canlı/tekrar onayları dosyadan taşınmaz. Zamanlama ve yayın yok.
+
+- Native durdurma sonrası orijinal native-request.json dosyasını Yarım kalan native tarama isteği seç düğmesiyle yükle. Aynı planı ve ilerlemeyi kontrol et. Açık onayla devam et; tamamlanmış aramalar atlanır, aktif kilit varsa işlem reddedilir. Gerçek tarama yalnız izinli kullanımda test edilir.

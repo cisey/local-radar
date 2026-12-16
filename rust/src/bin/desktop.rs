@@ -25,7 +25,7 @@ mod windows_app{
         pending:Option<Receiver<ResultMessage>>,last:Option<bundle::Summary>,
         live_request:Option<capture_bridge::Request>,live_approved:bool,
         capture_workspace:Option<PathBuf>,capture_log:Option<PathBuf>,
-        native_request:Option<native_capture::Request>,native_approved:bool,native_active:bool,
+        native_request:Option<native_capture::Request>,native_approved:bool,native_active:bool,native_resume_mode:bool,
         native_endpoint:String,native_browser:String,native_keywords:String,native_width:String,
         driver_check:Option<Receiver<Result<String,String>>>,
         audit_boundaries:Option<PathBuf>,audit_records:Option<PathBuf>,audit_site:Option<PathBuf>,
@@ -37,14 +37,13 @@ mod windows_app{
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
     impl App{
         fn new()->Self{
-            let mut app=Self::default();
-            app.profile_path=std::env::var_os("LOCALAPPDATA").map(|p|PathBuf::from(p).join("LocalRadarRust").join("preferences.json"));
+            let mut app=Self{profile_path:std::env::var_os("LOCALAPPDATA").map(|p|PathBuf::from(p).join("LocalRadarRust").join("preferences.json")),..Default::default()};
             if let Some(path)=app.profile_path.clone(){
                 if path.exists(){
                     match desktop_preferences::load(&path){
@@ -82,7 +81,7 @@ mod windows_app{
             self.audit_boundaries=p.audit_boundaries.clone();
             self.audit_records=p.audit_records.clone();
             self.audit_site=p.audit_site.clone();
-            self.live_request=None;self.native_request=None;self.live_approved=false;self.native_approved=false;
+            self.live_request=None;self.native_request=None;self.live_approved=false;self.native_approved=false;self.native_resume_mode=false;self.queue_request=None;self.queue_live=false;self.queue_retry=false;
         }
         fn save_preferences(&mut self)->Result<(),String>{
             let path=self.profile_path.as_ref().ok_or("LOCALAPPDATA bulunamadı.")?;
@@ -193,10 +192,13 @@ mod windows_app{
                 Err(e)=>self.status=e,
             }
         }
-        fn load_native(&mut self,path:&Path){
+        fn load_native(&mut self,path:&Path){self.load_native_mode(path,false);}
+        fn load_native_mode(&mut self,path:&Path,resume:bool){
             self.native_request=None;
             self.native_approved=false;
-            match native_capture::load_desktop_request(path){
+            self.native_resume_mode=resume;
+            let result=if resume{native_capture::load_desktop_resume(path)}else{native_capture::load_desktop_request(path)};
+            match result{
                 Ok(req)=>{self.status="Native istek yüklendi. Sürücü ve planı kontrol edin.".into();self.native_request=Some(req);}
                 Err(e)=>self.status=format!("Native istek hatası: {e}"),
             }
@@ -206,7 +208,9 @@ mod windows_app{
             let Some(req)=self.native_request.take()else{return};
             self.native_approved=false;
             let workspace=req.workspace.clone();
-            self.start(move||native_capture::run(req).map_err(|e|e.to_string()));
+            let resume=self.native_resume_mode;
+            self.native_resume_mode=false;
+            self.start(move||if resume{native_capture::resume(req)}else{native_capture::run(req)}.map_err(|e|e.to_string()));
             self.capture_workspace=Some(workspace);
             self.native_active=true;
         }
@@ -393,7 +397,13 @@ mod windows_app{
                             if ui.button("Native istek seç").clicked(){
                                 if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_native(&path);}
                             }
+                            if ui.button("Yarım kalan native tarama isteği seç").clicked(){
+                                if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_native_mode(&path,true);}
+                            }
                             if let Some(req)=&self.native_request{
+                                if self.native_resume_mode{
+                                    ui.label("Devam modu: önceki plan doğrulanır, tamamlanan aramalar atlanır. Onayla başlatırsanız eski STOP işareti kaldırılır.");
+                                }
                                 ui.label(format!("{} · {} arama · {}",req.browser,req.searches.len(),req.endpoint));
                                 ui.label(format!("Ara kayıt: {}",req.workspace.display()));
                                 ui.label(format!("Çıktı: {}",req.bundle.output_dir.display()));
