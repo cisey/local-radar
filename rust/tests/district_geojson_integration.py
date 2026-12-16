@@ -159,6 +159,25 @@ with tempfile.TemporaryDirectory() as tmp:
     assert typed_summary["strict_mismatches"]==0 and typed_summary["records"]==4
     typed_rows=json.loads(typed_report.read_text(encoding="utf-8"))["compatibility"]["rows"]
     assert [r["selected"] is not None for r in typed_rows]==[True,False,False,True]
+    if sys.platform.startswith("linux"):
+        # Explicit symlink-venv regression: the system interpreter might have
+        # Shapely too, so check the actual prefix in a temporary oracle copy.
+        import venv
+        import shutil
+        environment=p/"symlink-venv"
+        venv.EnvBuilder(symlinks=True,with_pip=False,system_site_packages=True).create(environment)
+        launcher=environment/"bin/python"
+        assert launcher.is_symlink()
+        oracle=p/"venv-oracle"
+        (oracle/"rust/tests").mkdir(parents=True)
+        shutil.copy2(ROOT/"ilce_ata.py",oracle/"ilce_ata.py")
+        script=(ROOT/"rust/tests/district_compare_local.py").read_text(encoding="utf-8")
+        script=script.replace("import sys\n","import sys\nassert pathlib.Path(sys.prefix).resolve()==pathlib.Path("+repr(str(environment))+").resolve(), 'venv launcher lost'\n",1)
+        (oracle/"rust/tests/district_compare_local.py").write_text(script,encoding="utf-8")
+        venv_output=p/"venv-report.json"
+        request={**wrapped_req,"python":str(launcher),"source":str(oracle),"output":str(venv_output)}
+        result=json.loads(subprocess.check_output(wrapped_cmd,input=json.dumps(request),encoding="utf-8"))
+        assert result["records"]==len(rows) and result["strict_mismatches"]==0
     assert subprocess.run(compat_cmd,capture_output=True).returncode!=0
     # Explicit adversarial decisions: no unflagged or wrong-candidate override.
     sys.path.insert(0,str(ROOT/"rust/tests"))

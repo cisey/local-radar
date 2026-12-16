@@ -701,7 +701,7 @@ def tara(ayar, ilerleme, durdur, **kwargs):
 "#);
         std::fs::write(&scanner,&code).unwrap();
         let config=p.join("capture-config.json");
-        let config_value=json!({"areas":[[37.01,37.79,4.0,null]],"categories":["kafe","restoran","pastane"],"fixed_grid":true,"split":false,"cell_km":0.5});
+        let config_value=json!({"areas":[[37.01,37.79,4.0,null]],"categories":["kafe","aile restoranı","çay + kahve"],"fixed_grid":true,"split":false,"cell_km":0.5});
         std::fs::write(&config,serde_json::to_vec(&config_value).unwrap()).unwrap();
         let count=hybrid_plan(&config_value).unwrap().len();
         assert!(count>100);

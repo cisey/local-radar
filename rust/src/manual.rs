@@ -73,5 +73,8 @@ mod tests{
         let rows=convert(&[json!({"ad":"Çay & Kahve","ilce":"Nizip"})],"Nizip",10,true);
         assert_eq!(rows[0].extra["Harita Linki"],"https://www.google.com/maps/search/%C3%87ay+%26+Kahve+Nizip");
         assert_eq!(rows[0].score,4.0);
+        let invalid=convert(&[json!({"ad":"Test Kafe","puan":9.8,"yorum":123,"enlem":91.0,"boylam":181.0})],"Nizip",10,true);
+        assert!(invalid[0].unrated&&invalid[0].reviews==0);
+        assert!(invalid[0].extra["Enlem"].is_null()&&invalid[0].extra["Boylam"].is_null());
     }
 }

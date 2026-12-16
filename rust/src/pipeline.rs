@@ -117,3 +117,18 @@ fn prepare_inner(request:Request,mut excluded:impl FnMut(Excluded))->Prepared{
     }
     Prepared{records,unrated}
 }
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn same_name_nearby_distinct_ids_survive(){
+        let req:Request=serde_json::from_value(json!({"cards":[
+            {"ad":"Kafe","yildiz":"4,7 yıldız 123","metin":"Kafe · Fatih Mah.","link":"!3d37.01000!4d37.79000!1s0x1:0x2"},
+            {"ad":"Kafe","yildiz":"4,8 yıldız 123","metin":"Kafe · Fatih Mah.","link":"!3d37.01001!4d37.79001!1s0x1:0x3"}],
+            "areas":[[37.01,37.79,5,null]],"sections":["Kafe & Kahvaltı"],"district":"Nizip","min_rating":0,"min_reviews":0})).unwrap();
+        let prepared=prepare(req);
+        assert_eq!(prepared.records.len(),2);
+        assert_ne!(prepared.records[0].extra["Harita Linki"],prepared.records[1].extra["Harita Linki"]);
+    }
+}

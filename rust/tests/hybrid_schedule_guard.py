@@ -13,7 +13,7 @@ spec.loader.exec_module(bridge)
 from local_radar import scraper
 from local_radar.geo import arama_sayisi_tahmini
 
-config={"areas":[[37.01,37.79,4.0,None]],"categories":["kafe","restoran","pastane"],"fixed_grid":True,"split":False,"cell_km":0.5,"_resume":False}
+config={"areas":[[37.01,37.79,4.0,None]],"categories":["kafe","aile restoranı","çay + kahve"],"fixed_grid":True,"split":False,"cell_km":0.5,"_resume":False}
 count=arama_sayisi_tahmini(config["areas"],len(config["categories"]),config["cell_km"])
 assert count>100
 assert bridge.scheduled_count(config,count)==count
@@ -56,12 +56,13 @@ def search(page,url,cell,stop):
     return [card]
 scraper.arama_yap=search
 scraper.engel_var_mi=lambda page:False
-def scan(n):
+def scan(n, wrong=False):
     def run(settings,progress,stop,**kwargs):
         assert settings["sabit_izgara"] and not settings["bolme"]
         for i in range(n):
             try:
-                scraper.arama_yap(None,actual_urls[i % count],None,stop)
+                target=actual_urls[0 if wrong and i==n-1 else i % count]
+                scraper.arama_yap(None,target,None,stop)
             except RuntimeError:
                 break
         return {"one":card}
@@ -72,14 +73,16 @@ try:
         scraper.tara=scan(count)
         assert bridge.capture(config,p,count,approved_urls)==[card]
         assert len(calls)==count
-        for n in (count-1,count+1):
+        for n,wrong in ((count-1,False),(count+1,False),(count,True)):
             calls.clear()
-            scraper.tara=scan(n)
+            scraper.tara=scan(n,wrong)
             try:
                 bridge.capture(config,p,count,approved_urls)
             except RuntimeError:
                 assert (p/"partial.json").is_file()
                 assert len(calls)<=count
+                if wrong:
+                    assert len(calls)==count-1
             else:
                 raise AssertionError(f"partial/overbudget accepted: {n}")
 finally:
