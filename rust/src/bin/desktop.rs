@@ -25,16 +25,17 @@ mod windows_app{
         pending:Option<Receiver<ResultMessage>>,last:Option<bundle::Summary>,
         live_request:Option<capture_bridge::Request>,live_approved:bool,
         capture_workspace:Option<PathBuf>,capture_log:Option<PathBuf>,
+        python:Option<PathBuf>,source:Option<PathBuf>,keywords:String,fixed_grid:bool,cell_width:String,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into()}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
     impl App{
         fn input(&self)->Result<Input,String>{
-            Ok(Input{raw:self.raw.clone().ok_or("Ham dosya seçin.")?,manual:self.manual.clone(),
+            Ok(Input{raw:self.raw.clone().unwrap_or_default(),manual:self.manual.clone(),
                 output:unique_dir(self.parent.as_deref().ok_or("Çıktı klasörü seçin.")?),
                 district:self.district.clone(),latitude:number(&self.lat)?,longitude:number(&self.lon)?,radius:number(&self.radius)?,
                 min_rating:number(&self.min_rating)?,min_reviews:self.min_reviews.trim().parse().map_err(|_|"Yorum sayısı negatif olmayan tam sayı olmalı.")?,
@@ -51,6 +52,18 @@ mod windows_app{
                 Ok(Err(error))=>{self.status=format!("Hata: {error}");self.pending=None;}
                 Err(TryRecvError::Disconnected)=>{self.status="İşlem beklenmedik şekilde durdu.".into();self.pending=None;}
                 Err(TryRecvError::Empty)=>{}
+            }
+        }
+        fn prepare_capture(&mut self){
+            let result=(||{
+                let input=self.input()?;
+                let python=self.python.clone().ok_or("Python.exe seçin.")?;
+                let source=self.source.clone().ok_or("Rust geçiş dalının kaynak klasörünü seçin.")?;
+                desktop_request::prepare_live(input,python,source,&self.keywords,self.fixed_grid,number(&self.cell_width)?).map_err(|e|e.to_string())
+            })();
+            match result{
+                Ok(path)=>self.load_capture(&path),
+                Err(e)=>self.status=e,
             }
         }
         fn load_capture(&mut self,path:&Path){
@@ -145,7 +158,21 @@ mod windows_app{
                     ui.separator();
                     ui.collapsing("4. Hibrit canlı tarama (Python/Playwright gerekli)",|ui|{
                         ui.add_enabled_ui(self.pending.is_none(),|ui|{
-                            ui.label("Kendi bilgisayarınızda hazırladığınız canlı tarama istek dosyasını seçin. Kaynak Python tarayıcı katmanı kullanılır.");
+                            ui.label("Kaynak Python tarayıcı katmanı kullanılır. Üstteki bölge ve filtre ayarlarından yeni bir istek hazırlayabilirsiniz.");
+                            ui.horizontal(|ui|{
+                                if ui.button("Python.exe seç").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("EXE",&["exe"]).pick_file(){self.python=Some(p);}}
+                                file_label(ui,&self.python);
+                            });
+                            ui.horizontal(|ui|{
+                                if ui.button("Rust dalı kaynak klasörü seç").clicked(){if let Some(p)=rfd::FileDialog::new().pick_folder(){self.source=Some(p);}}
+                                file_label(ui,&self.source);
+                            });
+                            ui.label("Arama kelimeleri (virgülle ayırın)");
+                            ui.text_edit_singleline(&mut self.keywords);
+                            ui.checkbox(&mut self.fixed_grid,"Sabit ızgara");
+                            if self.fixed_grid{ui.horizontal(|ui|{ui.label("Hücre (km)");ui.text_edit_singleline(&mut self.cell_width);});}
+                            if ui.button("Yeni tarama isteği hazırla").clicked(){self.prepare_capture();}
+                            ui.label("Ya da daha önce kaydettiğiniz istek dosyasını yükleyin.");
                             if ui.button("Canlı tarama isteği seç").clicked(){
                                 if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_capture(&path);}
                             }

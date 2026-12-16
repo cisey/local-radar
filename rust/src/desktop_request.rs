@@ -1,5 +1,5 @@
 //! Shared validated input builder for the native desktop preview.
-use crate::{bundle,legacy_import};
+use crate::{bundle,legacy_import,capture_bridge,storage};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -23,6 +23,10 @@ pub struct Input{
 /// Explicit category thresholds are needed: legacy category defaults override the global floor.
 pub fn build(input:Input)->Result<legacy_import::Request,Box<dyn std::error::Error>>{
     if !input.raw.is_file(){return Err("Ham JSON dosyası bulunamadı.".into());}
+    let request:bundle::Request=serde_json::from_value(bundle_value(&input)?)?;
+    Ok(legacy_import::Request{raw_path:input.raw,manual_path:input.manual,bundle:request})
+}
+fn bundle_value(input:&Input)->Result<serde_json::Value,Box<dyn std::error::Error>>{
     if input.manual.as_ref().is_some_and(|p|!p.is_file()){return Err("Manuel kayıt dosyası bulunamadı.".into());}
     if input.output.exists(){return Err("Çıktı klasörü zaten var. Yeni bir klasör seçin.".into());}
     if input.district.trim().is_empty(){return Err("İlçe adı gerekli.".into());}
@@ -33,13 +37,43 @@ pub fn build(input:Input)->Result<legacy_import::Request,Box<dyn std::error::Err
     chrono::NaiveDate::parse_from_str(&input.today,"%d.%m.%Y")?;
     let groups=["Kebap & Et","Restoran","Hızlı Atıştırmalık","Tatlı & Pastane","Kafe & Kahvaltı","Gezilecek yerler","Gezi ve doğa","Eğlence ve Sanat","Camiler","Konaklama","Market, Fırın, Kasap","Giyim, Teknoloji, Mağaza","Sağlık ve Bakım","Düğün ve Organizasyon","Çiçekçi","Ulaşım ve Araç","Banka ve ATM","Kargo ve Posta","Evcil Hayvan","Diğer hizmetler"];
     let thresholds:serde_json::Map<String,serde_json::Value>=groups.iter().map(|g|((*g).to_owned(),json!({"puan":input.min_rating,"oy":input.min_reviews,"puansiz":input.min_rating==0.0&&input.min_reviews==0}))).collect();
-    let request:bundle::Request=serde_json::from_value(json!({
+    Ok(json!({
        "output_dir":input.output,"title":format!("{} · Local Radar",input.district.trim()),"today":input.today,
        "food_only":input.food_only,"shopping":input.sections.iter().any(|s|s=="Alışveriş"),
        "request":{"district":input.district.trim(),"areas":[[input.latitude,input.longitude,input.radius,null]],
        "sections":input.sections,"min_rating":input.min_rating,"min_reviews":input.min_reviews,"thresholds":thresholds}
-    }))?;
-    Ok(legacy_import::Request{raw_path:input.raw,manual_path:input.manual,bundle:request})
+    }))
+}
+
+/// Create a new local request directory and JSON files from validated UI input.
+/// This only prepares files; it never starts a browser or child process.
+pub fn prepare_live(input:Input,python:PathBuf,source:PathBuf,keywords:&str,fixed:bool,width:f64)->Result<PathBuf,Box<dyn std::error::Error>>{
+    let bundle=bundle_value(&input)?;
+    let python=python.canonicalize()?;
+    let source=source.canonicalize()?;
+    let script=source.join("rust").join("bridge").join("capture.py");
+    if !python.is_file()||!script.is_file()||!source.join("local_radar").join("scraper.py").is_file(){
+        return Err("Python veya Rust geçiş dalının kaynak klasörü bulunamadı.".into());
+    }
+    if !input.output.is_absolute(){return Err("Çıktı için tam yol gerekli.".into());}
+    let categories:Vec<_>=keywords.split(',').map(str::trim).filter(|s|!s.is_empty()).collect();
+    if categories.is_empty()||categories.len()>100{return Err("1–100 arama kelimesi gerekli.".into());}
+    if !width.is_finite()||!(0.2..=20.0).contains(&width){return Err("Hücre boyutu 0,2–20 km arasında olmalı.".into());}
+    let folder=input.output.with_extension("request");
+    let workspace=input.output.with_extension("capture");
+    if workspace.exists(){return Err("Tarama çalışma klasörü zaten var.".into());}
+    let config=folder.join("capture-config.json");
+    let request=folder.join("live-request.json");
+    let log=folder.join("capture.log");
+    let area=(input.latitude,input.longitude,input.radius,Some(crate::geo::zoom_sec(input.radius,input.latitude)));
+    let capture_config=json!({"areas":[area],"categories":categories,"split":!fixed,"fixed_grid":fixed,"cell_km":width});
+    let payload=json!({"python":python,"bridge_script":script,"capture_config":config,"workspace":workspace,
+        "allow_live":true,"resume":false,"manual_path":input.manual,"log_path":log,"bundle":bundle});
+    std::fs::create_dir(&folder)?;
+    storage::atomic_write(&config,&serde_json::to_vec_pretty(&capture_config)?)?;
+    storage::atomic_write(&request,&serde_json::to_vec_pretty(&payload)?)?;
+    capture_bridge::load_desktop_request(&request)?;
+    Ok(request)
 }
 
 #[cfg(test)]
@@ -53,5 +87,22 @@ mod tests{
         let req=build(i.clone()).unwrap();
         assert_eq!(req.bundle.request.thresholds["Restoran"].puan,4.0);
         i.radius=0.0;assert!(build(i).is_err());
+    }
+    #[test]
+    fn prepares_without_launching(){
+        let dir=tempfile::tempdir().unwrap();
+        let root=dir.path();
+        let python=root.join("fake-python.exe");std::fs::write(&python,b"not executable").unwrap();
+        std::fs::create_dir_all(root.join("rust/bridge")).unwrap();
+        std::fs::create_dir_all(root.join("local_radar")).unwrap();
+        std::fs::write(root.join("rust/bridge/capture.py"),b"not executed").unwrap();
+        std::fs::write(root.join("local_radar/scraper.py"),b"").unwrap();
+        let input=Input{raw:PathBuf::new(),manual:None,output:root.join("new"),district:"Nizip".into(),latitude:37.01,longitude:37.79,radius:2.0,min_rating:4.0,min_reviews:10,food_only:true,sections:vec!["Restoran".into()],today:"16.12.2026".into()};
+        let path=prepare_live(input.clone(),python.clone(),root.to_path_buf(),"restoran, kafe",true,1.0).unwrap();
+        let req=capture_bridge::load_desktop_request(&path).unwrap();
+        assert!(req.allow_live);assert!(!req.workspace.exists());assert!(!req.bundle.output_dir.exists());
+        let cfg:serde_json::Value=serde_json::from_str(&std::fs::read_to_string(req.capture_config).unwrap()).unwrap();
+        assert_eq!(cfg["categories"],json!(["restoran","kafe"]));
+        assert!(prepare_live(input,python,root.to_path_buf(),"restoran",true,1.0).is_err());
     }
 }

@@ -7,3 +7,7 @@ kontrol edin. Ornek koordinatlar Nizip'e aittir. Program yeni bir alt klasor
 olusturur, mevcut kaynak dosyalarini degistirmez.
 Istege bagli deneysel hibrit tarama, ayri Python/Playwright kurulumu ve tam yollar iceren JSON istek dosyasi gerektirir. Tam Rust tarayici veya Python GUI esdegeri degildir. GitHub yayini yoktur.
 Gercek Windows ekran testi ve kullanici onayi olmadan main'e birlestirme yok.
+
+Hibrit tarama icin Python.exe ve rust-migration kaynak klasorunu secin.
+Arama kelimelerini, bolge ve filtreleri kontrol edip Yeni tarama istegi hazirla
+dugmesine basin. Hazirlamak taramayi baslatmaz; ayrica onay gerekir.
