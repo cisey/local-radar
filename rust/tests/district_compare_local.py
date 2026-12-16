@@ -31,7 +31,7 @@ def number(v):
 def category(distance):
     return "ic" if distance == 0 else "yakin" if distance <= 250 else "orta" if distance <= 1000 else "uzak"
 
-def compare(binary, boundaries, records, site_names):
+def compare(binary, boundaries, records, site_names, *, compatibility=False):
     adm1, adm2 = (boundaries / f"ADM{i}.geojson" for i in (1, 2))
     paths = [adm1, adm2, records]
     hashes = [digest(p) for p in paths]
@@ -56,6 +56,7 @@ def compare(binary, boundaries, records, site_names):
     if len(result["rows"]) != len(rows) or result["districts"] != len(districts):
         raise ValueError("row or district count mismatch")
     mismatches = []
+    compatibility_rows = []
     matched = 0
     missing = 0
     for index, (row, output) in enumerate(zip(rows, result["rows"])):
@@ -79,15 +80,47 @@ def compare(binary, boundaries, records, site_names):
             matched += 1
         else:
             mismatches.append({"index": index, "rust": got, "python": expected})
+        if compatibility:
+            # The oracle is evaluated on every row, not just known edge cases.
+            # Only explicitly flagged numerical ambiguities may use its result.
+            # Never silently fix a non-boundary disagreement or change source data.
+            candidate = expected is not None and any(
+                c["province"] == expected["province"] and c["district"] == expected["district"]
+                and math.isclose(c["distance_m"], expected["distance_m"], rel_tol=0, abs_tol=0.01)
+                for c in output.get("boundary_candidates", []))
+            if equal:
+                selected, decision = got, "rust_match"
+            elif output.get("review_reason") and candidate:
+                selected, decision = expected, "legacy_boundary_resolution"
+            else:
+                selected, decision = None, "unresolved"
+            compatibility_rows.append({
+                "index": index, "name": output["name"], "latitude": output.get("latitude"),
+                "longitude": output.get("longitude"), "source_province": output.get("source_province"),
+                "source_district": output.get("source_district"), "rust": got, "python": expected,
+                "selected": selected, "decision": decision, "review_reason": output.get("review_reason"),
+                "boundary_candidates": output.get("boundary_candidates", []),
+            })
     python_seconds = time.perf_counter() - start
     if hashes != [digest(p) for p in paths]:
         raise RuntimeError("source file changed during audit")
-    return {"scope": "local ADM1/ADM2 + local records, no download, includes geometry load",
+    report = {"scope": "local ADM1/ADM2 + local records, no download, includes geometry load",
             "sha256": dict(zip(("adm1", "adm2", "records"), hashes)),
             "rows": len(rows), "districts": len(districts), "matched": matched,
             "missing_or_invalid_coordinates": missing, "mismatch_count": len(mismatches),
             "mismatches": mismatches, "python_seconds": python_seconds,
             "rust_seconds": rust_seconds, "distance_tolerance_m": 0.01}
+    if compatibility:
+        from collections import Counter
+        import shapely
+        report["compatibility"] = {
+            "policy": "Read-only preview; legacy oracle only resolves flagged candidates; unresolved rows have no selected assignment",
+            "shapely_version": shapely.__version__, "geos_version": shapely.geos_version_string,
+            "site_names_sha256": hashlib.sha256(json.dumps(site_names, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest(),
+            "decisions": dict(Counter(row["decision"] for row in compatibility_rows)),
+            "rows": compatibility_rows,
+        }
+    return report
 
 def main():
     parser = argparse.ArgumentParser()
@@ -96,14 +129,17 @@ def main():
     parser.add_argument("--records", required=True, type=pathlib.Path)
     parser.add_argument("--site-names", type=pathlib.Path)
     parser.add_argument("--report", required=True, type=pathlib.Path)
+    parser.add_argument("--compatibility", action="store_true", help="include explicit read-only GEOS compatibility decisions")
     args = parser.parse_args()
     if args.report.exists():
         parser.error("choose a new report path")
     site = json.loads(args.site_names.read_text(encoding="utf-8-sig")) if args.site_names else {}
-    result = compare(args.binary, args.boundaries, args.records, site)
+    result = compare(args.binary, args.boundaries, args.records, site, compatibility=args.compatibility)
     with args.report.open("x", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
-    print(json.dumps({k:v for k,v in result.items() if k != "mismatches"}, ensure_ascii=False))
+    print(json.dumps({k:v for k,v in result.items() if k not in ("mismatches", "compatibility")}, ensure_ascii=False))
+    if args.compatibility:
+        print(json.dumps({"compatibility_decisions": result["compatibility"]["decisions"]}, ensure_ascii=False))
     return int(result["mismatch_count"] != 0)
 
 if __name__ == "__main__":
