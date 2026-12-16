@@ -73,3 +73,48 @@ jobs:
           print(json.dumps({"a":a,"b":b,"exact_match":a["files"]==b["files"]},indent=2))
           assert a["files"]==b["files"], "Independent builds differ; do not claim reproducibility"
           PY
+
+  same-environment:
+    if: github.ref == 'refs/heads/rust-migration'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+      RUSTFLAGS: '-C link-arg=/Brepro'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Two clean builds on one runner, same target path
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force same-evidence | Out-Null
+          $env:CARGO_TARGET_DIR = Join-Path $env:RUNNER_TEMP 'lr-repro-target'
+          if (Test-Path $env:CARGO_TARGET_DIR) { throw 'Expected unused target directory' }
+          $results = @()
+          foreach ($replica in @('a','b')) {
+            cargo +1.100.1 build --locked --manifest-path rust/Cargo.toml --release --features desktop --bins
+            if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+            $files = @(Get-ChildItem "$env:CARGO_TARGET_DIR/release/local-radar.exe", "$env:CARGO_TARGET_DIR/release/local-radar-gui.exe" | Sort-Object Name | ForEach-Object {
+              @{name=$_.Name;size=$_.Length;sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
+            })
+            $results += @{replica=$replica;files=$files}
+            Remove-Item -LiteralPath $env:CARGO_TARGET_DIR -Recurse -Force
+            if (Test-Path $env:CARGO_TARGET_DIR) { throw 'Clean target removal failed' }
+          }
+          $equal = $true
+          for ($i=0;$i -lt 2;$i++) {
+            if ($results[0].files[$i].name -ne $results[1].files[$i].name -or $results[0].files[$i].sha256 -ne $results[1].files[$i].sha256) { $equal=$false }
+          }
+          $report = @{commit=$env:GITHUB_SHA;rustc=(rustc +1.100.1 --version);runner_version=$env:ImageVersion;rustflags=$env:RUSTFLAGS;lock_sha256=(Get-FileHash rust/Cargo.lock -Algorithm SHA256).Hash.ToLowerInvariant();builds=$results;exact_match=$equal}
+          $report | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 same-evidence/comparison.json
+          Get-Content same-evidence/comparison.json
+          if (-not $equal) { throw 'Same-environment clean builds differ' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: same-environment-repro
+          path: same-evidence/
+          if-no-files-found: warn
