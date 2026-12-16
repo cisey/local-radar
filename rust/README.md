@@ -215,3 +215,7 @@ CI 49733050883 ve 49732957791 iki platformda başarılı (native protokol ve kuy
 ### Çok aşamalı adaptif çevrimdışı birleştirme
 
 `local-radar adaptive-chain-merge --file istek.json`: `session` kök adaptive-session.json dosyası, `followups` kök dışında kronolojik tamamlanmış workspace klasörleri (0–4), `output` yeni mutlak çıktı klasörü. Aynı doğrulanmış snapshot verisinden birleşik raporlar oluşturulur; ilk gözlem korunur, çelişkiler ve kapsama ayrıca raporlanır. GUI'de sıralı klasör listesinden çalışır. Canlı tarama başlatmaz, yayın yapmaz. Kısmi/yanlış sıra/tekrar reddedilir. Üç aşamalı entegrasyon CI bekliyor; gerçek PC testi yapılmadı.
+
+### Zamanlanmış çevrimdışı Python fixture
+
+Ayrı inceleme/onay ile native, import ve yerel fixture capture işleri aynı kuyrukta planlanabilir. Fixture için Python EXE, köprü betiği, ayar ve fixture dosyası toplam snapshot bütçesi içinde kontrol edilir. Başlangıçta ve ilgili iş öncesinde değişiklik reddedilir. Güvenilir yerel Python ve betik seçilmelidir; tam çalışma ortamı izolasyonu değildir. Canlı Python/resume/manuel capture zamanlanamaz. Yeni testler CI bekliyor.
