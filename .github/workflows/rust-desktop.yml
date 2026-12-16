@@ -36,6 +36,19 @@ jobs:
           Copy-Item rust/windows/MASAUSTU-OKU.txt, rust/windows/PC-TEST.md, LICENSE desktop-package/
           Copy-Item rust/examples/native_request.json, rust/examples/native_plan.json, rust/examples/offline_request.json desktop-package/
           Copy-Item rust/windows/Deneme.cmd, rust/windows/OKU.txt, rust/windows/Paket-Kontrol.ps1 desktop-package/
+          # Relocated, minimal trusted source for optional hybrid capture and GEOS audit.
+          # No Python interpreter, browser, secrets, cache or user data in the package.
+          $sourceFiles = @('ilce_ata.py','requirements.txt','rust/bridge/capture.py','rust/tests/district_compare_local.py',
+            'local_radar/__init__.py','local_radar/classify.py','local_radar/config.py','local_radar/geo.py','local_radar/pipeline.py',
+            'local_radar/render.py','local_radar/scraper.py','local_radar/storage.py','local_radar/text.py')
+          $sourceLines = foreach ($file in ($sourceFiles | Sort-Object)) {
+            $target = Join-Path 'desktop-package/python-source' $file
+            New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
+            Copy-Item -LiteralPath $file -Destination $target
+            if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash) { throw "Source copy mismatch: $file" }
+            "$((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant())  $file"
+          }
+          $sourceLines | Set-Content -Encoding ascii desktop-package/PYTHON-SOURCE-SHA256.txt
           Get-ChildItem desktop-package/*.exe | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content -Encoding ascii desktop-package/SHA256.txt
           @{
             commit = "${{ github.sha }}"
@@ -46,6 +59,7 @@ jobs:
             lock_sha256 = (Get-FileHash rust/Cargo.lock -Algorithm SHA256).Hash.ToLowerInvariant()
             dependencies_sha256 = (Get-FileHash desktop-package/DEPENDENCIES.txt -Algorithm SHA256).Hash.ToLowerInvariant()
             lock_tracked = [bool](git ls-files -- rust/Cargo.lock)
+            python_source_manifest_sha256 = (Get-FileHash desktop-package/PYTHON-SOURCE-SHA256.txt -Algorithm SHA256).Hash.ToLowerInvariant()
             experimental = $true
             owner_pc_test = $false
           } | ConvertTo-Json | Set-Content -Encoding utf8 desktop-package/BUILD.json
@@ -59,6 +73,8 @@ jobs:
       - name: Verify staged Windows package offline
         shell: pwsh
         run: ./desktop-package/Paket-Kontrol.ps1 -OutputRoot $env:RUNNER_TEMP -ReportPath desktop-package/check-report.json
+      - name: Exercise relocated Python fixture helper (no browser or network)
+        run: python rust/tests/packaged_python_source.py desktop-package
       - uses: actions/upload-artifact@v4
         with:
           name: local-radar-rust-desktop-${{ github.sha }}

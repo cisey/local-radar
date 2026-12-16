@@ -722,6 +722,12 @@ mod windows_app{
                             });
                             ui.horizontal(|ui|{
                                 if ui.button("Kaynak klasörünü seç").clicked(){if let Some(p)=rfd::FileDialog::new().pick_folder(){self.source=Some(p);}}
+                                if ui.button("Paketteki kaynakları seç").clicked(){
+                                    match std::env::current_exe().ok().and_then(|p|p.parent().map(|d|d.join("python-source"))){
+                                        Some(path) if path.join("rust/bridge/capture.py").is_file()&&path.join("rust/tests/district_compare_local.py").is_file()=>self.source=Some(path),
+                                        _=>self.status="Paket kaynakları bulunamadı; kaynak klasörünü elle seçin.".into(),
+                                    }
+                                }
                                 file_label(ui,&self.source);
                             });
                         });

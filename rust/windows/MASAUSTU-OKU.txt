@@ -17,3 +17,10 @@ ayri kurun ve yerel olarak baslatin. Native arama plani hazirla dugmesi
 bolge, filtre ve kelimelerden istek olusturur; tarama baslatmaz.
 Surucu adresi varsayilan http://127.0.0.1:9515/.
 Yalniz kendi bilgisayarinizda, izinli kullanim icin test edin.
+
+Python / GEOS (istege bagli): Yeni paket, python-source klasorunde ayni
+commit'in gerekli yerel kaynaklarini icerir. Kaynak klasoru olarak bunu
+secebilirsiniz; Python ayri kurulur. requirements.txt bagimlilik listesidir.
+GEOS icin Shapely; hibrit tarama icin Playwright ve uyumlu tarayici gerekir.
+Paket kendi kendine Python, tarayici veya bagimlilik kurmaz.
+Paket-Kontrol.ps1 Python kaynaklarinin da SHA256 degerlerini denetler.
