@@ -61,9 +61,38 @@ jobs:
           results=[]
           for item in warnings+vulns:
               p=item["package"]
-              results.append({"advisory":item["advisory"]["id"],"package":p["name"],"version":p["version"],
+              advisory=item["advisory"]
+              results.append({"advisory":advisory["id"],"package":p["name"],"version":p["version"],
+                  "title":advisory.get("title"),"url":advisory.get("url"),"versions":item.get("versions"),
                   "in_tree":{name:(p["name"],p["version"]) in packages for name,packages in graphs.items()}})
-          (root/"target-reachability.json").write_text(json.dumps({"scope":"cargo tree target graph only; strict all-target audit unchanged","results":results},indent=2)+"\n")
+          evidence={"scope":"cargo tree target graph only; strict all-target audit unchanged",
+                    "vulnerabilities":len(vulns),"warnings":len(warnings),"results":results}
+          (root/"target-reachability.json").write_text(json.dumps(evidence,indent=2)+"\n")
+          print(json.dumps(evidence,ensure_ascii=False,indent=2))
+          PY
+      - name: Record reverse dependency paths for advisories
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, subprocess
+          root=pathlib.Path("rust-security")
+          evidence=json.loads((root/"target-reachability.json").read_text())
+          targets={"windows-desktop":("x86_64-pc-windows-msvc",["--features","desktop"]),
+                   "linux-cli":("x86_64-unknown-linux-gnu",[])}
+          lines=[]
+          for row in evidence["results"]:
+              package=row["package"]+"@"+row["version"]
+              for name,(target,features) in targets.items():
+                  if not row["in_tree"][name]:
+                      continue
+                  command=["cargo","tree","--color","never","--locked","--manifest-path","rust/Cargo.toml",
+                           "--target",target,*features,"--invert",package]
+                  result=subprocess.run(command,check=True,capture_output=True,text=True)
+                  lines.append(f"{row['advisory']} | {name} | {package}\n{result.stdout}")
+          (root/"reverse-advisory-dependencies.txt").write_text("\n".join(lines),encoding="utf-8")
+          print("\n".join(lines))
           PY
       - uses: actions/upload-artifact@v4
         if: always()
