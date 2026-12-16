@@ -41,13 +41,13 @@ fn merge_details(old:&Value,row:&mut Value){
             (old_value!=new_value&&old_date.is_some()&&new_date.is_none_or(|d|Some(d)<=old_date)));
         let date=if keep{
             row[field]=old[field].clone();old_date
-        }else if new_value.is_some(){new_date.or_else(||if new_value==old_value{old_date}else{None})}
+        }else if new_value.is_some(){if new_value==old_value{new_date.max(old_date)}else{new_date}}
         else{None};
         if row[field].as_str().is_some_and(|s|!s.trim().is_empty()){
             dates.insert(field.into(),date.map(|d|Value::String(d.format())).unwrap_or(Value::Null));
         }
     }
-    if !truthy(&row["Detay Tarihi"])&&truthy(&old["Detay Tarihi"]){row["Detay Tarihi"]=old["Detay Tarihi"].clone();}
+    if let Some(latest)=dates.values().chain([&old["Detay Tarihi"],&row["Detay Tarihi"]]).filter_map(Value::as_str).filter_map(|s|crate::civil_date::Date::parse(s).ok()).max(){row["Detay Tarihi"]=Value::String(latest.format());}
     if !dates.is_empty(){row[DETAIL_DATES]=Value::Object(dates);}
 }
 

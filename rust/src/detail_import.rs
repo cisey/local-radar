@@ -6,6 +6,7 @@ use serde_json::{json,Value};
 use std::{collections::{BTreeMap,HashMap,HashSet},io::Write,path::{Path,PathBuf}};
 type Error=Box<dyn std::error::Error>;
 const FIELDS:[&str;3]=["Telefon","Web","Adres2"];
+const FIELD_DATES:&str="Detay Alan Tarihleri";
 
 #[derive(Debug,Deserialize)]
 pub struct Detail{
@@ -87,18 +88,42 @@ pub fn merge(req:Request)->Result<Report,Error>{
             },
             _=>{result.status="invalid_existing_date";decisions.push(result);continue;}
         };
-        if old_date.is_some_and(|old|old>observed_date){result.status="older_detail";decisions.push(result);continue;}
         if FIELDS.iter().any(|&f|r.get(f).is_some_and(|v|!v.is_null()&&!v.is_string())){
             result.status="invalid_existing_detail";decisions.push(result);continue;
         }
-        if old_date==Some(observed_date)&&FIELDS.iter().zip(values).any(|(&f,v)|!v.is_empty()&&r[f].as_str().is_some_and(|old|!old.is_empty()&&old!=v)){
+        // Old records have only one date. Explicit per-field dates are
+        // authoritative; null means unknown, never the latest sibling date.
+        let mut dates=match r.get(FIELD_DATES){
+            None|Some(Value::Null)=>serde_json::Map::from_iter(FIELDS.iter().filter(|&&f|r[f].as_str().is_some_and(|s|!s.trim().is_empty())).map(|&f|(f.to_owned(),old_date.map(|d|json!(d.format())).unwrap_or(Value::Null)))),
+            Some(Value::Object(m)) if m.iter().all(|(k,v)|FIELDS.contains(&k.as_str())&&(v.is_null()||v.as_str().is_some_and(|s|date(s).is_ok())))=>m.clone(),
+            _=>{result.status="invalid_existing_date";decisions.push(result);continue;}
+        };
+        let field_date=|f:&str|dates.get(f).and_then(Value::as_str).and_then(|s|date(s).ok());
+        let legacy=!r.get(FIELD_DATES).is_some_and(Value::is_object);
+        let effective=|f:&str|if legacy{old_date}else{field_date(f)};
+        if FIELDS.iter().zip(values).any(|(&f,v)|!v.is_empty()&&effective(f).is_some_and(|old|old>observed_date)){
+            result.status="older_detail";decisions.push(result);continue;
+        }
+        if FIELDS.iter().zip(values).any(|(&f,v)|!v.is_empty()&&effective(f)==Some(observed_date)&&r[f].as_str().is_some_and(|old|!old.is_empty()&&old!=v)){
             result.status="same_date_conflict";decisions.push(result);continue;
         }
         for (f,v) in FIELDS.into_iter().zip(values){
-            if !v.is_empty()&&r[f].as_str()!=Some(v){r[f]=json!(v);result.changed_fields.push(f);}
+            if !v.is_empty(){
+                if r[f].as_str()!=Some(v){r[f]=json!(v);result.changed_fields.push(f);}
+                dates.insert(f.into(),json!(observed_date.format()));
+            }
         }
-        if r["Detay Tarihi"].as_str()!=Some(d.date.as_str()){
-            r["Detay Tarihi"]=json!(d.date);result.changed_fields.push("Detay Tarihi");
+        // Preserve every unobserved field's own date, including unknown.
+        for f in FIELDS{
+            if r[f].as_str().is_some_and(|s|!s.trim().is_empty()){dates.entry(f.to_owned()).or_insert(Value::Null);}
+        }
+        let latest=dates.values().filter_map(Value::as_str).filter_map(|s|date(s).ok()).chain(old_date).max().unwrap_or(observed_date);
+        if r["Detay Tarihi"].as_str()!=Some(latest.format().as_str()){
+            r["Detay Tarihi"]=json!(latest.format());result.changed_fields.push("Detay Tarihi");
+        }
+        let dates=Value::Object(dates);
+        if r.get(FIELD_DATES)!=Some(&dates){
+            r[FIELD_DATES]=dates;result.changed_fields.push(FIELD_DATES);
         }
         result.status=if result.changed_fields.is_empty(){"unchanged"}else{updated+=1;"updated"};
         decisions.push(result);

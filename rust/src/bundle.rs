@@ -60,11 +60,13 @@ pub(crate) fn run_with_coverage(req:Request,coverage:Option<Value>)->Result<Summ
     for (name,data) in payloads{storage::atomic_write(&stage.path().join(name),&data)?;}
     storage::atomic_write(&stage.path().join("summary.json"),&serde_json::to_vec_pretty(&json!(&summary))?)?;
     std::fs::create_dir(&req.output_dir)?;
+    // summary.json is last and installed atomically: a partial write cannot
+    // masquerade as a completion marker. Existing destinations are never replaced.
     for name in &summary.files{
-        // Create-new prevents any accidental replacement of a pre-existing file.
-        let mut output=std::fs::OpenOptions::new().write(true).create_new(true).open(req.output_dir.join(name))?;
+        let mut output=tempfile::NamedTempFile::new_in(&req.output_dir)?;
         output.write_all(&std::fs::read(stage.path().join(name))?)?;
-        output.sync_all()?;
+        output.as_file().sync_all()?;
+        output.persist_noclobber(req.output_dir.join(name)).map_err(|e|e.error)?;
     }
     Ok(summary)
 }

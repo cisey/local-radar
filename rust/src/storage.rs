@@ -15,6 +15,9 @@ pub fn json_rows(records:&[Value],fields:&[&str])->Vec<Value>{
     records.iter().map(|r|{
         let safe=safe_record(r);let r=safe.as_ref();
         let mut out:Map<String,Value>=fields.iter().map(|&k|(k.to_owned(),r.get(k).cloned().unwrap_or(Value::String(String::new())))).collect();
+        if fields.contains(&"Detay Tarihi"){
+            if let Some(dates)=r.get("Detay Alan Tarihleri").filter(|v|v.is_object()){out.insert("Detay Alan Tarihleri".into(),dates.clone());}
+        }
         if unrated(r){
             for key in ["Puan","Yorum Sayısı","Güvenilir Skor"]{out.insert(key.into(),Value::Null);}
             out.insert("_puansiz".into(),Value::Bool(true));

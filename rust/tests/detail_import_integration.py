@@ -24,11 +24,21 @@ def call(op,payload):
     return json.loads(subprocess.check_output([str(binary),op],input=json.dumps(payload,ensure_ascii=False),encoding="utf-8"))
 result=call("detail-merge",payload)
 expected=copy.deepcopy(records)
-expected[0].update({"Telefon":"yeni","Adres2":"Adres: örnek","Detay Tarihi":"16.12.2026"})
+expected[0].update({"Telefon":"yeni","Adres2":"Adres: örnek","Detay Tarihi":"16.12.2026","Detay Alan Tarihleri":{"Telefon":"16.12.2026","Adres2":"16.12.2026","Web":"15.12.2026"}})
 assert result["records"]==expected
 assert result["updated"]==1
 assert [r["status"] for r in result["decisions"]]==["updated","same_date_conflict","ambiguous_record","older_detail","invalid_detail","empty_detail","duplicate_detail","duplicate_detail","invalid_date","unmatched"]
 assert call("detail-merge",{"records":result["records"],"details":details})["updated"]==0
+# Older than the row's latest date, but newer than this particular field.
+split=row(10,Telefon="old phone",Web="https://new.example",**{"Detay Tarihi":"17.12.2026","Detay Alan Tarihleri":{"Telefon":"01.12.2026","Web":"17.12.2026"}})
+fresh=call("detail-merge",{"records":[split],"details":[detail(10,Telefon="fresh phone")]})
+assert fresh["updated"]==1
+assert fresh["records"][0]["Detay Tarihi"]=="17.12.2026"
+assert fresh["records"][0]["Detay Alan Tarihleri"]=={"Telefon":"16.12.2026","Web":"17.12.2026"}
+assert fresh["records"][0]["Web"]=="https://new.example"
+assert call("detail-merge",{"records":fresh["records"],"details":[detail(10,Telefon="stale",date="15.12.2026")]})["decisions"][0]["status"]=="older_detail"
+assert call("detail-merge",{"records":fresh["records"],"details":[detail(10,Telefon="different")]})["decisions"][0]["status"]=="same_date_conflict"
+assert call("export-json",fresh["records"])[0]["Detay Alan Tarihleri"]==fresh["records"][0]["Detay Alan Tarihleri"]
 with tempfile.TemporaryDirectory() as tmp:
     p=pathlib.Path(tmp)
     sources=[p/"places.json",p/"details.json"]
