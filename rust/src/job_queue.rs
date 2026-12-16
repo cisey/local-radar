@@ -684,7 +684,8 @@ mod tests{
 def engel_var_mi(page):
     return False
 def arama_yap(page, url, cell, stop):
-    return _test_cards
+    from pathlib import Path
+    return [] if Path.cwd().name == "empty-work" else _test_cards
 def tara(ayar, ilerleme, durdur, **kwargs):
     from pathlib import Path
     assert ayar["sabit_izgara"] and not ayar["bolme"]
@@ -730,6 +731,27 @@ def tara(ayar, ilerleme, durdur, **kwargs):
         assert!(!p.join("partial-work/capture.json").exists());
         assert!(!p.join("partial-out").exists());
         assert!(!p.join("must-not-run-work").exists());
+        // Separate approved empty plan: the actual staged subprocess exits
+        // with completed_empty, the queue stops, and no export is produced.
+        let mut jobs=Vec::new();
+        for name in ["empty","after-empty"]{
+            let file=p.join(format!("{name}.json"));
+            bundle["output_dir"]=json!(p.join(format!("{name}-out")));
+            let req=json!({"python":python,"bridge_script":source.join(HYBRID_FILES[0]),"capture_config":config,
+                "workspace":p.join(format!("{name}-work")),"log_path":p.join(format!("{name}.log")),"allow_live":true,"bundle":bundle});
+            std::fs::write(&file,serde_json::to_vec(&req).unwrap()).unwrap();
+            jobs.push(Job{id:name.into(),request:file,kind:Kind::Capture});
+        }
+        let mut review=FrozenQueue::review_native(Request{jobs,state_file:p.join("empty-state.json"),retry_failed:false,allow_live:false,stop_file:None}).unwrap();
+        review.authorize_native(false);
+        let state=review.run().unwrap();
+        assert_eq!(state.entries.len(),1);
+        assert_eq!(state.entries[0].status,"completed_empty","{}",state.entries[0].message);
+        assert!(state.entries[0].output.is_none());
+        assert!(!p.join("empty-out").exists()&&!p.join("empty-work/capture.json").exists());
+        assert!(!p.join("after-empty-work").exists());
+        let marker:Value=serde_json::from_slice(&std::fs::read(p.join("empty-work/capture-status.json")).unwrap()).unwrap();
+        assert_eq!(marker,json!({"status":"completed_empty","planned":count,"completed":count}));
         assert_eq!(std::fs::read_to_string(scanner).unwrap(),code);
     }
 

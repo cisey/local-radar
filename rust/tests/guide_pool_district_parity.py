@@ -86,4 +86,11 @@ rated={**valid,"Yorum Sayısı":0}
 bad={**valid,"Puan":None,"Yorum Sayısı":99999}
 assert call("guide-data",{"records":[bad,rated],"today":today})["I"][0]["p"]=="4,7"
 
+for rating in [None,"",9.8]:
+    compact_valid={"n":"Test","p":"4,7","y":20,"u":0,"l":"!1s0x1:0x2"}
+    compact_bad={**compact_valid,"p":rating,"y":99999}
+    html=call("guide-html",{"guide":{"O":{},"I":[compact_bad,compact_valid]},"title":"Test","date":today})
+    compact=json.JSONDecoder().raw_decode(html.split("const V=",1)[1])[0]["I"]
+    assert len(compact)==1 and compact[0]["p"]=="4,7" and compact[0]["y"]==20
+
 print(f"{count} guide/pool/district parity cases passed")

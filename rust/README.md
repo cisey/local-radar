@@ -246,3 +246,7 @@ PowerShell: `'"C:/LocalRadar/sonuc"' | .\local-radar.exe bundle-check`. JSON str
 Güncel, tek sayfalık [Windows kabul kontrolü](windows/PC-ACCEPTANCE-CURRENT.md); tarihsel PC-TEST.md ile karıştırmayın.
 
 **İkinci bağımsız denetim:** [SECOND_AUDIT_REQUEST.md](SECOND_AUDIT_REQUEST.md) — sabit f78b26b adayı, doğrulanmış ZIP, main onayı yok.
+
+## bundle-check kapsamı (LR-26)
+
+Bu komut **çıktılar mevcut, belirtilen JSON'lar okunabilir ve kayıt sayısı tutarlı** denetimidir. XLSX/CSV/KML/HTML dosyalarının içeriğini veya SHA-256 değerlerini doğrulamaz. Bozuk fakat boş olmayan bir XLSX bu yapısal denetimden geçebilir. Excel'de açma ve içerik kontrolü ayrı kabul adımıdır; dosya bütünlüğü isteniyorsa güvenilir orijinalden alınmış ayrı özetlerle karşılaştırın. Bu sınırlama bilinçli olarak korunur; tam içerik denetimi başarılı sayılmaz.
