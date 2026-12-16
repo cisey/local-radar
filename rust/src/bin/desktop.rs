@@ -34,13 +34,13 @@ mod windows_app{
         profile_path:Option<PathBuf>,profile_loaded:Option<desktop_preferences::Preferences>,
         queue_request:Option<job_queue::Request>,queue_pending:Option<Receiver<Result<job_queue::State,String>>>,
         queue_state:Option<PathBuf>,queue_stop:Option<PathBuf>,queue_live:bool,queue_retry:bool,
-        queue_schedule:Option<queue_schedule::Schedule>,schedule_time:String,
+        queue_schedule:Option<queue_schedule::Schedule>,schedule_time:String,queue_create_kind:job_queue::Kind,
         detail_records:Option<PathBuf>,detail_source:Option<PathBuf>,
         detail_pending:Option<Receiver<Result<detail_import::Summary,String>>>,detail_last:Option<detail_import::Summary>,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),detail_records:None,detail_source:None,detail_pending:None,detail_last:None}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,detail_records:None,detail_source:None,detail_pending:None,detail_last:None}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -244,8 +244,16 @@ mod windows_app{
                 Err(e)=>self.status=format!("Durdurma işareti henüz yazılamadı: {e}"),
             }
         }
+        fn create_queue(&mut self){
+            let Some(parent)=&self.parent else{self.status="Önce çıktı üst klasörünü seçin.".into();return;};
+            let Some(paths)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_files()else{return;};
+            match job_queue::create_desktop(&unique_dir(parent),&paths,self.queue_create_kind){
+                Ok(path)=>{self.load_queue(&path);self.status=format!("Kuyruk oluşturuldu: {}. İş sırasını kontrol edin.",path.display());}
+                Err(e)=>self.status=format!("Kuyruk oluşturma hatası: {e}"),
+            }
+        }
         fn load_queue(&mut self,path:&Path){
-            self.queue_request=None;self.queue_live=false;self.queue_retry=false;
+            self.queue_request=None;self.queue_state=None;self.queue_stop=None;self.queue_live=false;self.queue_retry=false;
             match job_queue::load_desktop(path){
                 Ok(req)=>{
                     self.queue_state=Some(req.state_file.clone());self.queue_stop=req.stop_file.clone();
@@ -531,6 +539,15 @@ mod windows_app{
                     ui.collapsing("7. Gece / toplu işlem kuyruğu",|ui|{
                         ui.add_enabled_ui(!self.busy(),|ui|{
                             ui.label("Yerel kuyruk JSON dosyası seçin. Otomatik yayın yok; zamanlama yalnız çevrimdışı işler için.");
+                            ui.horizontal(|ui|{
+                                ui.label("Yeni kuyruğun iş türü:");
+                                egui::ComboBox::from_id_salt("queue-create-kind").selected_text(format!("{:?}",self.queue_create_kind)).show_ui(ui,|ui|{
+                                    ui.selectable_value(&mut self.queue_create_kind,job_queue::Kind::Import,"Çevrimdışı import");
+                                    ui.selectable_value(&mut self.queue_create_kind,job_queue::Kind::Native,"Native tarama");
+                                    ui.selectable_value(&mut self.queue_create_kind,job_queue::Kind::Capture,"Hibrit tarama");
+                                });
+                            });
+                            if ui.button("İstek JSON dosyalarından yeni kuyruk oluştur").clicked(){self.create_queue();}
                             if ui.button("Kuyruk dosyası seç").clicked(){
                                 if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_queue(&path);}
                             }
@@ -550,7 +567,9 @@ mod windows_app{
                             }
                             if let Some(path)=&self.queue_stop{
                                 if path.is_file()&&ui.button("Duraklatma işaretini kaldır").clicked(){
-                                    self.status=match std::fs::remove_file(path){Ok(())=>"Duraklatma kaldırıldı; kuyruk kendiliğinden başlamaz.".into(),Err(e)=>e.to_string()};
+                                    if let Some(req)=&self.queue_request{
+                                        self.status=match job_queue::clear_pause(req){Ok(())=>"Duraklatma kaldırıldı; kuyruk kendiliğinden başlamaz.".into(),Err(e)=>e.to_string()};
+                                    }
                                 }
                             }
                         });

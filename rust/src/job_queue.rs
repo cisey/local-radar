@@ -7,9 +7,9 @@ use std::{collections::HashSet,path::{Path,PathBuf}};
 #[derive(Debug,Default,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
 pub enum Kind{#[default] Import,Capture,Native}
-#[derive(Debug,Clone,Deserialize)]
+#[derive(Debug,Clone,Serialize,Deserialize)]
 pub struct Job{pub id:String,pub request:PathBuf,#[serde(default)] pub kind:Kind}
-#[derive(Debug,Clone,Deserialize)]
+#[derive(Debug,Clone,Serialize,Deserialize)]
 pub struct Request{
     pub jobs:Vec<Job>,pub state_file:PathBuf,
     #[serde(default)] pub retry_failed:bool,
@@ -36,6 +36,39 @@ pub fn read_state(path:&Path)->Result<State,Box<dyn std::error::Error>>{
     if state.version!=1{return Err("unsupported queue state version".into());}
     Ok(state)
 }
+fn sidecar(path:&Path,suffix:&str)->PathBuf{
+    let mut name=path.as_os_str().to_os_string();name.push(suffix);PathBuf::from(name)
+}
+/// Create a new queue in its own directory. Never start work or authorize live capture.
+pub fn create_desktop(folder:&Path,paths:&[PathBuf],kind:Kind)->Result<PathBuf,Box<dyn std::error::Error>>{
+    use std::io::Write;
+    if paths.is_empty()||paths.len()>1000{return Err("queue must have 1–1000 jobs".into());}
+    let parent=folder.parent().ok_or("queue parent missing")?.canonicalize()?;
+    let folder=parent.join(folder.file_name().ok_or("queue folder name missing")?);
+    let mut seen=HashSet::new();
+    let mut jobs=Vec::new();
+    for path in paths{
+        let request=path.canonicalize()?;
+        if !request.is_file()||!seen.insert(request.clone()){return Err("duplicate or missing request file".into());}
+        let value:Value=serde_json::from_str(&read(&request)?)?;
+        // Parse real request schemas, without invoking their execution.
+        match kind{
+            Kind::Import=>{let _:legacy_import::Request=serde_json::from_value(value)?;}
+            Kind::Capture=>{let _:capture_bridge::Request=serde_json::from_value(value)?;}
+            Kind::Native=>{let _:native_capture::Request=serde_json::from_value(value)?;}
+        }
+        jobs.push(Job{id:format!("job-{:04}",jobs.len()+1),request,kind});
+    }
+    let state_file=folder.join("state.json");
+    let req=Request{jobs,state_file:state_file.clone(),retry_failed:false,allow_live:false,stop_file:Some(sidecar(&state_file,".stop"))};
+    let bytes=serde_json::to_vec_pretty(&req)?;
+    std::fs::create_dir(&folder)?;
+    let path=folder.join("queue.json");
+    let mut temp=tempfile::NamedTempFile::new_in(&folder)?;
+    temp.write_all(&bytes)?;temp.as_file().sync_all()?;
+    temp.persist_noclobber(&path).map_err(|e|e.error)?;
+    Ok(path)
+}
 /// Load a local queue for review. Do not carry live authorization or retry
 /// authorization from disk into the interactive UI.
 pub fn load_desktop(path:&Path)->Result<Request,Box<dyn std::error::Error>>{
@@ -52,11 +85,32 @@ pub fn load_desktop(path:&Path)->Result<Request,Box<dyn std::error::Error>>{
     read_state(&req.state_file)?;
     let mut ids=HashSet::new();
     if req.jobs.iter().any(|j|j.id.trim().is_empty()||!ids.insert(j.id.clone())){return Err("invalid job IDs".into());}
-    // Always use the queue-specific marker alongside its state file.
-    let mut stop=req.state_file.as_os_str().to_os_string();stop.push(".stop");
-    req.stop_file=Some(PathBuf::from(stop));
+    // Protect input paths from state sidecars as well as the state itself.
+    let stop=sidecar(&req.state_file,".stop");
+    let lock=sidecar(&req.state_file,".lock");
+    for side in [&stop,&lock]{
+        if side==path||req.jobs.iter().any(|j|&j.request==side){return Err("queue sidecar conflicts with an input".into());}
+        if side.exists(){
+            let canonical=side.canonicalize()?;
+            if path.canonicalize()?==canonical||req.jobs.iter().any(|j|j.request.canonicalize().is_ok_and(|p|p==canonical)){return Err("queue sidecar aliases input".into());}
+        }
+    }
+    req.stop_file=Some(stop);
     req.allow_live=false;req.retry_failed=false;
     Ok(req)
+}
+/// Clear only an empty queue pause marker, while holding the worker lock.
+pub fn clear_pause(req:&Request)->Result<(),Box<dyn std::error::Error>>{
+    let marker=sidecar(&req.state_file,".stop");
+    if req.stop_file.as_ref()!=Some(&marker){return Err("unexpected pause marker".into());}
+    let _lock=Lock::acquire(sidecar(&req.state_file,".lock"))?;
+    let meta=std::fs::symlink_metadata(&marker)?;
+    if !meta.file_type().is_file()||meta.len()!=0{return Err("pause marker is not an empty regular file".into());}
+    if req.jobs.iter().any(|j|j.request.canonicalize().is_ok_and(|p|marker.canonicalize().is_ok_and(|m|p==m))){
+        return Err("pause marker aliases job input".into());
+    }
+    std::fs::remove_file(marker)?;
+    Ok(())
 }
 /// Stop between jobs only. Never remove a pre-existing marker automatically.
 pub fn request_pause(path:&Path)->Result<(),Box<dyn std::error::Error>>{
@@ -143,6 +197,14 @@ mod tests{
     use super::*;
     use serde_json::json;
     #[test]
+    fn create_rejects_invalid_request_without_creating_folder(){
+        let dir=tempfile::tempdir().unwrap();
+        let bad=dir.path().join("bad.json");std::fs::write(&bad,b"{}").unwrap();
+        let folder=dir.path().join("new");
+        assert!(create_desktop(&folder,&[bad],Kind::Import).is_err());
+        assert!(!folder.exists());
+    }
+    #[test]
     fn desktop_never_restores_authorization(){
         let dir=tempfile::tempdir().unwrap();
         let path=dir.path().join("queue.json");
@@ -151,10 +213,15 @@ mod tests{
         std::fs::write(&path,serde_json::to_vec(&json!({"jobs":[{"id":"a","request":job,"kind":"native"}],"state_file":state,"allow_live":true,"retry_failed":true})).unwrap()).unwrap();
         let req=load_desktop(&path).unwrap();
         assert!(!req.allow_live&&!req.retry_failed);
-        let marker=req.stop_file.unwrap();
+        let marker=req.stop_file.clone().unwrap();
         request_pause(&marker).unwrap();request_pause(&marker).unwrap();
         assert!(marker.is_file());
         assert!(!state.exists());
         assert_eq!(read_state(&state).unwrap().entries.len(),0);
+        let lock=sidecar(&state,".lock");std::fs::write(&lock,b"").unwrap();
+        assert!(clear_pause(&req).is_err());assert!(marker.exists());
+        std::fs::remove_file(lock).unwrap();
+        std::fs::write(&marker,b"not a marker").unwrap();assert!(clear_pause(&req).is_err());
+        std::fs::write(&marker,b"").unwrap();clear_pause(&req).unwrap();assert!(!marker.exists());
     }
 }

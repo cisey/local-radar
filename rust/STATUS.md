@@ -3,10 +3,10 @@
 **Main'e merge YASAK.** Kullanıcının gerçek Windows PC testi ve açık ayrı onayı olmadan ana dal, üretim yayını veya Lezzet Atlası güncellemesi yapılmaz.
 
 ## Doğrulanmış
-- Python/Rust temel veri, ham hazırlama, rapor, HTML/Excel/CSV/KML, manuel ve havuz karşılaştırmaları: [Windows/Linux CI 49742359300](https://github.com/cisey/local-radar/actions/runs/49742359300).
+- Python/Rust temel veri, ham hazırlama, rapor, HTML/Excel/CSV/KML, manuel ve havuz karşılaştırmaları: [Windows/Linux CI 49743881076](https://github.com/cisey/local-radar/actions/runs/49743881076).
 - Yerel WebDriver protokolü ve Chromium DOM örneği: [49734311364](https://github.com/cisey/local-radar/actions/runs/49734311364). Gerçek web taraması değil.
 - ADM1/ADM2: [gerçek Türkiye sınır testi](https://github.com/cisey/local-radar/actions/runs/49742877085), 81 il, 973 ilçe, 978/978 üretilmiş nokta eşit, 0 fark; geometri yükleme dahil Python 1,994 s / Rust 0,477 s. Gerçek işletme noktaları değil.
-- [Birleşik Windows ZIP](https://github.com/cisey/local-radar/actions/runs/49742359133/artifacts/16971649866), 47f6831, iki EXE. Clippy, derleme ve çevrimdışı paket kontrolü başarılı. Tek seferlik offline zamanlama dahil.
+- [Birleşik Windows ZIP](https://github.com/cisey/local-radar/actions/runs/49743880924/artifacts/16973354583), a629850, iki EXE. Clippy, derleme ve çevrimdışı paket kontrolü başarılı. Sınır belirsizlik uyarısı dahil.
 - [Performans](https://github.com/cisey/local-radar/actions/runs/49733846671): 10.000 ham karttan 8.786 eşit kayıt; Windows 2,93x, Linux 4,29x. Ağ/GUI/export ölçülmedi.
 
 ## Kısmi veya doğrulama bekleyen
@@ -16,8 +16,8 @@
 | PGO | Linux CLI deneyi başarılı: sınıflandırma süresi −%13,6, hazırlama −%10,2, dosya boyutu −%7,9 | Windows CLI: sınıflandırma −%24,2, hazırlama −%8,9, EXE boyutu −%12,6; her iki platformda çıktılar eşit; normal paket değişmez |
 | Windows arayüz | Derleme, Clippy ve offline paket kontrolü başarılı; gerçek PC testi yok | [PC-TEST.md](windows/PC-TEST.md) |
 | Native tarama | Sınırlı sabit plan, yerel test; açık devam CI başarılı; kısmi veri kurtarma CI başarılı | İzinli küçük canlı deneme, hata/durdurma/devam kontrolü |
-| Gece taraması | Yerel ardışık kuyruk CI ve GUI başarılı; tek seferlik offline zamanlama CI ve GUI derleme başarılı | Gerçek PC'de devam ve hata senaryoları; canlı zamanlama/uyku engelleme/Telegram özellikleri eksik |
-| Gerçek ilçe | Yerel GeoJSON okuyucu + yerel karşılaştırma aracı (sentetik CI başarılı), GUI rapor üretimi eklendi; kaynak il/ilçe karşılaştırması CI başarılı | 978/978 gerçek sınır üzerinde üretilmiş nokta eşit; 6811 kenar/ofset testi BAŞARISIZ (6331 eşit, 480 fark); sayısal sınır/eşik belirsizlik raporu eklendi, yeniden test bekliyor; gerçek mekân verisi ve GEOS onarım/cache karşılaştırması eksik |
+| Gece taraması | Yerel ardışık kuyruk CI ve GUI başarılı; tek seferlik offline zamanlama CI ve GUI başarılı; kuyruk oluşturma/marker koruması CI bekliyor | Gerçek PC'de devam ve hata senaryoları; canlı zamanlama/uyku engelleme/Telegram özellikleri eksik |
+| Gerçek ilçe | Yerel GeoJSON okuyucu + yerel karşılaştırma aracı (sentetik CI başarılı), GUI rapor üretimi eklendi; kaynak il/ilçe karşılaştırması CI başarılı | 978/978 gerçek sınır üzerinde üretilmiş nokta eşit; 6811 kenar/ofset testi BAŞARISIZ (6331 eşit, 480 fark); 480/480 fark uyarıyla işaretlendi; katı eşitlik başarısız kalıyor; gerçek mekân verisi ve GEOS onarım/cache karşılaştırması eksik |
 | Adaptif ızgara ve detay | Çevrimdışı adaptif karar CI başarılı; çevrimdışı detay birleştirme/sayaç CI başarılı; masaüstü derlemesi başarılı; canlı adaptif/detay tarama eksik | Mevcut davranışın izinli örneklerde doğrulanması |
 | Yayın | Kapalı | Şema ve indeks yerel önizlemeleri; ayrı kullanıcı onayı olmadan push yok |
 
