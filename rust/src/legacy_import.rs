@@ -36,10 +36,15 @@ pub fn raw_cards(data:Value)->Result<Vec<RawCard>,Box<dyn std::error::Error>>{
     Ok(links.into_iter().map(|(_,v)|serde_json::from_value(v)).collect::<Result<_,_>>()?)
 }
 /// Load only explicit local input files and produce a new offline output bundle.
-pub fn run(mut request:Request)->Result<bundle::Summary,Box<dyn std::error::Error>>{
-    request.bundle.request.cards=raw_cards(read_json(&request.raw_path)?)?;
-    if let Some(path)=request.manual_path{
-        let manual=read_json(&path)?;
+pub fn run(request:Request)->Result<bundle::Summary,Box<dyn std::error::Error>>{
+    let raw=read_json(&request.raw_path)?;
+    let manual=request.manual_path.as_deref().map(read_json).transpose()?;
+    run_values(request,raw,manual)
+}
+/// Scheduled imports consume the reviewed data, not a second read of mutable paths.
+pub(crate) fn run_values(mut request:Request,raw:Value,manual:Option<Value>)->Result<bundle::Summary,Box<dyn std::error::Error>>{
+    request.bundle.request.cards=raw_cards(raw)?;
+    if let Some(manual)=manual{
         request.bundle.request.manual_places=manual.as_array().ok_or("manual file must be an array")?.clone();
     }
     bundle::run(request.bundle)
