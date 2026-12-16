@@ -135,6 +135,15 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(report_data["compatibility"]["rows"])==len(rows)
     assert all(x["selected"]==x["rust"] for x in report_data["compatibility"]["rows"])
     assert len(report_data["binary_sha256"])==64
+    wrapped=p/"wrapped-compat.json"
+    wrapped_req={"python":sys.executable,"source":str(ROOT),"binary":str(binary),"boundaries":str(clean),"records":str(paths[2]),"site_names":str(site),"output":str(wrapped)}
+    wrapped_cmd=[str(binary),"district-compat"]
+    summary=json.loads(subprocess.check_output(wrapped_cmd,input=json.dumps(wrapped_req),encoding="utf-8"))
+    assert summary["records"]==len(rows) and summary["strict_mismatches"]==0 and summary["rust_match"]==len(rows) and summary["unresolved"]==0
+    saved=wrapped.read_bytes()
+    assert subprocess.run(wrapped_cmd,input=json.dumps(wrapped_req),encoding="utf-8",capture_output=True).returncode!=0
+    assert wrapped.read_bytes()==saved
+    assert json.loads(saved)["compatibility"]["decisions"]=={"rust_match":len(rows)}
     assert subprocess.run(compat_cmd,capture_output=True).returncode!=0
     # Explicit adversarial decisions: no unflagged or wrong-candidate override.
     sys.path.insert(0,str(ROOT/"rust/tests"))

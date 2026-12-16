@@ -55,3 +55,5 @@ pub mod adaptive_stage;
 pub mod notification;
 
 pub mod civil_date;
+
+pub mod district_compat;

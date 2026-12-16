@@ -3,7 +3,7 @@
 #[cfg(windows)]
 mod windows_app{
     use eframe::egui;
-    use local_radar::{bundle,capture_bridge,district_data,detail_import,desktop_preferences,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture,job_queue,queue_schedule,notification};
+    use local_radar::{bundle,capture_bridge,district_data,district_compat,detail_import,desktop_preferences,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture,job_queue,queue_schedule,notification};
     use std::{path::{Path,PathBuf},sync::mpsc::{self,Receiver,TryRecvError},time::{SystemTime,UNIX_EPOCH,Duration}};
     type ResultMessage=Result<bundle::Summary,String>;
     type QueueMessage=(Result<job_queue::State,String>,Option<Result<(),&'static str>>);
@@ -31,6 +31,7 @@ mod windows_app{
         driver_check:Option<Receiver<Result<String,String>>>,
         audit_boundaries:Option<PathBuf>,audit_records:Option<PathBuf>,audit_site:Option<PathBuf>,
         audit_pending:Option<Receiver<Result<district_data::ExportSummary,String>>>,audit_last:Option<district_data::ExportSummary>,
+        compat_pending:Option<Receiver<Result<district_compat::Summary,String>>>,compat_last:Option<district_compat::Summary>,
         python:Option<PathBuf>,source:Option<PathBuf>,keywords:String,fixed_grid:bool,cell_width:String,
         profile_path:Option<PathBuf>,profile_loaded:Option<desktop_preferences::Preferences>,profile_bytes:Option<Vec<u8>>,profile_close_error:Option<String>,discard_on_close:bool,
         queue_request:Option<job_queue::Request>,queue_pending:Option<Receiver<QueueMessage>>,
@@ -45,7 +46,7 @@ mod windows_app{
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,profile_bytes:None,profile_close_error:None,discard_on_close:false,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,queue_draft:Vec::new(),queue_keep_awake:false,schedule_idle:None,queue_review:None,queue_schedule_approved:false,queue_telegram:false,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None,adaptive_session:None,adaptive_report:None,adaptive_followups:Vec::new()}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,compat_pending:None,compat_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,profile_bytes:None,profile_close_error:None,discard_on_close:false,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,queue_draft:Vec::new(),queue_keep_awake:false,schedule_idle:None,queue_review:None,queue_schedule_approved:false,queue_telegram:false,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None,adaptive_session:None,adaptive_report:None,adaptive_followups:Vec::new()}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -100,7 +101,7 @@ mod windows_app{
             self.profile_loaded=Some(prefs);self.profile_bytes=Some(bytes);self.profile_close_error=None;
             Ok(())
         }
-        fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()||self.queue_pending.is_some()||self.detail_pending.is_some()||self.queue_schedule.is_some()||self.detail_capture_pending.is_some()}
+        fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()||self.compat_pending.is_some()||self.queue_pending.is_some()||self.detail_pending.is_some()||self.queue_schedule.is_some()||self.detail_capture_pending.is_some()}
         fn input(&self)->Result<Input,String>{
             Ok(Input{raw:self.raw.clone().unwrap_or_default(),manual:self.manual.clone(),
                 output:unique_dir(self.parent.as_deref().ok_or("Çıktı klasörü seçin.")?),
@@ -143,6 +144,14 @@ mod windows_app{
                         self.queue_pending=None;
                     }
                     Err(TryRecvError::Disconnected)=>{self.status="Kuyruk beklenmedik şekilde durdu.".into();self.queue_pending=None;}
+                    Err(TryRecvError::Empty)=>{}
+                }
+            }
+            if let Some(rx)=&self.compat_pending{
+                match rx.try_recv(){
+                    Ok(Ok(report))=>{self.status=format!("Uyumluluk raporu: {} kayıt, {} saf Rust farkı, {} çözümsüz.",report.records,report.strict_mismatches,report.unresolved);self.compat_last=Some(report);self.compat_pending=None;}
+                    Ok(Err(e))=>{self.status=format!("Uyumluluk denetimi hatası: {e}");self.compat_pending=None;}
+                    Err(TryRecvError::Disconnected)=>{self.status="Uyumluluk denetimi durdu.".into();self.compat_pending=None;}
                     Err(TryRecvError::Empty)=>{}
                 }
             }
@@ -442,6 +451,16 @@ mod windows_app{
             self.status="Yerel detaylar karşılaştırılıyor…".into();
             std::thread::spawn(move||{let _=tx.send(detail_import::export(req).map_err(|e|e.to_string()));});
         }
+        fn run_compat(&mut self){
+            let (Some(boundaries),Some(records),Some(parent),Some(python),Some(source))=(&self.audit_boundaries,&self.audit_records,&self.parent,&self.python,&self.source)else{
+                self.status="Sınır, mekân, çıktı klasörü ve güvenilir Python/kaynak klasörü seçin.".into();return;
+            };
+            let binary=match std::env::current_exe(){Ok(path)=>path.with_file_name("local-radar.exe"),Err(e)=>{self.status=e.to_string();return;}};
+            let req=district_compat::Request{python:python.clone(),source:source.clone(),binary,boundaries:boundaries.clone(),records:records.clone(),site_names:self.audit_site.clone(),output:unique_dir(parent).with_extension("district-compat.json")};
+            let(tx,rx)=mpsc::channel();self.compat_pending=Some(rx);self.compat_last=None;
+            self.status="Yerel Rust / GEOS karşılaştırması çalışıyor…".into();
+            std::thread::spawn(move||{let _=tx.send(district_compat::run(req).map_err(|e|e.to_string()));});
+        }
         fn run_audit(&mut self,html:bool){
             let (Some(boundaries),Some(records),Some(parent))=(&self.audit_boundaries,&self.audit_records,&self.parent)else{
                 self.status="Sınır klasörü, mekân JSON ve çıktı üst klasörünü seçin.".into();return;
@@ -694,8 +713,23 @@ mod windows_app{
                             ui.horizontal_wrapped(|ui|{
                                 if ui.button("İnceleme raporu (HTML)").clicked(){self.run_audit(true);}
                                 if ui.button("Ham denetim raporu (JSON)").clicked(){self.run_audit(false);}
+                                if ui.button("Rust / Python GEOS uyumluluk raporu").clicked(){self.run_compat();}
+                            });
+                            ui.label("Uyumluluk: hibrit bölümde seçilen güvenilir Python ve kaynak klasörü, kurulu Shapely ve yanındaki CLI EXE gerekir. Saf Rust farkları korunur; veri değiştirilmez.");
+                            ui.horizontal(|ui|{
+                                if ui.button("Python seç").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("EXE",&["exe"]).pick_file(){self.python=Some(p);}}
+                                file_label(ui,&self.python);
+                            });
+                            ui.horizontal(|ui|{
+                                if ui.button("Kaynak klasörünü seç").clicked(){if let Some(p)=rfd::FileDialog::new().pick_folder(){self.source=Some(p);}}
+                                file_label(ui,&self.source);
                             });
                         });
+                        if let Some(report)=&self.compat_last{
+                            ui.label(format!("{} kayıt · {} doğrudan eşleşme · {} GEOS çözümü · {} çözümsüz",report.records,report.rust_match,report.legacy_boundary_resolution,report.unresolved));
+                            ui.label(format!("Saf Rust farkı: {}",report.strict_mismatches));
+                            if ui.button("Uyumluluk raporunu aç").clicked(){if let Err(e)=open_local(&report.output){self.status=e;}}
+                        }
                         if let Some(report)=&self.audit_last{
                             ui.label(format!("{} il · {} ilçe · {} kayıt",report.provinces,report.districts,report.records));
                             for (key,label) in [("ic","Sınır içinde"),("yakin","250 m içinde"),("orta","250–1000 m"),("uzak","1000 m üzerinde"),("koordinat_yok","Koordinat yok/geçersiz")]{
