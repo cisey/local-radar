@@ -35,7 +35,7 @@ mod windows_app{
         profile_path:Option<PathBuf>,profile_loaded:Option<desktop_preferences::Preferences>,profile_bytes:Option<Vec<u8>>,profile_close_error:Option<String>,discard_on_close:bool,
         queue_request:Option<job_queue::Request>,queue_pending:Option<Receiver<QueueMessage>>,
         queue_state:Option<PathBuf>,queue_stop:Option<PathBuf>,queue_live:bool,queue_retry:bool,
-        queue_schedule:Option<queue_schedule::Schedule>,schedule_time:String,queue_create_kind:job_queue::Kind,
+        queue_schedule:Option<queue_schedule::Schedule>,schedule_time:String,queue_create_kind:job_queue::Kind,queue_draft:Vec<(PathBuf,job_queue::Kind)>,
         queue_keep_awake:bool,queue_review:Option<job_queue::FrozenQueue>,queue_schedule_approved:bool,queue_telegram:bool,
         detail_records:Option<PathBuf>,detail_source:Option<PathBuf>,
         detail_pending:Option<Receiver<Result<detail_import::Summary,String>>>,detail_last:Option<detail_import::Summary>,
@@ -45,7 +45,7 @@ mod windows_app{
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,profile_bytes:None,profile_close_error:None,discard_on_close:false,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,queue_keep_awake:false,queue_review:None,queue_schedule_approved:false,queue_telegram:false,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None,adaptive_session:None,adaptive_report:None,adaptive_followups:Vec::new()}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,profile_bytes:None,profile_close_error:None,discard_on_close:false,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,queue_draft:Vec::new(),queue_keep_awake:false,queue_review:None,queue_schedule_approved:false,queue_telegram:false,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None,adaptive_session:None,adaptive_report:None,adaptive_followups:Vec::new()}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -309,9 +309,8 @@ mod windows_app{
         }
         fn create_queue(&mut self){
             let Some(parent)=&self.parent else{self.status="Önce çıktı üst klasörünü seçin.".into();return;};
-            let Some(paths)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_files()else{return;};
-            match job_queue::create_desktop(&unique_dir(parent),&paths,self.queue_create_kind){
-                Ok(path)=>{self.load_queue(&path);self.status=format!("Kuyruk oluşturuldu: {}. İş sırasını kontrol edin.",path.display());}
+            match job_queue::create_mixed_desktop(&unique_dir(parent),&self.queue_draft){
+                Ok(path)=>{self.queue_draft.clear();self.load_queue(&path);self.status=format!("Kuyruk oluşturuldu: {}. İş sırasını kontrol edin.",path.display());}
                 Err(e)=>self.status=format!("Kuyruk oluşturma hatası: {e}"),
             }
         }
@@ -698,14 +697,43 @@ mod windows_app{
                         ui.add_enabled_ui(!self.busy(),|ui|{
                             ui.label("Yerel kuyruk JSON dosyası seçin. Otomatik yayın yok; zamanlama çevrimdışı veya ayrıca onaylanan native işler için.");
                             ui.horizontal(|ui|{
-                                ui.label("Yeni kuyruğun iş türü:");
+                                ui.label("Eklenecek iş türü:");
                                 egui::ComboBox::from_id_salt("queue-create-kind").selected_text(format!("{:?}",self.queue_create_kind)).show_ui(ui,|ui|{
                                     ui.selectable_value(&mut self.queue_create_kind,job_queue::Kind::Import,"Çevrimdışı import");
                                     ui.selectable_value(&mut self.queue_create_kind,job_queue::Kind::Native,"Native tarama");
                                     ui.selectable_value(&mut self.queue_create_kind,job_queue::Kind::Capture,"Hibrit tarama");
                                 });
                             });
-                            if ui.button("İstek JSON dosyalarından yeni kuyruk oluştur").clicked(){self.create_queue();}
+                            if ui.button("Seçili türde istek dosyaları ekle").clicked(){
+                                if let Some(paths)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_files(){
+                                    if self.queue_draft.len()+paths.len()>1000{
+                                        self.status="Kuyruk en fazla 1000 iş içerebilir.".into();
+                                    }else{
+                                        for path in paths{self.queue_draft.push((path,self.queue_create_kind));}
+                                    }
+                                }
+                            }
+                            if !self.queue_draft.is_empty(){
+                                ui.label(format!("Yeni kuyruk taslağı: {} iş",self.queue_draft.len()));
+                                let mut action=None;
+                                egui::ScrollArea::vertical().max_height(160.0).show(ui,|ui|{
+                                    for (i,(path,kind)) in self.queue_draft.iter().enumerate(){
+                                        ui.horizontal(|ui|{
+                                            if ui.add_enabled(i>0,egui::Button::new("↑")).clicked(){action=Some((i,0));}
+                                            if ui.add_enabled(i+1<self.queue_draft.len(),egui::Button::new("↓")).clicked(){action=Some((i,1));}
+                                            if ui.button("Sil").clicked(){action=Some((i,2));}
+                                            ui.label(format!("{} · {:?} · {}",i+1,kind,path.display()));
+                                        });
+                                    }
+                                });
+                                if let Some((i,operation))=action{
+                                    match operation{0=>self.queue_draft.swap(i,i-1),1=>self.queue_draft.swap(i,i+1),_=>{self.queue_draft.remove(i);}}
+                                }
+                                ui.horizontal(|ui|{
+                                    if ui.button("Taslağı yeni kuyruk olarak kaydet").clicked(){self.create_queue();}
+                                    if ui.button("Taslağı temizle").clicked(){self.queue_draft.clear();}
+                                });
+                            }
                             if ui.button("Kuyruk dosyası seç").clicked(){
                                 if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_queue(&path);}
                             }
