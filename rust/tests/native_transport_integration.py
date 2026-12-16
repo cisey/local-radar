@@ -115,6 +115,41 @@ try:
         assert checkpoint.read_bytes()==saved and len(events)==before
         recovery["output"]=str(p/"capture/inside")
         assert recover().returncode!=0
+        # 250 explicitly approved searches, 249 already completed in a local
+        # checkpoint. Exercise actual resume for the remaining search only.
+        # This is not a real browser run or a claim of 250 live requests.
+        large=copy.deepcopy(request)
+        large["workspace"]=str(p/"large-capture")
+        large["bundle"]["output_dir"]=str(p/"large-output")
+        large["searches"]=[{"id":f"large-{i}","url":f"https://www.google.com/maps/search/test-{i}?hl=tr"} for i in range(250)]
+        large["resume"]=True
+        large_dir=p/"large-capture"
+        large_dir.mkdir()
+        large_state=copy.deepcopy(captured)
+        large_state["searches"]=large["searches"]
+        large_state["completed"]=[s["id"] for s in large["searches"][:-1]]
+        large_state["observations"]={sid:list(captured["cards"]) for sid in large_state["completed"]}
+        large_checkpoint=large_dir/"native-resume.json"
+        large_checkpoint.write_text(json.dumps(large_state),encoding="utf-8")
+        large_saved=large_checkpoint.read_bytes()
+        # Tampered plan and duplicate IDs must not start the driver.
+        bad=copy.deepcopy(large)
+        bad["searches"][-1]["id"]=bad["searches"][0]["id"]
+        before=len(events)
+        assert resume(bad).returncode!=0 and len(events)==before
+        assert large_checkpoint.read_bytes()==large_saved
+        result=resume(large)
+        assert result.returncode==0,result.stderr
+        assert json.loads(result.stdout)["records"]==2
+        calls=events[before:]
+        assert calls.count("/session")==1
+        assert calls.count("/session/test-123/url")==1
+        assert calls[-1]=="/session/test-123"
+        after=json.loads(large_checkpoint.read_text(encoding="utf-8"))
+        assert after["completed"]==[s["id"] for s in large["searches"]]
+        assert len(after["observations"])==250
+        assert json.loads((large_dir/"progress.json").read_text(encoding="utf-8"))=={"completed":250,"total":250,"cards":2}
+        assert (p/"large-output/places.xlsx").is_file()
 finally:
     server.shutdown();server.server_close()
 print("Native localhost WebDriver protocol, challenge stop, resume and export passed")
