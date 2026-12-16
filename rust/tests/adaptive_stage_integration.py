@@ -75,9 +75,15 @@ with tempfile.TemporaryDirectory() as tmp:
     fail("adaptive-merge",{**merge,"output":str(base/"partial")})
     assert not (base/"partial").exists()
     child_checkpoint.write_bytes(child_before)
-    follow["searches"][0]["id"]="wrong"
-    child_request.write_text(json.dumps(follow),encoding="utf-8")
+    # Mutate a separate copy: follow, out and child_state share the original
+    # search list. A negative fixture must not contaminate later positive tests.
+    wrong_follow=json.loads(json.dumps(follow))
+    wrong_follow["searches"][0]["id"]="wrong"
+    child_request.write_text(json.dumps(wrong_follow),encoding="utf-8")
     fail("adaptive-merge",{**merge,"output":str(base/"wrong")})
+    assert not (base/"wrong").exists()
+    assert out["searches"]==json.loads(child_before)["searches"]
+    child_request.write_text(json.dumps(follow),encoding="utf-8")
     # Reconstruct the original two stages from their checkpoints; no network.
     chain={"seed":seed,"workspaces":[str(p),str(child)]}
     chain_out=call("adaptive-chain",chain)
@@ -91,6 +97,13 @@ with tempfile.TemporaryDirectory() as tmp:
     fail("adaptive-chain",{"seed":seed,"workspaces":[str(p),str(p)]})
     fail("adaptive-chain",{"seed":seed,"workspaces":[str(p),str(child),str(child)]})
     fail("adaptive-chain",{"seed":seed,"workspaces":[]})
+    # A corrupted completed checkpoint must also fail chain validation.
+    bad_state=json.loads(child_before)
+    bad_state["searches"][0]["id"]="wrong"
+    child_checkpoint.write_text(json.dumps(bad_state),encoding="utf-8")
+    fail("adaptive-chain",chain)
+    child_checkpoint.write_bytes(child_before)
+    child_state=json.loads(child_before)
     # Third stage: saturate only one second-stage cell. The chain must derive
     # its children from that cell, not from the seed aggregate.
     cell=out["tasks"][0]["tile"]
