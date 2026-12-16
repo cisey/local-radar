@@ -101,6 +101,22 @@ with tempfile.TemporaryDirectory() as tmp:
     assert compared["matched"]==len(rows) and compared["mismatch_count"]==0
     assert subprocess.run(cmd,capture_output=True).returncode!=0
     assert before==[path.read_bytes() for path in paths]
+    # Overlap case: the first district merely touches the point; the
+    # second strictly contains it. Compare the actual legacy STRtree lookup.
+    overlap=p/"overlap"
+    overlap.mkdir()
+    a=feature("Boundary",[box(37,37,0.05,0.1)])
+    b=feature("Interior",[box(37.04,37,0.04,0.1)])
+    (overlap/"ADM1.geojson").write_text(json.dumps(collection([p1])),encoding="utf-8")
+    (overlap/"ADM2.geojson").write_text(json.dumps(collection([a,b])),encoding="utf-8")
+    overlap_rows=overlap/"places.json"
+    overlap_rows.write_text(json.dumps([{"Yer":"overlap","Enlem":37.02,"Boylam":37.05}]),encoding="utf-8")
+    overlap_req={"adm1":str(overlap/"ADM1.geojson"),"adm2":str(overlap/"ADM2.geojson"),"records":str(overlap_rows)}
+    overlap_result=json.loads(subprocess.check_output([str(binary),"district-audit"],input=json.dumps(overlap_req),encoding="utf-8"))
+    assert overlap_result["rows"][0]["assignment"]["district"]=="Interior"
+    overlap_report=overlap/"comparison.json"
+    subprocess.check_call([sys.executable,str(ROOT/"rust/tests/district_compare_local.py"),str(binary),"--boundaries",str(overlap),"--records",str(overlap_rows),"--report",str(overlap_report)])
+    assert json.loads(overlap_report.read_text(encoding="utf-8"))["mismatch_count"]==0
     paths[1].write_text('{"type":"FeatureCollection","features":[]}',encoding="utf-8")
     failed=subprocess.run([str(binary),"district-audit"],input=json.dumps(req),encoding="utf-8",capture_output=True)
     assert failed.returncode!=0
