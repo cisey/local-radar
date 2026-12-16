@@ -72,6 +72,13 @@ with tempfile.TemporaryDirectory() as tmp:
     reviewed=json.loads(subprocess.check_output([str(binary),"district-audit"],input=json.dumps({**req,"records":str(edge)}),encoding="utf-8"))
     assert [r["comparison"] for r in reviewed["rows"]]==["boundary_uncertain_review","boundary_uncertain_review","match"]
     assert [r["review_reason"] for r in reviewed["rows"]]==["within_1cm_of_boundary","within_1cm_of_distance_threshold",None]
+    # The review exposes every near-tied district without changing the
+    # strict legacy comparison. Ordinary interior points need no candidates.
+    candidates=reviewed["rows"][0]["boundary_candidates"]
+    assert {(c["province"],c["district"]) for c in candidates}=={("İl A","Merkez"),("İl B","Merkez")}
+    assert all(c["distance_m"]<=0.01 for c in candidates)
+    assert reviewed["rows"][1]["boundary_candidates"][0]["province"]=="İl A"
+    assert reviewed["rows"][2]["boundary_candidates"]==[]
     assert reviewed["rows"][0]["assignment"]["distance_m"]==0
     assert math.isclose(reviewed["rows"][1]["assignment"]["distance_m"],250,abs_tol=1e-6)
     assert before==[path.read_bytes() for path in paths]
