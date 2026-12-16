@@ -51,4 +51,22 @@ mod tests{
         let second=IdleGuard::acquire().expect("Windows idle request did not release");
         drop(second);
     }
+    #[test]
+    fn overlapping_thread_guards_and_panic_cleanup(){
+        let waiting=IdleGuard::acquire().expect("waiting thread");
+        let worker=std::thread::spawn(||{
+            let _worker=IdleGuard::acquire().expect("independent worker thread");
+            assert!(IdleGuard::acquire().is_err());
+        });
+        worker.join().unwrap();
+        assert!(IdleGuard::acquire().is_err(),"worker must not clear waiting thread guard");
+        drop(waiting);
+        let result=std::panic::catch_unwind(||{
+            let _guard=IdleGuard::acquire().unwrap();
+            panic!("intentional unwind");
+        });
+        assert!(result.is_err());
+        drop(IdleGuard::acquire().expect("guard must release on unwind"));
+    }
+
 }
