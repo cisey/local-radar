@@ -48,8 +48,8 @@ pub(crate) fn normalize_compact(r:&mut Value){
     if bad_rating||bad_reviews{
         r["p"]=json!("0,0");r["y"]=json!(0);r["u"]=json!(1);r["s"]=Value::Null;
     }else if let Some(n)=r["p"].as_f64(){r["p"]=json!(n.to_string().replace('.',","));}
-    if r.get("e").is_some()||r.get("b").is_some(){
-        if crate::storage::coordinate_pair(&r["e"],&r["b"]).is_none(){r["e"]=Value::Null;r["b"]=Value::Null;}
+    if (r.get("e").is_some()||r.get("b").is_some())&&crate::storage::coordinate_pair(&r["e"],&r["b"]).is_none(){
+        r["e"]=Value::Null;r["b"]=Value::Null;
     }
     if r.get("l").is_some_and(|v|v.as_str().is_none_or(|s|!safe_link(s))){r["l"]=json!("");}
 }
