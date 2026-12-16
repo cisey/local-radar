@@ -1,0 +1,75 @@
+name: Rust Windows reproducibility experiment
+on:
+  push:
+    branches: [rust-migration]
+    paths: ['.github/workflows/rust-windows-repro.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/rust-migration'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        replica: [a, b]
+    env:
+      CARGO_INCREMENTAL: '0'
+      RUSTFLAGS: '-C link-arg=/Brepro'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install exact observed toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Independent clean release build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path rust/target) { throw 'Expected a clean target directory' }
+          cargo +1.100.1 build --locked --manifest-path rust/Cargo.toml --release --features desktop --bins
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          New-Item -ItemType Directory -Force repro-evidence | Out-Null
+          $lock = (git rev-parse HEAD:rust/Cargo.lock).Trim()
+          if ($lock -ne (git hash-object --no-filters rust/Cargo.lock).Trim()) { throw 'Tracked lock differs' }
+          $files = @(Get-ChildItem rust/target/release/local-radar.exe, rust/target/release/local-radar-gui.exe | Sort-Object Name | ForEach-Object {
+            @{name=$_.Name;size=$_.Length;sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
+          })
+          @{
+            commit = $env:GITHUB_SHA
+            replica = '${{ matrix.replica }}'
+            rustc = (rustc +1.100.1 --version)
+            cargo = (cargo +1.100.1 --version)
+            lock_sha256 = (Get-FileHash rust/Cargo.lock -Algorithm SHA256).Hash.ToLowerInvariant()
+            runner_image = $env:ImageOS
+            runner_version = $env:ImageVersion
+            rustflags = $env:RUSTFLAGS
+            files = $files
+          } | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 repro-evidence/build.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: repro-${{ matrix.replica }}
+          path: repro-evidence/
+          if-no-files-found: error
+  compare:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: repro-*
+          path: evidence
+      - name: Compare exact SHA-256, not normalized bytes
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          a,b=(json.loads(Path(f"evidence/repro-{r}/build.json").read_text(encoding="utf-8-sig")) for r in ("a","b"))
+          keys=("commit","rustc","cargo","lock_sha256","runner_image","runner_version","rustflags")
+          assert all(a[k]==b[k] for k in keys), (a,b)
+          assert [x["name"] for x in a["files"]]==["local-radar-gui.exe","local-radar.exe"]
+          print(json.dumps({"a":a,"b":b,"exact_match":a["files"]==b["files"]},indent=2))
+          assert a["files"]==b["files"], "Independent builds differ; do not claim reproducibility"
+          PY
