@@ -1,0 +1,193 @@
+//! Experimental native WebDriver transport and fixed-grid capture.
+//! Explicit local driver, single visible browser, no bypass or automatic retries.
+use crate::{bundle,grid,legacy_import,storage};
+use reqwest::{blocking::Client,Method,Url};
+use serde::{Deserialize,Serialize};
+use serde_json::{json,Map,Value};
+use std::{path::{Path,PathBuf},time::Duration};
+
+const CARDS:&str=include_str!("browser/cards.js");
+const SCROLL:&str=include_str!("browser/scroll.js");
+const CHECK:&str=include_str!("browser/check.js");
+type Error=Box<dyn std::error::Error>;
+
+#[derive(Debug,Deserialize)]
+pub struct PlanRequest {
+    pub areas:Vec<grid::Area>,
+    pub keywords:Vec<String>,
+    pub cell_km:f64,
+}
+#[derive(Debug,Clone,PartialEq,Serialize,Deserialize)]
+pub struct Search { pub id:String,pub url:String }
+pub fn plan(req:PlanRequest)->Result<Vec<Search>,Error>{
+    if req.areas.is_empty()||req.areas.len()>20||req.areas.iter().any(|a|!a.0.is_finite()||a.0.abs()>85.0||!a.1.is_finite()||a.1.abs()>180.0||!a.2.is_finite()||a.2<=0.0||a.2>50.0){return Err("invalid native scan areas".into());}
+    if req.keywords.is_empty()||req.keywords.len()>20||req.keywords.iter().any(|s|s.trim().is_empty()||s.len()>200){return Err("invalid keywords".into());}
+    if !req.cell_km.is_finite()||!(0.2..=20.0).contains(&req.cell_km){return Err("invalid cell width".into());}
+    let cells=grid::sabit_izgara_hucreleri(&req.areas,req.cell_km)?;
+    if cells.len().saturating_mul(req.keywords.len())>100{return Err("native preview supports at most 100 explicitly planned searches".into());}
+    let mut out=Vec::new();
+    for (i,c) in cells.iter().enumerate(){
+        for (j,k) in req.keywords.iter().enumerate(){
+            let mut url=Url::parse("https://www.google.com/maps/search/")?;
+            { let mut parts=url.path_segments_mut().map_err(|_|"invalid search URL")?;parts.pop_if_empty();parts.push(k.trim());parts.push(&format!("@{},{},{}z",c.0,c.1,c.3)); }
+            url.query_pairs_mut().append_pair("hl","tr");
+            out.push(Search{id:format!("{i}:{j}"),url:url.into()});
+        }
+    }
+    Ok(out)
+}
+#[derive(Debug,Deserialize)]
+pub struct Request {
+    pub endpoint:String,
+    pub browser:String,
+    pub workspace:PathBuf,
+    pub searches:Vec<Search>,
+    #[serde(default)] pub allow_live:bool,
+    #[serde(default)] pub resume:bool,
+    pub manual_path:Option<PathBuf>,
+    pub bundle:bundle::Request,
+}
+#[derive(Debug,Serialize,Deserialize)]
+struct Checkpoint {
+    version:u32, searches:Vec<Search>, completed:Vec<String>, cards:Map<String,Value>,
+}
+struct Driver {client:Client,base:Url,session:Option<String>}
+impl Driver {
+    fn new(endpoint:&str)->Result<Self,Error>{
+        let mut base=Url::parse(endpoint)?;
+        if base.scheme()!="http"||!matches!(base.host_str(),Some("127.0.0.1"|"[::1]"|"localhost"))||base.port().is_none()
+            ||!base.username().is_empty()||base.password().is_some()||base.query().is_some()||base.fragment().is_some()||base.path()!="/"{return Err("use an explicit local WebDriver HTTP port".into());}
+        base.set_path("/");
+        let client=Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(45)).build()?;
+        Ok(Self{client,base,session:None})
+    }
+    fn call(&self,method:Method,path:&str,body:Option<Value>)->Result<Value,Error>{
+        let mut request=self.client.request(method,self.base.join(path)?);
+        if let Some(body)=body{request=request.json(&body);}
+        let response=request.send()?;
+        let status=response.status();
+        let body:Value=response.json()?;
+        let value=body.get("value").ok_or("missing WebDriver response value")?;
+        if !status.is_success()||value.get("error").is_some(){return Err(format!("WebDriver {status}: {}",value["error"].as_str().unwrap_or("request failed")).into());}
+        Ok(value.clone())
+    }
+    fn start(&mut self,browser:&str)->Result<(),Error>{
+        if !matches!(browser,"MicrosoftEdge"|"chrome"){return Err("browser must be MicrosoftEdge or chrome".into());}
+        let value=self.call(Method::POST,"session",Some(json!({"capabilities":{"alwaysMatch":{"browserName":browser,"pageLoadStrategy":"eager","timeouts":{"pageLoad":30000,"script":10000,"implicit":0}}}})))?;
+        let id=value["sessionId"].as_str().ok_or("missing session ID")?;
+        if id.is_empty()||!id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'){return Err("invalid session ID".into());}
+        self.session=Some(id.to_owned());Ok(())
+    }
+    fn command(&self,method:Method,action:&str,body:Option<Value>)->Result<Value,Error>{
+        self.call(method,&format!("session/{}/{}",self.session.as_deref().ok_or("no session")?,action),body)
+    }
+    fn script(&self,code:&str)->Result<Value,Error>{
+        self.command(Method::POST,"execute/sync",Some(json!({"script":code,"args":[]})))
+    }
+    fn check(&self)->Result<(),Error>{
+        let v=self.script(CHECK)?;
+        if v["blocked"].as_bool()!=Some(false){return Err("access challenge, consent page, or unrecognized browser state; stop and review".into());}
+        Ok(())
+    }
+    fn close(&mut self){
+        if let Some(id)=self.session.take(){let _=self.call(Method::DELETE,&format!("session/{id}"),None);}
+    }
+}
+impl Drop for Driver{fn drop(&mut self){self.close();}}
+
+fn stop(workspace:&Path)->Result<(),Error>{
+    if workspace.join("STOP").exists(){Err("stop requested; completed searches preserved".into())}else{Ok(())}
+}
+fn save(path:&Path,state:&Checkpoint)->Result<(),Error>{
+    storage::atomic_write(path,&serde_json::to_vec_pretty(state)?)?;Ok(())
+}
+struct Lock(PathBuf);
+impl Drop for Lock{fn drop(&mut self){let _=std::fs::remove_file(&self.0);}}
+fn valid_url(s:&str)->bool{
+    Url::parse(s).is_ok_and(|u|u.scheme()=="https"&&u.host_str()==Some("www.google.com")&&u.port().is_none()&&u.username().is_empty()&&u.password().is_none()&&u.path().starts_with("/maps/search/"))
+}
+fn collect(driver:&Driver,workspace:&Path,url:&str)->Result<Map<String,Value>,Error>{
+    stop(workspace)?;
+    driver.command(Method::POST,"url",Some(json!({"url":url})))?;
+    // Same slow-path cadence as the previous scanner. No parallelism or retry.
+    std::thread::sleep(Duration::from_secs(2));
+    let mut found=Map::new();
+    let mut still=0;
+    for _ in 0..40{
+        stop(workspace)?;
+        driver.check()?;
+        let data=driver.script(CARDS)?;
+        let rows=data.as_array().ok_or("invalid card selector response")?;
+        let before=found.len();
+        for v in rows{
+            let link=v["link"].as_str().ok_or("missing card link")?;
+            if !link.contains("/maps/place/")||!v["ad"].is_string()||!v["metin"].is_string()||!v["yildiz"].is_string(){return Err("unexpected card shape".into());}
+            found.insert(link.to_owned(),v.clone());
+        }
+        if found.is_empty(){return Err("no recognizable cards; stop and inspect page".into());}
+        still=if before==found.len(){still+1}else{0};
+        if still>=3{break;}
+        driver.script(SCROLL)?;
+        std::thread::sleep(Duration::from_millis(1500));
+    }
+    stop(workspace)?;
+    Ok(found)
+}
+/// Process an explicit search list. The checkpoint is committed only after a
+/// successful search. Completed jobs are skipped on resume with the same plan.
+pub fn run(req:Request)->Result<bundle::Summary,Error>{
+    if !req.allow_live{return Err("native scan requires explicit allow_live=true".into());}
+    if req.searches.is_empty()||req.searches.len()>100||req.searches.iter().any(|s|s.id.is_empty()||!valid_url(&s.url)){return Err("invalid native search list".into());}
+    let mut ids=std::collections::HashSet::new();
+    if req.searches.iter().any(|s|!ids.insert(&s.id)){return Err("duplicate search IDs".into());}
+    if req.bundle.output_dir.exists(){return Err("output directory already exists".into());}
+    let mut driver=Driver::new(&req.endpoint)?;
+    if req.resume{if !req.workspace.is_dir(){return Err("resume workspace missing".into());}}
+    else{std::fs::create_dir_all(req.workspace.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new(".")))?;std::fs::create_dir(&req.workspace)?;}
+    let lock=req.workspace.join(".native.lock");
+    std::fs::OpenOptions::new().write(true).create_new(true).open(&lock)?;
+    let _lock=Lock(lock);
+    let checkpoint=req.workspace.join("native-resume.json");
+    let raw=req.workspace.join("capture.json");
+    if raw.exists(){return Err("completed capture exists; use import-bundle".into());}
+    stop(&req.workspace)?;
+    let mut state=if req.resume{
+        let state:Checkpoint=serde_json::from_str(&std::fs::read_to_string(&checkpoint)?)?;
+        if state.version!=1||state.searches!=req.searches||state.completed.iter().any(|s|!ids.contains(s)){return Err("resume plan mismatch".into());}
+        state
+    }else{
+        let state=Checkpoint{version:1,searches:req.searches.clone(),completed:Vec::new(),cards:Map::new()};
+        save(&checkpoint,&state)?;state
+    };
+    if state.completed.len()!=req.searches.len(){
+        driver.start(&req.browser)?;
+        for search in &req.searches{
+            if state.completed.contains(&search.id){continue;}
+            let cards=collect(&driver,&req.workspace,&search.url)?;
+            state.cards.extend(cards);
+            state.completed.push(search.id.clone());
+            save(&checkpoint,&state)?;
+            eprintln!("native capture: {}/{} searches; {} cards",state.completed.len(),req.searches.len(),state.cards.len());
+        }
+        driver.close();
+    }
+    if state.cards.is_empty(){return Err("no captured records".into());}
+    storage::atomic_write(&raw,&serde_json::to_vec_pretty(&state.cards.into_iter().map(|(_,v)|v).collect::<Vec<_>>())?)?;
+    legacy_import::run(legacy_import::Request{raw_path:raw,manual_path:req.manual_path,bundle:req.bundle})
+}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    #[test]
+    fn local_only(){
+        assert!(Driver::new("http://127.0.0.1:9515/").is_ok());
+        assert!(Driver::new("https://example.invalid:9515/").is_err());
+        assert!(Driver::new("http://127.0.0.1:9515/other").is_err());
+    }
+    #[test]
+    fn fixed_plan(){
+        let searches=plan(PlanRequest{areas:vec![(37.01,37.79,0.3,None)],keywords:vec!["çiğ köfte".into()],cell_km:1.0}).unwrap();
+        assert!(!searches.is_empty());assert!(searches.iter().all(|s|valid_url(&s.url)&&s.url.contains("%C3%A7i%C4%9F")));
+    }
+}

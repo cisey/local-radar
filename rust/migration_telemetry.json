@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "desktop_capture_request_builder",
+  "phase": "native_webdriver_preview",
   "ported": [
     "fold",
     "tr_title",
@@ -66,10 +66,13 @@
     "capture_log_and_cooperative_stop",
     "hybrid_capture_queue",
     "queue_pause_and_fail_closed",
-    "desktop_capture_request_builder"
+    "desktop_capture_request_builder",
+    "native_fixed_grid_plan",
+    "native_webdriver_transport",
+    "native_capture_checkpoint"
   ],
   "verification": {
-    "status": "pending_desktop_request_builder_ci",
+    "status": "pending_native_transport_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -147,15 +150,14 @@
       }
     },
     "desktop_ci": {
-      "run": 49659864559,
+      "run": 49731114743,
       "windows_build": "success",
-      "artifact_id": 16937027384,
       "actual_pc_test": false
     },
     "latest_full_ci": {
-      "run": 49659864517,
-      "linux": "clippy_items_after_test_module",
-      "windows": "clippy_items_after_test_module"
+      "run": 49731114852,
+      "linux": "success",
+      "windows": "success"
     },
     "popular_extract_ci": {
       "run": 49730566175,
@@ -164,7 +166,7 @@
       "candidate_fix": "normalize template line endings to match Python text mode; first difference diagnostics"
     }
   },
-  "note": "Hybrid queue fixture CI only; actual browser/GUI, native browser port and publishing parity pending.",
+  "note": "Native transport is experimental; real browser, GUI integration, adaptive scanning and native night queue not verified.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,

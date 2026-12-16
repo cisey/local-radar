@@ -39,6 +39,8 @@ pub fn run(op:&str,input:&str)->Result<String,Box<dyn std::error::Error>>{
         "popular-html"=>serde_json::to_string(&crate::popular::render(serde_json::from_str(input)?))?,
         "guide-extract"=>serde_json::to_string(&crate::guide::extract(input)?)?,
         "benchmark-classify"=>serde_json::to_string(&crate::benchmark::classify(serde_json::from_str(input)?)?)?,
+        "native-plan"=>serde_json::to_string(&crate::native_capture::plan(serde_json::from_str(input)?)?)?,
+        "native-capture"=>serde_json::to_string(&crate::native_capture::run(serde_json::from_str(input)?)?)?,
         _=>return Err("unknown JSON operation".into()),
     })
 }

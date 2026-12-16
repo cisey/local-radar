@@ -35,3 +35,5 @@ pub mod capture_bridge;
 pub mod popular;
 
 pub mod benchmark;
+
+pub mod native_capture;
