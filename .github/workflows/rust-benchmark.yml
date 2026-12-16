@@ -6,6 +6,7 @@ on:
     paths:
       - 'rust/src/benchmark.rs'
       - 'rust/tests/benchmark_classify.py'
+      - 'rust/tests/benchmark_prepare.py'
       - '.github/workflows/rust-benchmark.yml'
 permissions:
   contents: read
@@ -31,8 +32,14 @@ jobs:
         run: python rust/tests/benchmark_classify.py rust/target/release/local-radar.exe --output benchmark.json
       - if: runner.os == 'Linux'
         run: python rust/tests/benchmark_classify.py rust/target/release/local-radar --output benchmark.json
+      - if: runner.os == 'Windows'
+        run: python rust/tests/benchmark_prepare.py rust/target/release/local-radar.exe --output prepare-benchmark.json
+      - if: runner.os == 'Linux'
+        run: python rust/tests/benchmark_prepare.py rust/target/release/local-radar --output prepare-benchmark.json
       - uses: actions/upload-artifact@v4
         with:
           name: classification-benchmark-${{ runner.os }}
-          path: benchmark.json
+          path: |
+            benchmark.json
+            prepare-benchmark.json
           if-no-files-found: error

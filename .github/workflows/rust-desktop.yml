@@ -21,7 +21,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force desktop-package | Out-Null
           Copy-Item rust/target/release/local-radar-gui.exe desktop-package/
-          Copy-Item rust/windows/MASAUSTU-OKU.txt, LICENSE desktop-package/
+          Copy-Item rust/windows/MASAUSTU-OKU.txt, rust/windows/PC-TEST.md, LICENSE desktop-package/
           Copy-Item rust/examples/native_request.json, rust/examples/native_plan.json desktop-package/
           Get-FileHash desktop-package/local-radar-gui.exe -Algorithm SHA256 | Format-List | Out-File desktop-package/SHA256.txt
       - uses: actions/upload-artifact@v4
