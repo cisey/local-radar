@@ -3,7 +3,7 @@
 **Main'e merge YASAK.** Kullanıcının gerçek Windows PC testi ve açık ayrı onayı olmadan ana dal, üretim yayını veya Lezzet Atlası güncellemesi yapılmaz.
 
 ## Doğrulanmış
-- Python/Rust temel veri, ham hazırlama, rapor, HTML/Excel/CSV/KML, manuel ve havuz karşılaştırmaları: [Windows/Linux CI 49734311222](https://github.com/cisey/local-radar/actions/runs/49734311222).
+- Python/Rust temel veri, ham hazırlama, rapor, HTML/Excel/CSV/KML, manuel ve havuz karşılaştırmaları: [Windows/Linux CI 49735320751](https://github.com/cisey/local-radar/actions/runs/49735320751).
 - Yerel WebDriver protokolü ve Chromium DOM örneği: [49734311364](https://github.com/cisey/local-radar/actions/runs/49734311364). Gerçek web taraması değil.
 - ADM1/ADM2: sentetik GeoJSON/Shapely karşılaştırması; gerçek sınır verisi değil.
 - [Birleşik Windows ZIP](https://github.com/cisey/local-radar/actions/runs/49734311212/artifacts/16969902417), b08429b, iki EXE. Sonraki Atlas önizlemesi bu pakette yok.
@@ -13,7 +13,7 @@
 | İş | Durum | Kabul ölçütü |
 |---|---|---|
 | Atlas Şema v2 ve indeks | Windows ve Linux sentetik karşılaştırma başarılı | Kullanıcının yerel il kopyasıyla karşılaştırma |
-| PGO | Ayrı Linux CLI deneyi eklendi | Aynı çıktı, bağımsız değerlendirme verisi, ölçülen medyan ve boyut farkı; normal paket değişmez |
+| PGO | Linux CLI deneyi başarılı: sınıflandırma süresi −%13,6, hazırlama −%10,2, dosya boyutu −%7,9 | Çıktılar eşit; Windows ölçümü ve gerçek kullanım ayrı; normal paket değişmez |
 | Windows arayüz | Derlendi; otomatik paket kontrolü eklendi (CI bekliyor), gerçek PC testi yok | [PC-TEST.md](windows/PC-TEST.md) |
 | Native tarama | Sınırlı sabit plan, yerel test | İzinli küçük canlı deneme, hata/durdurma/devam kontrolü |
 | Gece taraması | Yerel ardışık kuyruk | Gerçek PC'de devam ve hata senaryoları; eski zamanlama/uyku engelleme/Telegram özellikleri eksik |

@@ -262,3 +262,7 @@ MIT License — see the [LICENSE](LICENSE) file for details.
 - **Openpyxl** — Excel output
 
 Made with ❤️ for travelers and foodies.
+
+## Rust geçişi — deneysel dal
+
+[Durum ve kabul ölçütleri](rust/STATUS.md) · [İlerleme/devir belgesi](rust/README.md) · [Windows PC test kılavuzu](rust/windows/PC-TEST.md). Bu bağlantılar geliştirme dalı içindir. Kullanıcı kendi PC'sinde test edip açıkça onay vermeden main'e birleştirme veya Atlas'a yayın yapılmaz.

@@ -95,7 +95,7 @@
     "windows_package_self_check"
   ],
   "verification": {
-    "status": "pending_local_acceptance_ci",
+    "status": "pgo_success_pending_local_acceptance_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -179,7 +179,7 @@
       "actual_pc_test": false
     },
     "latest_full_ci": {
-      "run": 49734311222,
+      "run": 49735320751,
       "linux": "success",
       "windows": "success"
     },
@@ -225,9 +225,31 @@
       "run": 49735320725,
       "linux": "success",
       "windows": "success"
+    },
+    "pgo": {
+      "run": 49735665259,
+      "platform": "Linux x86_64 CLI",
+      "training_seed": 20261216,
+      "evaluation_seed": 20261217,
+      "baseline_bytes": 9073016,
+      "optimized_bytes": 8355096,
+      "classify": {
+        "baseline_ms": 28.58709,
+        "optimized_ms": 24.6982235,
+        "speedup": 1.157455312524806,
+        "output_equal": true
+      },
+      "prepare": {
+        "baseline_ms": 95.7527505,
+        "optimized_ms": 85.953072,
+        "speedup": 1.1140119634118488,
+        "output_equal": true
+      },
+      "windows": "not_tested",
+      "distributed": false
     }
   },
-  "note": "Real data/PC checks remain owner-run. No publishing or merge. PGO experiment pending.",
+  "note": "Linux PGO experiment measured; Windows distribution unchanged. Local acceptance helpers CI and owner PC tests pending.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,
