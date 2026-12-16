@@ -86,7 +86,9 @@ try:
         assert json.loads(result.stdout)["records"]==2
         assert (p/"output/places.xlsx").exists()
         assert events[-1]=="/session/test-123"
-        assert json.loads((p/"capture/native-resume.json").read_text())["completed"]==["one"]
+        captured=json.loads((p/"capture/native-resume.json").read_text())
+        assert captured["completed"]==["one"]
+        assert set(captured["observations"]["one"])==set(captured["cards"])
         assert json.loads((p/"capture/progress.json").read_text())=={"completed":1,"total":1,"cards":2}
         before=len(events)
         assert call().returncode!=0 and len(events)==before

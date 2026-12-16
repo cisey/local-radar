@@ -50,6 +50,7 @@ pub struct Request {
 #[derive(Debug,Serialize,Deserialize)]
 struct Checkpoint {
     version:u32, searches:Vec<Search>, completed:Vec<String>, cards:Map<String,Value>,
+    #[serde(default)] observations:std::collections::BTreeMap<String,Vec<String>>,
 }
 /// Validate endpoint syntax without making a connection.
 pub fn validate_endpoint(endpoint:&str)->Result<(),Error>{
@@ -220,6 +221,9 @@ fn load_checkpoint(path:&Path,searches:&[Search])->Result<Checkpoint,Error>{
     let ids:std::collections::HashSet<_>=searches.iter().map(|s|&s.id).collect();
     if state.version!=1||state.searches!=searches||state.completed.iter().any(|s|!ids.contains(s))||state.completed.iter().collect::<std::collections::HashSet<_>>().len()!=state.completed.len(){return Err("resume plan mismatch".into());}
     validate_saved_cards(&state)?;
+    for (id,links) in &state.observations{
+        if !state.completed.contains(id)||links.is_empty()||links.iter().collect::<std::collections::HashSet<_>>().len()!=links.len()||links.iter().any(|link|!state.cards.contains_key(link)){return Err("invalid search observations".into());}
+    }
     Ok(state)
 }
 fn validate_saved_cards(state:&Checkpoint)->Result<(),Error>{
@@ -228,6 +232,18 @@ fn validate_saved_cards(state:&Checkpoint)->Result<(),Error>{
         return Err("invalid card in checkpoint".into());
     }
     Ok(())
+}
+/// Read the completed search-specific evidence, under the existing workspace lock.
+pub(crate) fn completed_observations(workspace:&Path,searches:&[Search])->Result<std::collections::BTreeMap<String,Vec<String>>,Error>{
+    if !workspace.is_dir(){return Err("workspace missing".into());}
+    let lock=workspace.join(".native.lock");
+    std::fs::OpenOptions::new().write(true).create_new(true).open(&lock)?;
+    let _lock=Lock(lock);
+    let state=load_checkpoint(&workspace.join("native-resume.json"),searches)?;
+    if state.completed.len()!=searches.len()||state.observations.len()!=searches.len(){
+        return Err("complete search-specific evidence required; old or partial checkpoint cannot generate follow-up plan".into());
+    }
+    Ok(state.observations)
 }
 #[derive(Debug,Deserialize)]
 pub struct RecoveryRequest{
@@ -287,7 +303,7 @@ fn run_inner(req:Request,clear_stop:bool)->Result<bundle::Summary,Error>{
     let mut state=if req.resume{
         load_checkpoint(&checkpoint,&req.searches)?
     }else{
-        let state=Checkpoint{version:1,searches:req.searches.clone(),completed:Vec::new(),cards:Map::new()};
+        let state=Checkpoint{version:1,searches:req.searches.clone(),completed:Vec::new(),cards:Map::new(),observations:std::collections::BTreeMap::new()};
         save(&checkpoint,&state)?;state
     };
     if clear_stop&&req.resume{
@@ -305,6 +321,7 @@ fn run_inner(req:Request,clear_stop:bool)->Result<bundle::Summary,Error>{
         for search in &req.searches{
             if state.completed.contains(&search.id){continue;}
             let cards=collect(&driver,&req.workspace,&search.url)?;
+            state.observations.insert(search.id.clone(),cards.keys().cloned().collect());
             state.cards.extend(cards);
             state.completed.push(search.id.clone());
             save(&checkpoint,&state)?;

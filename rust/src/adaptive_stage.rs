@@ -1,0 +1,82 @@
+//! Explicit, offline adaptive seed and single follow-up stage.
+//! Plans never start a browser; follow-up requires complete per-search evidence.
+use crate::{adaptive_review,grid,native_capture::{self,Search}};
+use serde::{Deserialize,Serialize};
+use std::{collections::HashSet,path::PathBuf};
+type Error=Box<dyn std::error::Error>;
+const CAP:usize=100;
+#[derive(Debug,Deserialize)]
+pub struct SeedRequest{
+    pub areas:Vec<grid::Area>,
+    pub keywords:Vec<String>,
+}
+#[derive(Debug,Serialize)]
+pub struct Task{
+    pub tile:grid::Tile,pub keyword_index:usize,pub search:Search,
+}
+#[derive(Debug,Serialize)]
+pub struct Plan{
+    pub tasks:Vec<Task>,pub searches:Vec<Search>,
+}
+fn validate(req:&SeedRequest)->Result<(),Error>{
+    if req.areas.is_empty()||req.areas.len()>20||req.areas.iter().any(|a|!a.0.is_finite()||a.0.abs()>85.0||!a.1.is_finite()||a.1.abs()>180.0||!a.2.is_finite()||a.2<=0.0||a.2>50.0){return Err("invalid adaptive areas".into());}
+    let mut seen=HashSet::new();
+    if req.keywords.is_empty()||req.keywords.len()>20||req.keywords.iter().any(|k|k.trim().is_empty()||k.len()>200||!seen.insert(k.trim().to_lowercase())){return Err("invalid or duplicate keywords".into());}
+    Ok(())
+}
+fn task(tile:grid::Tile,i:usize,keyword:&str)->Result<Task,Error>{
+    let cell=grid::tile_hucre(tile);
+    let mut url=reqwest::Url::parse("https://www.google.com/maps/search/")?;
+    {let mut segments=url.path_segments_mut().map_err(|_|"invalid URL")?;segments.pop_if_empty();segments.push(keyword.trim());segments.push(&format!("@{},{},{}z",cell.0,cell.1,cell.3));}
+    url.query_pairs_mut().append_pair("hl","tr");
+    Ok(Task{tile,keyword_index:i,search:Search{id:format!("{}:{}:{}:{}",tile.0,tile.1,tile.2,i),url:url.into()}})
+}
+pub fn seed(req:&SeedRequest)->Result<Plan,Error>{
+    validate(req)?;
+    let tiles=grid::kok_kareleri(&req.areas,grid::kok_seviye(&req.areas).ok_or("no root zoom")?)?;
+    if tiles.is_empty()||tiles.len().saturating_mul(req.keywords.len())>CAP{return Err("adaptive seed must contain 1–100 explicit searches".into());}
+    let mut tasks=Vec::new();
+    for tile in tiles{for(i,k) in req.keywords.iter().enumerate(){tasks.push(task(tile,i,k)?);}}
+    let searches=tasks.iter().map(|t|t.search.clone()).collect();
+    Ok(Plan{tasks,searches})
+}
+#[derive(Debug,Deserialize)]
+pub struct NextRequest{pub seed:SeedRequest,pub workspace:PathBuf}
+#[derive(Debug,Serialize)]
+pub struct Decision{
+    pub search_id:String,pub review:adaptive_review::Review,
+}
+#[derive(Debug,Serialize)]
+pub struct NextPlan{
+    pub decisions:Vec<Decision>,pub candidate_count:usize,pub over_stage_limit:bool,
+    pub searches:Vec<Search>,
+}
+/// Reconstruct the seed exactly and reject missing or mismatched observations.
+/// No aggregate-card fallback, no execution, and no silent truncation.
+pub fn next(req:NextRequest)->Result<NextPlan,Error>{
+    let root=seed(&req.seed)?;
+    let observed=native_capture::completed_observations(&req.workspace,&root.searches)?;
+    let mut existing:HashSet<_>=root.tasks.iter().map(|t|(t.keyword_index,t.tile)).collect();
+    let mut decisions=Vec::new();
+    let mut searches=Vec::new();
+    for t in &root.tasks{
+        let links=observed.get(&t.search.id).ok_or("missing observation")?.clone();
+        // The legacy report still counts raw URLs. Reject duplicate coordinates
+        // only by exact link in the checkpoint, not by name or coordinates.
+        let review=adaptive_review::review(adaptive_review::Request{
+            areas:req.seed.areas.clone(),tile:t.tile,links,
+            existing:existing.iter().filter(|(k,_)|*k==t.keyword_index).map(|(_,tile)|*tile).collect(),
+            task_count:existing.len(),subdivision_enabled:true,fixed_grid:false,
+        })?;
+        for child in &review.recommended_children{
+            if existing.insert((t.keyword_index,*child)){
+                searches.push(task(*child,t.keyword_index,&req.seed.keywords[t.keyword_index])?.search);
+            }
+        }
+        decisions.push(Decision{search_id:t.search.id.clone(),review});
+    }
+    let candidate_count=searches.len();
+    let over_stage_limit=candidate_count>CAP;
+    if over_stage_limit{searches.clear();}
+    Ok(NextPlan{decisions,candidate_count,over_stage_limit,searches})
+}
