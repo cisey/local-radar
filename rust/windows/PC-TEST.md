@@ -60,3 +60,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Kamuya açık gerçek Türkiye sınır testi ayrı GitHub Actions işidir; üretilmiş ilçe iç noktaları kullanır. Bu test başarılı olsa bile kullanıcının gerçek mekân dosyasıyla karşılaştırmanın yerini tutmaz.
 
 - Gerçek ADM CI 49742877085: 978/978 eşleşme, 0 fark. Yeni sınır çizgisi/ofset testi henüz sonuçlanmadı. Zamanlama dahil doğrulanmış Windows ZIP: https://github.com/cisey/local-radar/actions/runs/49742359133/artifacts/16971649866 .
+
+- 1 cm sayısal sınır/eşik belirsizliği raporda ayrı inceleme kategorisidir. Ham ilçe ve mesafe korunur; otomatik ilçe değişikliği yapılmaz. Bu tolerans gerçek koordinat doğruluğu değildir.

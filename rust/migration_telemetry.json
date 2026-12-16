@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "real_adm_edge_challenge",
+  "phase": "boundary_uncertainty_review",
   "ported": [
     "fold",
     "tr_title",
@@ -106,10 +106,11 @@
     "offline_detail_report",
     "desktop_detail_report",
     "district_source_comparison",
-    "offline_queue_schedule"
+    "offline_queue_schedule",
+    "boundary_uncertainty_review"
   ],
   "verification": {
-    "status": "real_adm_baseline_and_schedule_verified_edge_challenge_pending",
+    "status": "strict_edge_parity_failed_uncertainty_review_pending",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -356,7 +357,7 @@
       "windows": "success"
     },
     "real_adm_edge": {
-      "result": "pending",
+      "result": "failure",
       "offsets_m": [
         0,
         -0.5,
@@ -367,10 +368,29 @@
         250
       ],
       "expected_rows": 6811,
-      "strict_ties": true
+      "strict_ties": true,
+      "run": 49743306777,
+      "artifact_id": 16973711366,
+      "rows": 6811,
+      "matched": 6331,
+      "mismatch_count": 480,
+      "mismatch_by_offset": {
+        "0": 479,
+        "25": 0,
+        "250": 1,
+        "-0.5": 0,
+        "0.5": 0,
+        "-25": 0,
+        "-250": 0
+      },
+      "classification": {
+        "different_district_at_zero": 471,
+        "zero_vs_near": 8,
+        "threshold_250": 1
+      }
     }
   },
-  "note": "Real boundary baseline passed all 978 generated points. Edge challenge keeps strict legacy comparison; real venues and PC still untested.",
+  "note": "480 strict mismatches retained. Review flags do not resolve strict parity. Actual user PC and venue data still pending.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,

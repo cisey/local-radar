@@ -516,6 +516,7 @@ mod windows_app{
                             for (key,label) in [
                                 ("match","İl ve ilçe eşleşiyor"),("province_mismatch","İl uyuşmuyor"),
                                 ("district_mismatch","İlçe uyuşmuyor"),("outside_boundary_review","Sınır dışında — incele"),
+                                ("boundary_uncertain_review","Sınır/eşik belirsiz — incele"),
                                 ("district_match_province_unknown","İlçe aynı, kaynak il yok"),
                                 ("province_match_district_unknown","İl aynı, kaynak ilçe yok"),
                                 ("source_unknown","Kaynak il/ilçe yok"),("missing_coordinates","Koordinat yok/geçersiz")

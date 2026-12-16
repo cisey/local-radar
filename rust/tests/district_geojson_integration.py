@@ -61,6 +61,19 @@ with tempfile.TemporaryDirectory() as tmp:
     assert [r["comparison"] for r in other["rows"]]==["district_mismatch","match","province_match_district_unknown"]
     assert other["rows"][0]["source_province"]=="İl A"
     assert other["rows"][0]["source_district"]=="Yanlış"
+    # Keep prior assignments unchanged, but mark exact shared boundaries and
+    # distance-threshold rounding as review, not confirmed mismatch or match.
+    edge=p/"edge.json"
+    edge.write_text(json.dumps([
+        {"Yer":"shared","İl":"İl B","İlçe":"Merkez","Enlem":37.01,"Boylam":37.1},
+        {"Yer":"threshold","İl":"İl A","İlçe":"Merkez","Enlem":37-250/110574,"Boylam":37.01},
+        {"Yer":"inside","İl":"İl A","İlçe":"Merkez","Enlem":37.01,"Boylam":37.01}
+    ],ensure_ascii=False),encoding="utf-8")
+    reviewed=json.loads(subprocess.check_output([str(binary),"district-audit"],input=json.dumps({**req,"records":str(edge)}),encoding="utf-8"))
+    assert [r["comparison"] for r in reviewed["rows"]]==["boundary_uncertain_review","boundary_uncertain_review","match"]
+    assert [r["review_reason"] for r in reviewed["rows"]]==["within_1cm_of_boundary","within_1cm_of_distance_threshold",None]
+    assert reviewed["rows"][0]["assignment"]["distance_m"]==0
+    assert math.isclose(reviewed["rows"][1]["assignment"]["distance_m"],250,abs_tol=1e-6)
     assert before==[path.read_bytes() for path in paths]
     exported=p/"rust-report.json"
     command=[str(binary),"district-report"]

@@ -43,6 +43,10 @@ fn distance(p:Point,ring:&[Point])->f64{
     ring.windows(2).map(|w|segment_distance(p,w[0],w[1])).fold(f64::INFINITY,f64::min)
 }
 pub(crate) fn ring_valid(r:&[Point])->bool{r.len()>=4&&r.first()==r.last()&&r.iter().copied().all(valid)}
+/// Distance to the actual ring, even when inside the polygon.
+pub(crate) fn boundary_distance(p:Point,poly:&Polygon)->f64{
+    poly.holes.iter().map(|h|distance(p,h)).fold(distance(p,&poly.outer),f64::min)
+}
 pub(crate) fn polygon_distance(p:Point,poly:&Polygon)->f64{
     let outer=distance(p,&poly.outer);
     if outer<=1e-7{return 0.0;}

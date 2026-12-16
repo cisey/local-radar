@@ -5,6 +5,7 @@ import hashlib
 import json
 import pathlib
 import sys
+import subprocess
 
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
@@ -86,4 +87,18 @@ for mismatch in edge_report["mismatches"]:
     mismatch["point"]=row
 (out/"edge-comparison.json").write_text(json.dumps(edge_report,ensure_ascii=False,indent=2),encoding="utf-8")
 print(json.dumps({k:v for k,v in edge_report.items() if k!="mismatches"},ensure_ascii=False))
-sys.exit(int(report["mismatch_count"]!=0 or edge_report["mismatch_count"]!=0))
+# Additional review evidence; strict parity exit condition remains unchanged.
+audit=json.loads(subprocess.check_output([str(binary),"district-audit"],
+    input=json.dumps({"adm1":str(boundaries/"ADM1.geojson"),"adm2":str(boundaries/"ADM2.geojson"),"records":str(edge_path)}),
+    encoding="utf-8",timeout=1800))
+unflagged=[]
+for m in edge_report["mismatches"]:
+    row=audit["rows"][m["index"]]
+    if row["comparison"]!="boundary_uncertain_review":
+        unflagged.append(m)
+review={"strict_mismatch_count":edge_report["mismatch_count"],"flagged_mismatches":edge_report["mismatch_count"]-len(unflagged),
+        "unflagged_mismatches":unflagged,"all_review_count":audit["comparison_counts"].get("boundary_uncertain_review",0)}
+(out/"edge-review.json").write_text(json.dumps(review,ensure_ascii=False,indent=2),encoding="utf-8")
+print(json.dumps(review,ensure_ascii=False))
+# Never reinterpret a strict legacy mismatch as a successful parity test.
+sys.exit(int(report["mismatch_count"]!=0 or edge_report["mismatch_count"]!=0 or bool(unflagged)))

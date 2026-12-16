@@ -125,6 +125,8 @@ pub struct Row{
     pub index:usize,pub name:String,pub assignment:Option<Assignment>,
     pub source_province:Option<String>,pub source_district:Option<String>,
     pub comparison:&'static str,
+    pub boundary_distance_m:Option<f64>,
+    pub review_reason:Option<&'static str>,
 }
 #[derive(Debug,Serialize)]
 pub struct Report{pub provinces:usize,pub districts:usize,pub counts:BTreeMap<String,usize>,pub comparison_counts:BTreeMap<String,usize>,pub rows:Vec<Row>}
@@ -132,8 +134,9 @@ fn number(v:&Value)->Option<f64>{v.as_f64().or_else(||v.as_str()?.parse().ok()).
 fn label(v:&Value)->Option<String>{
     v.as_str().map(str::trim).filter(|s|!s.is_empty()&&!matches!(district::fold(s).as_str(),"bilinmiyor"|"unknown")).map(str::to_owned)
 }
-fn compare_source(province:Option<&str>,name:Option<&str>,assignment:Option<&Assignment>)->&'static str{
+fn compare_source(province:Option<&str>,name:Option<&str>,assignment:Option<&Assignment>,review_reason:Option<&str>)->&'static str{
     let Some(a)=assignment else{return "missing_coordinates"};
+    if review_reason.is_some(){return "boundary_uncertain_review";}
     // Proximity is not containment. Do not infer a wrong district from a nearest polygon.
     if a.category!="ic"{return "outside_boundary_review";}
     if let Some(p)=province{
@@ -171,16 +174,25 @@ pub fn audit(req:Request)->Result<Report,Error>{
     let file_province=label(&data["il"]).or_else(||label(&data["İl"]));
     for (i,r) in input.iter().enumerate(){
         let point=number(r.get("Enlem").unwrap_or(&r["e"])).zip(number(r.get("Boylam").unwrap_or(&r["b"])));
-        let assignment=point.and_then(|p|index.nearest(p)).map(|(d,m)|{
+        let nearest=point.and_then(|p|index.nearest(p));
+        let boundary_distance_m=nearest.zip(point).map(|((d,_),p)|d.polygons.iter().map(|poly|district::boundary_distance(p,poly)).fold(f64::INFINITY,f64::min));
+        // Keep the legacy assignment and category intact for strict differential
+        // testing. Separate review status flags numerical sensitivity, not GPS accuracy.
+        let review_reason=nearest.and_then(|(_,m)|{
+            if boundary_distance_m.is_some_and(|distance|distance<=0.01){Some("within_1cm_of_boundary")}
+            else if (m-250.0).abs()<=0.01||(m-1000.0).abs()<=0.01{Some("within_1cm_of_distance_threshold")}
+            else{None}
+        });
+        let assignment=nearest.map(|(d,m)|{
             let (province,district)=site.get(&district::ilce_anahtar(&d.province,&d.district)).cloned().unwrap_or_else(||(province_names.get(&district::fold(&d.province)).cloned().unwrap_or_else(||d.province.clone()),d.district.clone()));
             Assignment{province,district,distance_m:m,category:if m==0.0{"ic"}else if m<=250.0{"yakin"}else if m<=1000.0{"orta"}else{"uzak"}}
         });
         *counts.entry(assignment.as_ref().map_or("koordinat_yok",|a|a.category).to_owned()).or_default()+=1;
         let source_province=label(&r["İl"]).or_else(||label(&r["il"])).or_else(||file_province.clone());
         let source_district=label(&r["İlçe"]).or_else(||label(&r["c"]));
-        let comparison=compare_source(source_province.as_deref(),source_district.as_deref(),assignment.as_ref());
+        let comparison=compare_source(source_province.as_deref(),source_district.as_deref(),assignment.as_ref(),review_reason);
         *comparison_counts.entry(comparison.to_owned()).or_default()+=1;
-        rows.push(Row{index:i,name:r.get("Yer").unwrap_or(&r["n"]).as_str().unwrap_or("").to_owned(),assignment,source_province,source_district,comparison});
+        rows.push(Row{index:i,name:r.get("Yer").unwrap_or(&r["n"]).as_str().unwrap_or("").to_owned(),assignment,source_province,source_district,comparison,boundary_distance_m,review_reason});
     }
     Ok(Report{provinces:provinces.districts.len(),districts:index.districts.len(),counts,comparison_counts,rows})
 }

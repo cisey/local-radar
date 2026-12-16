@@ -17,7 +17,7 @@
 | Windows arayüz | Derleme, Clippy ve offline paket kontrolü başarılı; gerçek PC testi yok | [PC-TEST.md](windows/PC-TEST.md) |
 | Native tarama | Sınırlı sabit plan, yerel test; açık devam CI başarılı; kısmi veri kurtarma CI başarılı | İzinli küçük canlı deneme, hata/durdurma/devam kontrolü |
 | Gece taraması | Yerel ardışık kuyruk CI ve GUI başarılı; tek seferlik offline zamanlama CI ve GUI derleme başarılı | Gerçek PC'de devam ve hata senaryoları; canlı zamanlama/uyku engelleme/Telegram özellikleri eksik |
-| Gerçek ilçe | Yerel GeoJSON okuyucu + yerel karşılaştırma aracı (sentetik CI başarılı), GUI rapor üretimi eklendi; kaynak il/ilçe karşılaştırması CI başarılı | 978/978 gerçek sınır üzerinde üretilmiş nokta eşit; 6811 yeni kenar/ofset testi eklendi (CI bekliyor); gerçek mekân verisi ve GEOS onarım/cache karşılaştırması eksik |
+| Gerçek ilçe | Yerel GeoJSON okuyucu + yerel karşılaştırma aracı (sentetik CI başarılı), GUI rapor üretimi eklendi; kaynak il/ilçe karşılaştırması CI başarılı | 978/978 gerçek sınır üzerinde üretilmiş nokta eşit; 6811 kenar/ofset testi BAŞARISIZ (6331 eşit, 480 fark); sayısal sınır/eşik belirsizlik raporu eklendi, yeniden test bekliyor; gerçek mekân verisi ve GEOS onarım/cache karşılaştırması eksik |
 | Adaptif ızgara ve detay | Çevrimdışı adaptif karar CI başarılı; çevrimdışı detay birleştirme/sayaç CI başarılı; masaüstü derlemesi başarılı; canlı adaptif/detay tarama eksik | Mevcut davranışın izinli örneklerde doğrulanması |
 | Yayın | Kapalı | Şema ve indeks yerel önizlemeleri; ayrı kullanıcı onayı olmadan push yok |
 
