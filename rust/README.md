@@ -128,3 +128,7 @@ CI 49733050883 ve 49732957791 iki platformda başarılı (native protokol ve kuy
 
 - `atlas-index-preview` {provinces:[...]} girdisinden ilce_listesi.json, rehberler.json ve ozet.json içeriklerini tek JSON çıktısında üretir. Kaynaklar üzerinde yazma yok; yinelenen il slug'ı veya rehber dosya adı reddedilir. Sabitlenmiş Python referansı ile sentetik indeks testi eklendi. CI bekleniyor. Gerçek atlas verisi üzerinde test/yayın yapılmadı.
 - Birleşik Windows ZIP CI 49734311212 başarılı: https://github.com/cisey/local-radar/actions/runs/49734311212/artifacts/16969902417 (b08429b commit'i; atlas-preview henüz bu pakette yok). PC onayı değildir.
+
+## PGO deneyi ve güncel kabul durumu
+
+[STATUS.md](STATUS.md) kalan iş ve kabul ölçütlerini tek sayfada toplar. CI 49735320725 Linux Atlas Şema v2 + indeks karşılaştırması başarılı; Windows kontrolü bekliyor. Yeni rust-pgo.yml ayrı Linux CLI deneyi: normal release, llvm-profdata eğitim profili, profile-use derlemesi. Eğitim ve değerlendirme seed'leri ayrıdır. Aynı iki sentetik iş yükü, dört dönüşümlü çalıştırma ve beş iç tekrar ile medyanlar, EXE boyutları ve birebir sonuç eşitliği raporlanır. Sadece JSON ve toolchain raporu artifact olur, PGO EXE dağıtılmaz. Normal Windows paketleri ve main etkilenmez. Ölçüm sonucu henüz yok.
