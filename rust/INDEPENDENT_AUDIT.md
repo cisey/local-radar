@@ -49,3 +49,5 @@ Denetimde rust-migration dalının gerçek HEAD değerini ayrıca kaydedin.
 - Telegram CI 49760293748 ve Windows paket 49760294284 başarılı. İndirilen ZIP 16980293646 CRC, SHA256 ve x64 PE başlıkları doğrulandı, EXE çalıştırılmadı. Yeni paketlerde Cargo.lock, bağımlılık ağacı ve doğrulama raporu hedefleniyor. Depoda Cargo.lock henüz yok, yeni CI çıktısı alınmadan tekrarlanabilirlik veya güvenlik kabulü verilmeyecek.
 
 - Cargo.lock import kaynağı: Linux CI 49762133583, artifact 16982045765, SHA256 7f4f2db4d830d21903591e4301058ebef6c5b13c371fae7129575ca609d50a72. RustSec --deny warnings, JSON raporu hedefleniyor. Denetim sonucu bekleniyor.
+
+- İlk Cargo.lock import başarısız: shallow checkout HEAD^ bulunamadı. Güvenlik kontrolü aynı doğrulanmış artefaktı kullanırsa tracked_lock=false olarak raporlanır. Depoya commit edilmesi ve --locked doğrulaması ayrı kabul koşullarıdır.
