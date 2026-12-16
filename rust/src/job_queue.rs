@@ -2,7 +2,7 @@
 use crate::{capture_bridge,legacy_import,native_capture,storage};
 use serde::{Deserialize,Serialize};
 use serde_json::Value;
-use std::{collections::HashSet,path::{Path,PathBuf}};
+use std::{collections::{HashMap,HashSet},path::{Path,PathBuf},sync::Arc};
 
 #[derive(Debug,Default,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
@@ -248,20 +248,28 @@ pub struct FrozenQueue{
     jobs:Vec<FrozenJob>,
     preview:Vec<String>,
 }
-struct FrozenInput{path:PathBuf,canonical:PathBuf,bytes:Vec<u8>}
+type SnapshotCache=HashMap<PathBuf,Arc<[u8]>>;
+struct FrozenInput{path:PathBuf,canonical:PathBuf,bytes:Arc<[u8]>}
 impl FrozenInput{
-    fn new(path:&Path,remaining:&mut usize)->Result<Self,Box<dyn std::error::Error>>{
+    fn new(path:&Path,remaining:&mut usize,cache:&mut SnapshotCache)->Result<Self,Box<dyn std::error::Error>>{
         if !path.is_absolute()||!path.is_file(){return Err("scheduled input must be an existing absolute file".into());}
         let canonical=path.canonicalize()?;
-        let bytes=bounded_read(path,*remaining)?;
-        *remaining-=bytes.len();
+        let bytes=if let Some(existing)=cache.get(&canonical){
+            if bounded_read(path,existing.len())?.as_slice()!=existing.as_ref(){return Err("shared scheduled dependency changed during review".into());}
+            Arc::clone(existing)
+        }else{
+            let data:Arc<[u8]>=bounded_read(path,*remaining)?.into();
+            *remaining-=data.len();
+            cache.insert(canonical.clone(),Arc::clone(&data));
+            data
+        };
         Ok(Self{path:path.to_owned(),canonical,bytes})
     }
     fn json(&self)->Result<Value,Box<dyn std::error::Error>>{
         Ok(serde_json::from_str(std::str::from_utf8(&self.bytes)?.trim_start_matches('\u{feff}'))?)
     }
     fn verify(&self)->Result<(),Box<dyn std::error::Error>>{
-        if self.path.canonicalize()?!=self.canonical||bounded_read(&self.path,self.bytes.len())?!=self.bytes{
+        if self.path.canonicalize()?!=self.canonical||bounded_read(&self.path,self.bytes.len())?.as_slice()!=self.bytes.as_ref(){
             return Err("reviewed input dependency changed; review again".into());
         }
         Ok(())
@@ -316,7 +324,9 @@ impl FrozenJob{
 fn bounded_read(path:&Path,remaining:usize)->Result<Vec<u8>,Box<dyn std::error::Error>>{
     use std::io::Read;
     let mut bytes=Vec::new();
-    std::fs::File::open(path)?.take(remaining as u64+1).read_to_end(&mut bytes)?;
+    let file=std::fs::File::open(path)?;
+    if !file.metadata()?.is_file(){return Err("scheduled input must be a regular file".into());}
+    file.take(remaining as u64+1).read_to_end(&mut bytes)?;
     if bytes.len()>remaining{return Err("queue request snapshot limit exceeded".into());}
     Ok(bytes)
 }
@@ -346,6 +356,8 @@ impl FrozenQueue{
         if request.jobs.is_empty()||request.jobs.len()>1000{return Err("invalid queue size".into());}
         let mut remaining=16*1024*1024;
         let mut import_remaining=64*1024*1024;
+        let mut shared=SnapshotCache::new();
+        let mut shared_import=SnapshotCache::new();
         let mut jobs=Vec::new();
         let mut preview=Vec::new();
         let mut searches=0usize;
@@ -382,15 +394,15 @@ impl FrozenQueue{
                 if let Some(path)=&req.log_path{destinations.push(FrozenDestination::new(path)?);}
                 if let Some(fixture)=&req.fixture{
                     for path in [&req.python,&req.bridge_script,&req.capture_config,fixture]{
-                        inputs.push(FrozenInput::new(path,&mut remaining)?);
+                        inputs.push(FrozenInput::new(path,&mut remaining,&mut shared)?);
                     }
                     preview.push(format!("{} · çevrimdışı Python fixture · {}",job.id,fixture.display()));
                 }else{
                     let root=req.bridge_script.parent().and_then(Path::parent).and_then(Path::parent).ok_or("missing hybrid source root")?;
                     if root.join(HYBRID_FILES[0]).canonicalize()?!=req.bridge_script.canonicalize()?{return Err("select the Local Radar bridge source".into());}
-                    inputs.push(FrozenInput::new(&req.python,&mut remaining)?);
-                    for relative in HYBRID_FILES{inputs.push(FrozenInput::new(&root.join(relative),&mut remaining)?);}
-                    let config=FrozenInput::new(&req.capture_config,&mut remaining)?;
+                    inputs.push(FrozenInput::new(&req.python,&mut remaining,&mut shared)?);
+                    for relative in HYBRID_FILES{inputs.push(FrozenInput::new(&root.join(relative),&mut remaining,&mut shared)?);}
+                    let config=FrozenInput::new(&req.capture_config,&mut remaining,&mut shared)?;
                     let plan=hybrid_plan(&config.json()?)?;
                     if plan.is_empty(){return Err("empty hybrid plan".into());}
                     searches=searches.checked_add(plan.len()).ok_or("queue search count overflow")?;
@@ -410,12 +422,12 @@ impl FrozenQueue{
                 }
                 destinations.push(FrozenDestination::new(&req.bundle.output_dir)?);
                 crate::civil_date::Date::parse(&req.bundle.today)?;
-                let raw=FrozenInput::new(&req.raw_path,&mut import_remaining)?;
+                let raw=FrozenInput::new(&req.raw_path,&mut import_remaining,&mut shared_import)?;
                 let count=legacy_import::raw_cards(raw.json()?)?.len();
                 inputs.push(raw);
                 preview.push(format!("{} · offline · {} · {} tekil ham bağlantı",job.id,req.raw_path.display(),count));
                 if let Some(manual)=&req.manual_path{
-                    let snapshot=FrozenInput::new(manual,&mut import_remaining)?;
+                    let snapshot=FrozenInput::new(manual,&mut import_remaining,&mut shared_import)?;
                     if !snapshot.json()?.is_array(){return Err("scheduled manual input must be an array".into());}
                     inputs.push(snapshot);
                     preview.push(format!("Manuel: {}",manual.display()));
@@ -606,6 +618,28 @@ mod tests{
         std::fs::write(&config,&config_bytes).unwrap();
         assert!(review.verify().is_ok());
         assert!(!p.join("capture").exists()&&!p.join("state.json").exists()&&!p.join("out").exists());
+    }
+
+    #[test]
+    fn shared_dependencies_use_one_snapshot_without_weakening_mutation_checks(){
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("dependency.json");
+        std::fs::write(&path,b"12345678").unwrap();
+        let mut remaining=8;
+        let mut cache=SnapshotCache::new();
+        let first=FrozenInput::new(&path,&mut remaining,&mut cache).unwrap();
+        assert_eq!(remaining,0);
+        let second=FrozenInput::new(&path,&mut remaining,&mut cache).unwrap();
+        assert!(Arc::ptr_eq(&first.bytes,&second.bytes));
+        assert_eq!(remaining,0);
+        std::fs::write(&path,b"87654321").unwrap();
+        assert!(FrozenInput::new(&path,&mut remaining,&mut cache).is_err());
+        assert!(first.verify().is_err()&&second.verify().is_err());
+        let other=dir.path().join("other.json");
+        std::fs::write(other.clone(),b"1").unwrap();
+        assert!(FrozenInput::new(&other,&mut remaining,&mut cache).is_err());
+        std::fs::write(&path,b"12345678").unwrap();
+        assert!(first.verify().is_ok()&&second.verify().is_ok());
     }
 
 }
