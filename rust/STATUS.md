@@ -36,3 +36,5 @@ Cargo.lock depoya sabitlendi (7f5017b3df15d31aa95791120865f386ab87bcb9); geçici
 RustSec 49763731064: 0 açık, 5 bakım uyarısı, katı kontrol başarısız. Ayar kaybı ve kuyruk yolu çakışması korumaları eklendi (CI bekliyor).
 
 Adaptif chain CLI: 1–5 tamamlanmış aşama, sonraki planın çevrimdışı üretimi ve toplam kapsam sayacı (CI bekliyor); GUI iki aşamalı, otomatik canlı tarama yok.
+
+Tracked lock Windows/Linux CI 49763730836 başarılı. RustSec hedef bağımlılık grafikleri eklendi; strict başarısızlığı değişmedi.

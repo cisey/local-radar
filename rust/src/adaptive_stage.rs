@@ -122,7 +122,7 @@ pub fn chain(req:ChainRequest)->Result<ChainPlan,Error>{
         completed_searches+=plan.searches.len();
         if completed_searches>MAX_STAGES*CAP{return Err("chain budget exceeded".into());}
         stages.push(StageEvidence{stage:index+1,searches:plan.searches.len(),cards:state.cards.len()});
-        all_links.extend(state.cards.into_keys());
+        all_links.extend(state.cards.keys().cloned());
         let mut next=next_from_seen(&req.seed,&plan,state.observations,&mut existing)?;
         if index+1<req.workspaces.len(){
             if next.searches.is_empty(){return Err("next workspace cannot follow stopped or over-budget plan".into());}

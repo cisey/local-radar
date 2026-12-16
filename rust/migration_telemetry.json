@@ -125,7 +125,7 @@
     "adaptive_chain_offline"
   ],
   "verification": {
-    "status": "adaptive_chain_and_integrity_ci_pending",
+    "status": "integrity_chain_and_target_graph_ci_pending",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -211,7 +211,7 @@
       "actual_pc_test": false
     },
     "latest_full_ci": {
-      "run": 49762133583,
+      "run": 49763730836,
       "linux": "success",
       "windows": "success"
     },

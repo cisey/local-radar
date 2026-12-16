@@ -135,7 +135,11 @@ fn protect_queue_paths(req:&Request)->Result<(),Box<dyn std::error::Error>>{
     let stop=req.stop_file.as_ref().map(|p|path_identity(p)).transpose()?;
     if state==lock||stop.as_ref().is_some_and(|p|*p==state||*p==lock){return Err("queue state/lock/stop path collision".into());}
     for job in &req.jobs{
-        let input=path_identity(&job.request)?;
+        let input=match path_identity(&job.request){
+            Ok(path)=>path,
+            Err(e) if !job.request.exists()&&e.downcast_ref::<std::io::Error>().is_some_and(|e|e.kind()==std::io::ErrorKind::NotFound)=>continue,
+            Err(e)=>return Err(e),
+        };
         if input==state||input==lock||stop.as_ref()==Some(&input){return Err("queue state or sidecar aliases job request".into());}
     }
     // Refuse symlink or directory destinations; no arbitrary sidecar deletion.

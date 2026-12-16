@@ -26,6 +26,12 @@ jobs:
           cp rust/Cargo.lock rust-security/
           rustc --version > rust-security/toolchain.txt
           echo 'tracked_lock=true' >> rust-security/toolchain.txt
+      - name: Record target dependency graphs (not an audit exemption)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo tree --locked --manifest-path rust/Cargo.toml --target x86_64-pc-windows-msvc --features desktop --prefix none --format '{p}' > rust-security/windows-desktop-tree.txt
+          cargo tree --locked --manifest-path rust/Cargo.toml --target x86_64-unknown-linux-gnu --prefix none --format '{p}' > rust-security/linux-cli-tree.txt
       - name: Install RustSec cargo-audit
         run: cargo install cargo-audit --locked --version 0.23.0
       - name: Audit locked dependency graph (warnings are failures)
@@ -34,6 +40,30 @@ jobs:
           set -euo pipefail
           cargo audit --version >> rust-security/toolchain.txt
           cargo audit --file rust/Cargo.lock --deny warnings --json > rust-security/audit.json
+      - name: Report advisory reachability by target
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re
+          root=pathlib.Path("rust-security")
+          audit=root/"audit.json"
+          if not audit.is_file():
+              raise SystemExit("audit report missing; no reachability claim")
+          report=json.loads(audit.read_text())
+          warnings=[item for values in report.get("warnings",{}).values() for item in values]
+          vulns=report.get("vulnerabilities",{}).get("list",[])
+          graphs={}
+          for name in ("windows-desktop","linux-cli"):
+              lines=(root/(name+"-tree.txt")).read_text().splitlines()
+              graphs[name]={m.groups() for line in lines if (m:=re.match(r"^([^ ]+) v([^ ]+)",line))}
+          results=[]
+          for item in warnings+vulns:
+              p=item["package"]
+              results.append({"advisory":item["advisory"]["id"],"package":p["name"],"version":p["version"],
+                  "in_tree":{name:(p["name"],p["version"]) in packages for name,packages in graphs.items()}})
+          (root/"target-reachability.json").write_text(json.dumps({"scope":"cargo tree target graph only; strict all-target audit unchanged","results":results},indent=2)+"\n")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
