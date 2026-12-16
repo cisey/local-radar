@@ -80,6 +80,19 @@ impl Index{
         }
         best.map(|(i,d,_)|(&self.districts[i],d))
     }
+    /// Report all candidates within the numerical tolerance of the selected
+    /// distance. This is diagnostic only; it does not change the assignment.
+    fn near_ties(&self,p:Point,selected:f64)->Vec<(&District,f64)>{
+        let limit=selected+0.01;
+        let mut result=Vec::new();
+        for (index,bounds) in self.bounds.iter().enumerate(){
+            if bounds.lower(p)>limit+1e-7{continue;}
+            let d=&self.districts[index];
+            let distance=d.polygons.iter().map(|poly|district::polygon_distance(p,poly)).fold(f64::INFINITY,f64::min);
+            if distance<=limit{result.push((d,distance));}
+        }
+        result
+    }
 }
 fn crosses(r:&[Point],lat:f64,out:&mut Vec<f64>){
     for w in r.windows(2){
@@ -122,12 +135,17 @@ pub struct Request{
     #[serde(default)] pub site_names:BTreeMap<String,Vec<String>>,
 }
 #[derive(Debug,Serialize)]
+pub struct BoundaryCandidate{
+    pub province:String,pub district:String,pub distance_m:f64,
+}
+#[derive(Debug,Serialize)]
 pub struct Row{
     pub index:usize,pub name:String,pub assignment:Option<Assignment>,
     pub source_province:Option<String>,pub source_district:Option<String>,
     pub comparison:&'static str,
     pub boundary_distance_m:Option<f64>,
     pub review_reason:Option<&'static str>,
+    pub boundary_candidates:Vec<BoundaryCandidate>,
 }
 #[derive(Debug,Serialize)]
 pub struct Report{pub provinces:usize,pub districts:usize,pub counts:BTreeMap<String,usize>,pub comparison_counts:BTreeMap<String,usize>,pub rows:Vec<Row>}
@@ -184,8 +202,17 @@ pub fn audit(req:Request)->Result<Report,Error>{
             else if (m-250.0).abs()<=0.01||(m-1000.0).abs()<=0.01{Some("within_1cm_of_distance_threshold")}
             else{None}
         });
+        let display_names=|d:&District|{
+            site.get(&district::ilce_anahtar(&d.province,&d.district)).cloned().unwrap_or_else(||(province_names.get(&district::fold(&d.province)).cloned().unwrap_or_else(||d.province.clone()),d.district.clone()))
+        };
+        let boundary_candidates=if let (Some(_),Some((_,m)),Some(p))=(review_reason,nearest,point){
+            index.near_ties(p,m).into_iter().map(|(d,distance_m)|{
+                let (province,district)=display_names(d);
+                BoundaryCandidate{province,district,distance_m}
+            }).collect()
+        }else{Vec::new()};
         let assignment=nearest.map(|(d,m)|{
-            let (province,district)=site.get(&district::ilce_anahtar(&d.province,&d.district)).cloned().unwrap_or_else(||(province_names.get(&district::fold(&d.province)).cloned().unwrap_or_else(||d.province.clone()),d.district.clone()));
+            let (province,district)=display_names(d);
             Assignment{province,district,distance_m:m,category:if m==0.0{"ic"}else if m<=250.0{"yakin"}else if m<=1000.0{"orta"}else{"uzak"}}
         });
         *counts.entry(assignment.as_ref().map_or("koordinat_yok",|a|a.category).to_owned()).or_default()+=1;
@@ -193,7 +220,7 @@ pub fn audit(req:Request)->Result<Report,Error>{
         let source_district=label(&r["İlçe"]).or_else(||label(&r["c"]));
         let comparison=compare_source(source_province.as_deref(),source_district.as_deref(),assignment.as_ref(),review_reason);
         *comparison_counts.entry(comparison.to_owned()).or_default()+=1;
-        rows.push(Row{index:i,name:r.get("Yer").unwrap_or(&r["n"]).as_str().unwrap_or("").to_owned(),assignment,source_province,source_district,comparison,boundary_distance_m,review_reason});
+        rows.push(Row{index:i,name:r.get("Yer").unwrap_or(&r["n"]).as_str().unwrap_or("").to_owned(),assignment,source_province,source_district,comparison,boundary_distance_m,review_reason,boundary_candidates});
     }
     Ok(Report{provinces:provinces.districts.len(),districts:index.districts.len(),counts,comparison_counts,rows})
 }
