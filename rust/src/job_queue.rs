@@ -348,7 +348,7 @@ impl FrozenQueue{
         let mut import_remaining=64*1024*1024;
         let mut jobs=Vec::new();
         let mut preview=Vec::new();
-        let mut searches=0;
+        let mut searches=0usize;
         let mut ids=HashSet::new();
         if !request.state_file.is_absolute()||request.jobs.iter().any(|j|j.id.trim().is_empty()||!ids.insert(j.id.clone())||!j.request.is_absolute()){
             return Err("scheduled queue requires unique IDs and absolute paths".into());
@@ -367,9 +367,8 @@ impl FrozenQueue{
                 if req.resume||req.manual_path.is_some(){return Err("scheduled native jobs must be fresh and have no external manual file".into());}
                 destinations.push(FrozenDestination::new(&req.workspace)?);
                 destinations.push(FrozenDestination::new(&req.bundle.output_dir)?);
-                searches+=req.searches.len();
-                if searches>100{return Err("scheduled native queue limited to 100 searches in total".into());}
-                preview.push(format!("{} · {} · {} · {}",job.id,req.browser,req.endpoint,req.workspace.display()));
+                searches=searches.checked_add(req.searches.len()).ok_or("queue search count overflow")?;
+                preview.push(format!("{} · {} arama · {} · {} · {}",job.id,req.searches.len(),req.browser,req.endpoint,req.workspace.display()));
                 preview.extend(req.searches.iter().map(|s|s.url.clone()));
             }else if native&&job.kind==Kind::Capture{
                 let req:capture_bridge::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
@@ -394,8 +393,7 @@ impl FrozenQueue{
                     let config=FrozenInput::new(&req.capture_config,&mut remaining)?;
                     let plan=hybrid_plan(&config.json()?)?;
                     if plan.is_empty(){return Err("empty hybrid plan".into());}
-                    searches+=plan.len();
-                    if searches>100{return Err("scheduled native/hybrid queue limited to 100 searches in total".into());}
+                    searches=searches.checked_add(plan.len()).ok_or("queue search count overflow")?;
                     hybrid_limit=Some(plan.len());
                     inputs.push(config);
                     preview.push(format!("{} · CANLI Python · sabit grid · {} arama · kaynak snapshot",job.id,plan.len()));
@@ -426,6 +424,7 @@ impl FrozenQueue{
             }else{return Err("unsupported scheduled job".into());}
             jobs.push(FrozenJob{bytes:data,inputs,destinations,hybrid_limit});
         }
+        preview.insert(0,format!("Toplam planlanan canlı arama: {searches}"));
         let queue=Self{request,jobs,preview};
         queue.protect_destinations()?;
         Ok(queue)
@@ -577,7 +576,7 @@ mod tests{
         let python=p.join("python.exe");
         std::fs::write(&python,b"not executed").unwrap();
         let config=p.join("config.json");
-        let valid=json!({"areas":[[37.01,37.79,0.1,null]],"categories":["kafe"],"fixed_grid":true,"split":false,"cell_km":2.0});
+        let valid=json!({"areas":[[37.01,37.79,4.0,null]],"categories":["kafe","restoran","pastane"],"fixed_grid":true,"split":false,"cell_km":0.5});
         let config_bytes=serde_json::to_vec(&valid).unwrap();
         std::fs::write(&config,&config_bytes).unwrap();
         let mut bundle:Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
@@ -588,7 +587,10 @@ mod tests{
         let review=FrozenQueue::review_native(req.clone()).unwrap();
         assert!(!review.request().allow_live);
         assert!(review.preview().iter().any(|line|line.contains("CANLI Python")));
-        assert_eq!(review.jobs[0].hybrid_limit,Some(hybrid_plan(&valid).unwrap().len()));
+        let expected=hybrid_plan(&valid).unwrap().len();
+        assert!(expected>100);
+        assert_eq!(review.jobs[0].hybrid_limit,Some(expected));
+        assert_eq!(review.preview()[0],format!("Toplam planlanan canlı arama: {expected}"));
         assert!(review.jobs[0].hybrid(std::str::from_utf8(&review.jobs[0].bytes).unwrap(),false).is_err());
         let changed=source.join("local_radar/scraper.py");
         let original=std::fs::read(&changed).unwrap();

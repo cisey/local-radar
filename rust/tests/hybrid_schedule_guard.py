@@ -13,9 +13,9 @@ spec.loader.exec_module(bridge)
 from local_radar import scraper
 from local_radar.geo import arama_sayisi_tahmini
 
-config={"areas":[[37.01,37.79,0.1,None]],"categories":["kafe"],"fixed_grid":True,"split":False,"cell_km":2.0,"_resume":False}
-count=arama_sayisi_tahmini(config["areas"],1,2.0)
-assert 1<=count<=100
+config={"areas":[[37.01,37.79,4.0,None]],"categories":["kafe","restoran","pastane"],"fixed_grid":True,"split":False,"cell_km":0.5,"_resume":False}
+count=arama_sayisi_tahmini(config["areas"],len(config["categories"]),config["cell_km"])
+assert count>100
 assert bridge.scheduled_count(config,count)==count
 for change in ({"split":True},{"fixed_grid":False},{"categories":["kafe","kafe"]},{"cell_km":0.01}):
     try:

@@ -635,7 +635,7 @@ mod windows_app{
                                     if ui.button("Yoğunluk karar raporunu aç").clicked(){if let Err(e)=open_local(path){self.status=e;}}
                                 }
                             });
-                            ui.label("En fazla 100 arama; önce planı inceleyin. Hazırlama tarama başlatmaz.");
+                            ui.label("Arama sayısı alan, hücre ve kelimelere göre belirlenir; önce planı inceleyin. Hazırlama tarama başlatmaz.");
                             if ui.button("Native istek seç").clicked(){
                                 if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_native(&path);}
                             }
@@ -773,7 +773,7 @@ mod windows_app{
                                 ui.label("Ekran kapanabilir. Elle uyku, kapak kapatma ve güç kesintisi engellenmez.");
                                 if ui.button("Kuyruğu başlat / devam et").clicked(){self.start_queue();}
                                 ui.label("Tek seferlik zamanlama (Türkiye saati, gg.aa.yyyy SS:dd)");
-                                ui.label("Python: çevrimdışı fixture veya sınırlı sabit grid canlı plan (toplam en fazla 100 arama). Devam ve manuel kayıt zamanlanamaz.");
+                                ui.label("Python: çevrimdışı fixture veya sabit grid canlı plan. Toplam arama sayısını inceleyin. Devam ve manuel kayıt zamanlanamaz.");
                                 ui.text_edit_singleline(&mut self.schedule_time);
                                 if ui.button("Çevrimdışı kuyruğu planla").clicked(){self.schedule_queue();}
                                 if ui.button("Native / Python kuyruk planını incele").clicked(){self.review_native_schedule();}

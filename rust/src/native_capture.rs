@@ -24,8 +24,9 @@ pub fn plan(req:PlanRequest)->Result<Vec<Search>,Error>{
     if req.keywords.is_empty()||req.keywords.len()>20||req.keywords.iter().any(|s|s.trim().is_empty()||s.len()>200){return Err("invalid keywords".into());}
     if !req.cell_km.is_finite()||!(0.2..=20.0).contains(&req.cell_km){return Err("invalid cell width".into());}
     let cells=grid::sabit_izgara_hucreleri(&req.areas,req.cell_km)?;
-    if cells.len().saturating_mul(req.keywords.len())>100{return Err("native preview supports at most 100 explicitly planned searches".into());}
+    let count=cells.len().checked_mul(req.keywords.len()).ok_or("search count overflow")?;
     let mut out=Vec::new();
+    out.try_reserve_exact(count)?;
     for (i,c) in cells.iter().enumerate(){
         for (j,k) in req.keywords.iter().enumerate(){
             let mut url=Url::parse("https://www.google.com/maps/search/")?;
@@ -192,7 +193,9 @@ pub(crate) fn validate_desktop_request(req:Request)->Result<Request,Error>{
     if !req.workspace.is_absolute()||!req.bundle.output_dir.is_absolute()||req.bundle.output_dir.exists(){return Err("new absolute output path and absolute workspace required".into());}
     if req.resume!=req.workspace.is_dir(){return Err("workspace must be new, or exist in resume mode".into());}
     if req.manual_path.as_ref().is_some_and(|p|!p.is_absolute()||!p.is_file()){return Err("invalid manual file".into());}
-    if req.searches.is_empty()||req.searches.len()>100||req.searches.iter().any(|s|s.id.is_empty()||!valid_url(&s.url)){return Err("invalid native search list".into());}
+    if req.searches.is_empty()||req.searches.iter().any(|s|s.id.is_empty()||!valid_url(&s.url)){return Err("invalid native search list".into());}
+    let mut ids=std::collections::HashSet::new();
+    if req.searches.iter().any(|s|!ids.insert(&s.id)){return Err("duplicate search IDs".into());}
     if req.resume{
         if req.workspace.join(".native.lock").exists(){return Err("workspace is locked; inspect the active process first".into());}
         if req.workspace.join("capture.json").exists(){return Err("completed capture exists; use import-bundle".into());}
@@ -295,7 +298,7 @@ pub fn recover(req:RecoveryRequest)->Result<RecoverySummary,Error>{
 }
 fn run_inner(req:Request,clear_stop:bool)->Result<bundle::Summary,Error>{
     if !req.allow_live{return Err("native scan requires explicit allow_live=true".into());}
-    if req.searches.is_empty()||req.searches.len()>100||req.searches.iter().any(|s|s.id.is_empty()||!valid_url(&s.url)){return Err("invalid native search list".into());}
+    if req.searches.is_empty()||req.searches.iter().any(|s|s.id.is_empty()||!valid_url(&s.url)){return Err("invalid native search list".into());}
     let mut ids=std::collections::HashSet::new();
     if req.searches.iter().any(|s|!ids.insert(&s.id)){return Err("duplicate search IDs".into());}
     if req.bundle.output_dir.exists(){return Err("output directory already exists".into());}
@@ -326,8 +329,9 @@ fn run_inner(req:Request,clear_stop:bool)->Result<bundle::Summary,Error>{
     if state.completed.len()!=req.searches.len(){
         if driver_status(&req.endpoint)?["ready"].as_bool()!=Some(true){return Err("local WebDriver is not ready".into());}
         driver.start(&req.browser)?;
+        let completed:std::collections::HashSet<_>=state.completed.iter().cloned().collect();
         for search in &req.searches{
-            if state.completed.contains(&search.id){continue;}
+            if completed.contains(&search.id){continue;}
             let cards=collect(&driver,&req.workspace,&search.url)?;
             state.observations.insert(search.id.clone(),cards.keys().cloned().collect());
             state.cards.extend(cards);
@@ -433,4 +437,16 @@ mod tests{
         let searches=plan(PlanRequest{areas:vec![(37.01,37.79,0.3,None)],keywords:vec!["çiğ köfte".into()],cell_km:1.0}).unwrap();
         assert!(!searches.is_empty());assert!(searches.iter().all(|s|valid_url(&s.url)&&s.url.contains("%C3%A7i%C4%9F")));
     }
+    #[test]
+    fn fixed_plan_accepts_more_than_one_hundred_searches(){
+        let areas=vec![(37.01,37.79,4.0,None)];
+        let keywords=vec!["kafe".into(),"restoran".into(),"pastane".into()];
+        let expected=grid::sabit_izgara_hucreleri(&areas,0.5).unwrap().len()*keywords.len();
+        assert!(expected>100);
+        let searches=plan(PlanRequest{areas,keywords,cell_km:0.5}).unwrap();
+        assert_eq!(searches.len(),expected);
+        assert_eq!(searches.iter().map(|s|&s.id).collect::<std::collections::HashSet<_>>().len(),expected);
+        assert!(searches.iter().all(|s|valid_url(&s.url)));
+    }
+
 }

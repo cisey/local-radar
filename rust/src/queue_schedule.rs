@@ -293,4 +293,29 @@ mod tests{
         assert!(!req.state_file.exists());
     }
 
+    #[test]
+    fn scheduled_native_queue_accepts_large_explicit_plan_without_launching(){
+        let dir=tempfile::tempdir().unwrap();
+        let searches:Vec<_>=(0..250).map(|i|serde_json::json!({"id":format!("search-{i}"),"url":format!("https://www.google.com/maps/search/cafe-{i}")})).collect();
+        let mut jobs=Vec::new();
+        for name in ["first","second"]{
+            let mut bundle:serde_json::Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
+            bundle["output_dir"]=serde_json::json!(dir.path().join(format!("{name}-out")));
+            let file=dir.path().join(format!("{name}.json"));
+            let value=serde_json::json!({"endpoint":"http://127.0.0.1:1/","browser":"chrome","workspace":dir.path().join(format!("{name}-work")),"searches":searches,"allow_live":true,"bundle":bundle});
+            std::fs::write(&file,serde_json::to_vec(&value).unwrap()).unwrap();
+            jobs.push(Job{id:name.into(),request:file,kind:Kind::Native});
+        }
+        let req=Request{jobs,state_file:dir.path().join("state.json"),retry_failed:false,allow_live:false,stop_file:None};
+        let review=FrozenQueue::review_native(req.clone()).unwrap();
+        assert_eq!(review.preview()[0],"Toplam planlanan canlı arama: 500");
+        assert_eq!(review.preview().iter().filter(|s|s.starts_with("https://")).count(),500);
+        assert!(!review.request().allow_live);
+        let scheduled=Schedule::new_native(review,true,false,"17.12.2026 00:00",now()).unwrap();
+        let frozen=scheduled.into_frozen(now()+Duration::from_secs(3600)).unwrap();
+        assert!(frozen.request().allow_live);
+        assert!(!req.state_file.exists());
+        assert!(!dir.path().join("first-work").exists());
+    }
+
 }

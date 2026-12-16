@@ -49,7 +49,7 @@ def validate_cards(cards):
 def scheduled_count(config, limit):
     """Offline preflight; no browser imports or network calls."""
     from local_radar.geo import arama_sayisi_tahmini
-    if type(limit) is not int or not 1 <= limit <= 100:
+    if type(limit) is not int or limit < 1:
         raise ValueError("invalid scheduled search limit")
     if config.get("fixed_grid") is not True or config.get("split") is not False:
         raise ValueError("scheduled hybrid requires fixed grid without splitting")

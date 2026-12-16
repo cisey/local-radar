@@ -54,7 +54,7 @@ pub fn run(req:Request)->Result<bundle::Summary,Box<dyn std::error::Error>>{
 /// Only the reviewed queue can supply this bound. The Python helper checks it
 /// independently before opening a browser and at every search.
 pub(crate) fn run_scheduled(req:Request,limit:usize)->Result<bundle::Summary,Box<dyn std::error::Error>>{
-    if !req.allow_live||req.fixture.is_some()||req.resume||limit==0||limit>100{return Err("invalid scheduled hybrid request".into());}
+    if !req.allow_live||req.fixture.is_some()||req.resume||limit==0{return Err("invalid scheduled hybrid request".into());}
     run_inner(req,Some(limit))
 }
 fn run_inner(req:Request,limit:Option<usize>)->Result<bundle::Summary,Box<dyn std::error::Error>>{
