@@ -354,8 +354,7 @@ mod windows_app{
                 // No display, explicit-sleep override or power-plan changes.
                 let result=(||->Result<job_queue::State,String>{
                     let _awake=if keep_awake{
-                        Some(keepawake::Builder::default().idle(true).display(false).sleep(false)
-                            .reason("Local Radar queue").create()
+                        Some(local_radar_windows_idle::IdleGuard::acquire()
                             .map_err(|e|format!("Uyku engelleme başlatılamadı; kuyruk çalıştırılmadı: {e}"))?)
                     }else{None};
                     job()
