@@ -318,6 +318,78 @@ fn run_inner(req:Request,clear_stop:bool)->Result<bundle::Summary,Error>{
     legacy_import::run(legacy_import::Request{raw_path:raw,manual_path:req.manual_path,bundle:req.bundle})
 }
 
+
+const DETAILS:&str=include_str!("browser/details.js");
+#[derive(Debug,Deserialize)]
+pub struct DetailCaptureRequest{
+    pub endpoint:String,pub browser:String,pub workspace:PathBuf,pub links:Vec<String>,
+    #[serde(default)] pub allow_live:bool,
+}
+#[derive(Debug,Serialize)]
+pub struct DetailCaptureSummary{pub workspace:PathBuf,pub completed:usize,pub total:usize,pub with_detail:usize}
+fn detail_key(link:&str)->&str{link.split('?').next().unwrap_or("")}
+/// Explicit bounded detail capture. No search, automatic retries, or access bypass.
+/// A separate workspace preserves completed observations even if a later page fails.
+pub fn capture_details(req:DetailCaptureRequest)->Result<DetailCaptureSummary,Error>{
+    if !req.allow_live{return Err("detail capture requires explicit allow_live=true".into());}
+    if !matches!(req.browser.as_str(),"MicrosoftEdge"|"chrome"){return Err("unsupported browser".into());}
+    let mut unique=std::collections::HashSet::new();
+    if req.links.is_empty()||req.links.len()>20||req.links.iter().any(|s|s.len()>8192||!valid_card_link(s)||!unique.insert(detail_key(s))){
+        return Err("select 1–20 unique explicit place links".into());
+    }
+    let mut driver=Driver::new(&req.endpoint)?;
+    if !req.workspace.is_absolute()||req.workspace.exists(){return Err("new absolute detail workspace required".into());}
+    let parent=req.workspace.parent().ok_or("workspace parent missing")?;
+    if !parent.is_dir(){return Err("workspace parent missing".into());}
+    if driver_status(&req.endpoint)?["ready"].as_bool()!=Some(true){return Err("local WebDriver is not ready".into());}
+    std::fs::create_dir(&req.workspace)?;
+    let lock=req.workspace.join(".native.lock");
+    std::fs::OpenOptions::new().write(true).create_new(true).open(&lock)?;
+    let _lock=Lock(lock);
+    let result_path=req.workspace.join("details.json");
+    let mut rows=Vec::new();
+    let total=req.links.len();
+    let mut with_detail=0;
+    storage::atomic_write(&result_path,b"[]")?;
+    storage::atomic_write(&req.workspace.join("coverage.json"),&serde_json::to_vec_pretty(&json!({"total":total,"completed":0,"coverage_complete":false}))?)?;
+    stop(&req.workspace)?;
+    driver.start(&req.browser)?;
+    for link in req.links{
+        stop(&req.workspace)?;
+        driver.command(Method::POST,"url",Some(json!({"url":link})))?;
+        std::thread::sleep(Duration::from_millis(1500));
+        stop(&req.workspace)?;
+        driver.check()?;
+        let current=driver.command(Method::GET,"url",None)?;
+        let current=current.as_str().ok_or("missing current page URL")?;
+        if !valid_card_link(current)||detail_key(current)!=detail_key(&link){return Err("place page identity changed; stop and review".into());}
+        let v=driver.script(DETAILS)?;
+        if v["recognized"].as_bool()!=Some(true){return Err("unrecognized detail page; stop and review".into());}
+        let mut row=Map::new();
+        for field in ["Telefon","Web","Adres2"]{
+            let value=v[field].as_str().ok_or("invalid detail response")?.trim();
+            if value.len()>4096||value.chars().any(char::is_control){return Err("invalid detail field".into());}
+            if field=="Web"&&!value.is_empty()&&!Url::parse(value).is_ok_and(|u|matches!(u.scheme(),"http"|"https")&&u.host_str().is_some()&&u.username().is_empty()&&u.password().is_none()){
+                return Err("invalid website URL".into());
+            }
+            row.insert(field.into(),json!(value));
+        }
+        driver.check()?;
+        let after=driver.command(Method::GET,"url",None)?;
+        if after.as_str().is_none_or(|u|!valid_card_link(u)||detail_key(u)!=detail_key(&link)){return Err("place changed during collection".into());}
+        stop(&req.workspace)?;
+        if row.values().any(|v|v.as_str().is_some_and(|s|!s.is_empty())){with_detail+=1;}
+        row.insert("link".into(),json!(link));
+        let now=chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())+chrono::Duration::hours(3);
+        row.insert("Detay Tarihi".into(),json!(now.format("%d.%m.%Y").to_string()));
+        rows.push(Value::Object(row));
+        storage::atomic_write(&result_path,&serde_json::to_vec_pretty(&rows)?)?;
+        storage::atomic_write(&req.workspace.join("coverage.json"),&serde_json::to_vec_pretty(&json!({"total":total,"completed":rows.len(),"with_detail":with_detail,"coverage_complete":rows.len()==total}))?)?;
+    }
+    driver.close();
+    Ok(DetailCaptureSummary{workspace:req.workspace,completed:rows.len(),total,with_detail})
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;

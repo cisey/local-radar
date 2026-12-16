@@ -64,3 +64,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - 1 cm sayısal sınır/eşik belirsizliği raporda ayrı inceleme kategorisidir. Ham ilçe ve mesafe korunur; otomatik ilçe değişikliği yapılmaz. Bu tolerans gerçek koordinat doğruluğu değildir.
 
 - Yeni kuyruk: çıktı üst klasörünü seç, iş türünü seç, birden çok aynı türde istek JSON seç. Yeni queue.json dosyasını ve iş sırasını kontrol et. Kendiliğinden başlatmaz; canlı onay kapalı. Aktif worker varken duraklatma işareti kaldırılmamalı.
+
+- Native detay CLI yalnız açık onayla 1–20 bağlantı için kullanılabilir. Yeni mutlak workspace, yerel driver endpoint, browser, links, allow_live=true. Çıktı details.json / coverage.json. URL değişirse durur; eşleşmeyen sayfadan veri alınmaz. Gerçek PC denemesi henüz yok; otomatik test sadece localhost protokolü.
