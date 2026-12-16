@@ -68,6 +68,22 @@ pub fn driver_status(endpoint:&str)->Result<Value,Error>{
     let ready=value["ready"].as_bool().ok_or("invalid driver readiness")?;
     Ok(json!({"ready":ready,"message":value["message"].as_str().unwrap_or("")}))
 }
+#[derive(Debug,Serialize,Deserialize)]
+pub struct Progress{pub completed:usize,pub total:usize,pub cards:usize}
+/// A small display-only snapshot. The full checkpoint is authoritative.
+pub fn read_progress(workspace:&Path)->Result<Progress,Error>{
+    let p:Progress=serde_json::from_str(&std::fs::read_to_string(workspace.join("progress.json"))?)?;
+    if p.total==0||p.completed>p.total{return Err("invalid progress".into());}
+    Ok(p)
+}
+fn update_progress(workspace:&Path,state:&Checkpoint){
+    let progress=Progress{completed:state.completed.len(),total:state.searches.len(),cards:state.cards.len()};
+    if let Ok(bytes)=serde_json::to_vec(&progress){
+        if let Err(e)=storage::atomic_write(&workspace.join("progress.json"),&bytes){
+            eprintln!("progress snapshot: {e}");
+        }
+    }
+}
 struct Driver {client:Client,base:Url,session:Option<String>}
 impl Driver {
     fn new(endpoint:&str)->Result<Self,Error>{
@@ -197,7 +213,9 @@ pub fn run(req:Request)->Result<bundle::Summary,Error>{
         let state=Checkpoint{version:1,searches:req.searches.clone(),completed:Vec::new(),cards:Map::new()};
         save(&checkpoint,&state)?;state
     };
+    update_progress(&req.workspace,&state);
     if state.completed.len()!=req.searches.len(){
+        if driver_status(&req.endpoint)?["ready"].as_bool()!=Some(true){return Err("local WebDriver is not ready".into());}
         driver.start(&req.browser)?;
         for search in &req.searches{
             if state.completed.contains(&search.id){continue;}
@@ -205,6 +223,7 @@ pub fn run(req:Request)->Result<bundle::Summary,Error>{
             state.cards.extend(cards);
             state.completed.push(search.id.clone());
             save(&checkpoint,&state)?;
+            update_progress(&req.workspace,&state);
             eprintln!("native capture: {}/{} searches; {} cards",state.completed.len(),req.searches.len(),state.cards.len());
         }
         driver.close();

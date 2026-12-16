@@ -27,11 +27,12 @@ mod windows_app{
         capture_workspace:Option<PathBuf>,capture_log:Option<PathBuf>,
         native_request:Option<native_capture::Request>,native_approved:bool,native_active:bool,
         native_endpoint:String,native_browser:String,native_keywords:String,native_width:String,
+        driver_check:Option<Receiver<Result<String,String>>>,
         python:Option<PathBuf>,source:Option<PathBuf>,keywords:String,fixed_grid:bool,cell_width:String,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into()}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into()}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -48,6 +49,14 @@ mod windows_app{
             std::thread::spawn(move||{let _=tx.send(job());});
         }
         fn check(&mut self){
+            if let Some(rx)=&self.driver_check{
+                match rx.try_recv(){
+                    Ok(Ok(message))=>{self.status=message;self.driver_check=None;}
+                    Ok(Err(error))=>{self.status=format!("Sürücü hatası: {error}");self.driver_check=None;}
+                    Err(TryRecvError::Disconnected)=>{self.status="Sürücü kontrolü durdu.".into();self.driver_check=None;}
+                    Err(TryRecvError::Empty)=>{}
+                }
+            }
             let Some(rx)=&self.pending else{return};
             match rx.try_recv(){
                 Ok(Ok(summary))=>{self.status=format!("Tamamlandı: {} mekân. Okunamayan puan: {}.",summary.records,summary.unrated);self.last=Some(summary);self.pending=None;}
@@ -86,6 +95,19 @@ mod windows_app{
             self.start(move||capture_bridge::run(req).map_err(|e|e.to_string()));
             self.capture_workspace=Some(workspace);
             self.capture_log=Some(log);
+        }
+        fn check_driver(&mut self){
+            if self.driver_check.is_some(){return;}
+            let endpoint=self.native_endpoint.clone();
+            let (tx,rx)=mpsc::channel();
+            self.driver_check=Some(rx);
+            self.status="Yerel sürücü kontrol ediliyor…".into();
+            std::thread::spawn(move||{
+                let result=native_capture::driver_status(&endpoint).map(|v|{
+                    format!("Sürücü: {} · {}",if v["ready"].as_bool()==Some(true){"hazır"}else{"hazır değil"},v["message"].as_str().unwrap_or(""))
+                }).map_err(|e|e.to_string());
+                let _=tx.send(result);
+            });
         }
         fn prepare_native(&mut self){
             let result=(||{
@@ -139,7 +161,7 @@ mod windows_app{
             if self.pending.is_some() && ctx.input(|i|i.viewport().close_requested()) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             }
-            if self.pending.is_some(){ctx.request_repaint_after(Duration::from_millis(100));}
+            if self.pending.is_some()||self.driver_check.is_some(){ctx.request_repaint_after(Duration::from_millis(100));}
             egui::CentralPanel::default().show(ctx,|ui|{
                 egui::ScrollArea::vertical().show(ui,|ui|{
                     ui.heading("Local Radar · Rust");
@@ -235,6 +257,7 @@ mod windows_app{
                             });
                             ui.label("Yerel sürücü adresi");
                             ui.text_edit_singleline(&mut self.native_endpoint);
+                            if ui.add_enabled(self.driver_check.is_none(),egui::Button::new("Sürücü durumunu kontrol et")).clicked(){self.check_driver();}
                             ui.label("Arama kelimeleri (virgülle ayırın)");
                             ui.text_edit_singleline(&mut self.native_keywords);
                             ui.horizontal(|ui|{ui.label("Sabit hücre (km)");ui.text_edit_singleline(&mut self.native_width);});
@@ -256,7 +279,14 @@ mod windows_app{
                                 if ui.add_enabled(self.native_approved,egui::Button::new("Native taramayı başlat")).clicked(){self.start_native();}
                             }
                         });
-                        if self.pending.is_some()&&self.native_active&&ui.button("Native taramayı durdur").clicked(){self.request_stop();}
+                        if self.native_active{
+                            if let Some(workspace)=&self.capture_workspace{
+                                if let Ok(p)=native_capture::read_progress(workspace){
+                                    ui.add(egui::ProgressBar::new(p.completed as f32/p.total as f32).text(format!("{}/{} arama · {} kart",p.completed,p.total,p.cards)));
+                                }
+                            }
+                            if self.pending.is_some()&&ui.button("Native taramayı durdur").clicked(){self.request_stop();}
+                        }
                     });
                     ui.separator();
                     if self.pending.is_some(){ui.spinner();}

@@ -13,12 +13,16 @@ sample=json.loads((ROOT/"rust/examples/offline_request.json").read_text(encoding
 cards=sample["request"]["cards"]
 events=[]
 blocked=False
+ready=True
 class Driver(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
     def reply(self,value):
         data=json.dumps({"value":value}).encode()
         self.send_response(200);self.send_header("Content-Type","application/json")
         self.send_header("Content-Length",str(len(data)));self.end_headers();self.wfile.write(data)
+    def do_GET(self):
+        events.append(self.path)
+        self.reply({"ready":ready,"message":"test driver"} if self.path=="/status" else {"error":"unexpected command"})
     def do_POST(self):
         data=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         events.append(self.path)
@@ -45,7 +49,15 @@ try:
         def call():
             return subprocess.run([str(binary),"native-capture"],input=json.dumps(request),encoding="utf-8",capture_output=True,timeout=60)
         assert call().returncode!=0 and not events
+        status=json.loads(subprocess.check_output([str(binary),"driver-status"],input=json.dumps(request["endpoint"]),encoding="utf-8"))
+        assert status=={"ready":True,"message":"test driver"} and events==["/status"]
         request["allow_live"]=True
+        ready=False
+        result=call()
+        assert result.returncode!=0 and "/session" not in events
+        assert json.loads((p/"capture/progress.json").read_text())=={"completed":0,"total":1,"cards":0}
+        request["resume"]=True
+        ready=True
         blocked=True
         result=call()
         assert result.returncode!=0 and not (p/"output").exists()
@@ -60,6 +72,7 @@ try:
         assert (p/"output/places.xlsx").exists()
         assert events[-1]=="/session/test-123"
         assert json.loads((p/"capture/native-resume.json").read_text())["completed"]==["one"]
+        assert json.loads((p/"capture/progress.json").read_text())=={"completed":1,"total":1,"cards":2}
         before=len(events)
         assert call().returncode!=0 and len(events)==before
 finally:

@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "native_desktop_plan_builder",
+  "phase": "native_driver_preflight_progress",
   "ported": [
     "fold",
     "tr_title",
@@ -74,10 +74,12 @@
     "native_queue_mode",
     "native_cooperative_stop",
     "native_desktop_plan_builder",
-    "local_driver_status"
+    "local_driver_status",
+    "native_preflight",
+    "native_progress_snapshot"
   ],
   "verification": {
-    "status": "pending_native_desktop_plan_ci",
+    "status": "pending_native_preflight_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
