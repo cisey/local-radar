@@ -328,15 +328,20 @@ pub struct DetailCaptureRequest{
 #[derive(Debug,Serialize)]
 pub struct DetailCaptureSummary{pub workspace:PathBuf,pub completed:usize,pub total:usize,pub with_detail:usize}
 fn detail_key(link:&str)->&str{link.split('?').next().unwrap_or("")}
+/// Validate the exact list without contacting a browser.
+pub fn validate_detail_links(links:&[String])->Result<(),Error>{
+    let mut unique=std::collections::HashSet::new();
+    if links.is_empty()||links.len()>20||links.iter().any(|s|s.len()>8192||!valid_card_link(s)||!unique.insert(detail_key(s))){
+        return Err("select 1–20 unique explicit place links".into());
+    }
+    Ok(())
+}
 /// Explicit bounded detail capture. No search, automatic retries, or access bypass.
 /// A separate workspace preserves completed observations even if a later page fails.
 pub fn capture_details(req:DetailCaptureRequest)->Result<DetailCaptureSummary,Error>{
     if !req.allow_live{return Err("detail capture requires explicit allow_live=true".into());}
     if !matches!(req.browser.as_str(),"MicrosoftEdge"|"chrome"){return Err("unsupported browser".into());}
-    let mut unique=std::collections::HashSet::new();
-    if req.links.is_empty()||req.links.len()>20||req.links.iter().any(|s|s.len()>8192||!valid_card_link(s)||!unique.insert(detail_key(s))){
-        return Err("select 1–20 unique explicit place links".into());
-    }
+    validate_detail_links(&req.links)?;
     let mut driver=Driver::new(&req.endpoint)?;
     if !req.workspace.is_absolute()||req.workspace.exists(){return Err("new absolute detail workspace required".into());}
     let parent=req.workspace.parent().ok_or("workspace parent missing")?;

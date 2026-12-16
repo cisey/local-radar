@@ -37,10 +37,12 @@ mod windows_app{
         queue_schedule:Option<queue_schedule::Schedule>,schedule_time:String,queue_create_kind:job_queue::Kind,
         detail_records:Option<PathBuf>,detail_source:Option<PathBuf>,
         detail_pending:Option<Receiver<Result<detail_import::Summary,String>>>,detail_last:Option<detail_import::Summary>,
+        detail_links:String,detail_live_approval:Option<(String,String,String)>,
+        detail_capture_pending:Option<Receiver<Result<native_capture::DetailCaptureSummary,String>>>,detail_workspace:Option<PathBuf>,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,detail_records:None,detail_source:None,detail_pending:None,detail_last:None}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -84,7 +86,7 @@ mod windows_app{
             self.audit_boundaries=p.audit_boundaries.clone();
             self.audit_records=p.audit_records.clone();
             self.audit_site=p.audit_site.clone();
-            self.detail_records=p.detail_records.clone();self.detail_source=p.detail_source.clone();
+            self.detail_records=p.detail_records.clone();self.detail_source=p.detail_source.clone();self.detail_live_approval=None;
             self.live_request=None;self.native_request=None;self.live_approved=false;self.native_approved=false;self.native_resume_mode=false;self.queue_request=None;self.queue_live=false;self.queue_retry=false;
         }
         fn save_preferences(&mut self)->Result<(),String>{
@@ -98,7 +100,7 @@ mod windows_app{
             self.profile_loaded=Some(prefs);
             Ok(())
         }
-        fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()||self.queue_pending.is_some()||self.detail_pending.is_some()||self.queue_schedule.is_some()}
+        fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()||self.queue_pending.is_some()||self.detail_pending.is_some()||self.queue_schedule.is_some()||self.detail_capture_pending.is_some()}
         fn input(&self)->Result<Input,String>{
             Ok(Input{raw:self.raw.clone().unwrap_or_default(),manual:self.manual.clone(),
                 output:unique_dir(self.parent.as_deref().ok_or("Çıktı klasörü seçin.")?),
@@ -111,6 +113,17 @@ mod windows_app{
             std::thread::spawn(move||{let _=tx.send(job());});
         }
         fn check(&mut self){
+            if let Some(rx)=&self.detail_capture_pending{
+                match rx.try_recv(){
+                    Ok(Ok(summary))=>{
+                        self.status=format!("Detay taraması tamamlandı: {}/{} sayfa, {} detaylı kayıt.",summary.completed,summary.total,summary.with_detail);
+                        self.detail_capture_pending=None;
+                    }
+                    Ok(Err(e))=>{self.status=format!("Detay taraması durdu: {e}. Varsa kısmi dosyaları inceleyin.");self.detail_capture_pending=None;}
+                    Err(TryRecvError::Disconnected)=>{self.status="Detay taraması beklenmedik şekilde durdu.".into();self.detail_capture_pending=None;}
+                    Err(TryRecvError::Empty)=>{}
+                }
+            }
             if let Some(rx)=&self.detail_pending{
                 match rx.try_recv(){
                     Ok(Ok(summary))=>{self.status=format!("Detay raporu hazır: {} / {} kayıt güncellendi.",summary.updated,summary.records);self.detail_last=Some(summary);self.detail_pending=None;}
@@ -300,6 +313,23 @@ mod windows_app{
                     }
                 }
             }
+        }
+        fn detail_approval_key(&self)->(String,String,String){
+            (self.detail_links.clone(),self.native_endpoint.clone(),self.native_browser.clone())
+        }
+        fn start_detail_capture(&mut self){
+            let approved=self.detail_live_approval.take();
+            if approved.as_ref()!=Some(&self.detail_approval_key()){
+                self.status="Bağlantıları ve sürücüyü inceleyip tekrar onaylayın.".into();return;
+            }
+            let links:Vec<_>=self.detail_links.lines().map(str::trim).filter(|s|!s.is_empty()).map(str::to_owned).collect();
+            if let Err(e)=native_capture::validate_detail_links(&links){self.status=e.to_string();return;}
+            let Some(parent)=&self.parent else{self.status="Çıktı üst klasörü seçin.".into();return;};
+            let workspace=unique_dir(parent);
+            let req=native_capture::DetailCaptureRequest{endpoint:self.native_endpoint.clone(),browser:self.native_browser.clone(),workspace:workspace.clone(),links,allow_live:true};
+            self.detail_workspace=Some(workspace);
+            let(tx,rx)=mpsc::channel();self.detail_capture_pending=Some(rx);self.status="Deneysel detay taraması çalışıyor…".into();
+            std::thread::spawn(move||{let _=tx.send(native_capture::capture_details(req).map_err(|e|e.to_string()));});
         }
         fn run_details(&mut self){
             let (Some(records),Some(details),Some(parent))=(&self.detail_records,&self.detail_source,&self.parent)else{
@@ -613,6 +643,35 @@ mod windows_app{
                             for (key,n) in &r.counts{ui.label(format!("{key}: {n}"));}
                             ui.label(r.output.display().to_string());
                             if ui.button("Detay raporunu aç").clicked(){if let Err(e)=open_local(&r.output){self.status=e;}}
+                        }
+                    });
+                    ui.collapsing("9. Native detay taraması (deneysel)",|ui|{
+                        ui.add_enabled_ui(!self.busy(),|ui|{
+                            ui.label("Yerel WebDriver ayarları native tarama bölümünden alınır. Her satıra inceleyip seçtiğiniz bir mekân bağlantısı yazın (1–20).");
+                            ui.label(format!("{} · {}",self.native_browser,self.native_endpoint));
+                            if ui.text_edit_multiline(&mut self.detail_links).changed(){self.detail_live_approval=None;}
+                            let key=self.detail_approval_key();
+                            let mut approved=self.detail_live_approval.as_ref()==Some(&key);
+                            if ui.checkbox(&mut approved,"Bu bağlantıları ve sürücüyü inceledim; canlı okumayı onaylıyorum.").changed(){
+                                self.detail_live_approval=if approved{Some(key)}else{None};
+                            }
+                            if ui.add_enabled(approved,egui::Button::new("Detay taramasını başlat")).clicked(){self.start_detail_capture();}
+                        });
+                        if let Some(path)=self.detail_workspace.clone(){
+                            ui.label(path.display().to_string());
+                            if self.detail_capture_pending.is_some()&&ui.button("Detay taramasını durdur").clicked(){
+                                self.status=match native_capture::request_stop(&path){Ok(())=>"Durdurma istendi.".into(),Err(e)=>e.to_string()};
+                            }
+                            if path.join("coverage.json").is_file()&&ui.button("Kapsam raporunu aç").clicked(){
+                                if let Err(e)=open_local(&path.join("coverage.json")){self.status=e;}
+                            }
+                            if self.detail_capture_pending.is_none()&&path.join("details.json").is_file(){
+                                if ui.button("Toplanan detay dosyasını aç").clicked(){if let Err(e)=open_local(&path.join("details.json")){self.status=e;}}
+                                if ui.button("Detay dosyasını yerel rapora seç (kısmi olabilir)").clicked(){
+                                    self.detail_source=Some(path.join("details.json"));
+                                    self.status="Detay dosyası seçildi. Kapsam raporunu ve kaynak mekânları inceleyin.".into();
+                                }
+                            }
                         }
                     });
                     ui.separator();

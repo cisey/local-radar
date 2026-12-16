@@ -66,3 +66,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Yeni kuyruk: çıktı üst klasörünü seç, iş türünü seç, birden çok aynı türde istek JSON seç. Yeni queue.json dosyasını ve iş sırasını kontrol et. Kendiliğinden başlatmaz; canlı onay kapalı. Aktif worker varken duraklatma işareti kaldırılmamalı.
 
 - Native detay CLI yalnız açık onayla 1–20 bağlantı için kullanılabilir. Yeni mutlak workspace, yerel driver endpoint, browser, links, allow_live=true. Çıktı details.json / coverage.json. URL değişirse durur; eşleşmeyen sayfadan veri alınmaz. Gerçek PC denemesi henüz yok; otomatik test sadece localhost protokolü.
+
+- Native detay GUI 9: yerel driver ayarlarını kontrol et, 1–20 açık yer bağlantısını gir, onayla ve başlat. Onay tek kullanımlık; bağlantı veya sürücü değişince yeniden onay gerekir. Durdur, coverage.json incele; kısmi details.json ancak ayrı seçimle yerel rapora aktarılır. Gerçek PC testi henüz yok.
