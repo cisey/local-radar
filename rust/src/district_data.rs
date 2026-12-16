@@ -150,7 +150,7 @@ pub struct Row{
 }
 #[derive(Debug,Serialize)]
 pub struct Report{pub provinces:usize,pub districts:usize,pub counts:BTreeMap<String,usize>,pub comparison_counts:BTreeMap<String,usize>,pub rows:Vec<Row>}
-fn number(v:&Value)->Option<f64>{v.as_f64().or_else(||v.as_str()?.parse().ok()).filter(|x|x.is_finite())}
+fn number(v:&Value)->Option<f64>{v.as_f64().or_else(||v.as_str()?.trim().parse().ok()).filter(|x|x.is_finite())}
 fn label(v:&Value)->Option<String>{
     v.as_str().map(str::trim).filter(|s|!s.is_empty()&&!matches!(district::fold(s).as_str(),"bilinmiyor"|"unknown")).map(str::to_owned)
 }

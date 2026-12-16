@@ -49,7 +49,8 @@ fn bundle_value(input:&Input)->Result<serde_json::Value,Box<dyn std::error::Erro
 /// This only prepares files; it never starts a browser or child process.
 pub fn prepare_live(input:Input,python:PathBuf,source:PathBuf,keywords:&str,fixed:bool,width:f64)->Result<PathBuf,Box<dyn std::error::Error>>{
     let bundle=bundle_value(&input)?;
-    let python=python.canonicalize()?;
+    let python=std::path::absolute(python)?;
+    python.canonicalize()?;
     let source=source.canonicalize()?;
     let script=source.join("rust").join("bridge").join("capture.py");
     if !python.is_file()||!script.is_file()||!source.join("local_radar").join("scraper.py").is_file(){

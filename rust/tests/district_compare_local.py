@@ -8,6 +8,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import pathlib
 import subprocess
 import sys
@@ -22,6 +23,11 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 def number(v):
+    # Match Rust's JSON number / ASCII decimal string contract; bool is not a number.
+    if type(v) not in (int, float, str):
+        return None
+    if isinstance(v, str) and not re.fullmatch(r'[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?', v.strip()):
+        return None
     try:
         x = float(v)
         return x if math.isfinite(x) else None

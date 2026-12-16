@@ -151,6 +151,14 @@ with tempfile.TemporaryDirectory() as tmp:
         "ilce_ata":hashlib.sha256((ROOT/"ilce_ata.py").read_bytes()).hexdigest(),
     }
     assert evidence["site_names_file_sha256"]==hashlib.sha256(site.read_bytes()).hexdigest()
+    mixed=p/"coordinate-types.json"
+    mixed.write_text(json.dumps([{"Enlem":" 37.01 ","Boylam":"37.01"},{"Enlem":True,"Boylam":37.01},{"Enlem":"3_7","Boylam":37.01},{"Enlem":"3.701e1","Boylam":37.01}]),encoding="utf-8")
+    typed_report=p/"coordinate-types-report.json"
+    typed={**wrapped_req,"records":str(mixed),"output":str(typed_report)}
+    typed_summary=json.loads(subprocess.check_output(wrapped_cmd,input=json.dumps(typed),encoding="utf-8"))
+    assert typed_summary["strict_mismatches"]==0 and typed_summary["records"]==4
+    typed_rows=json.loads(typed_report.read_text(encoding="utf-8"))["compatibility"]["rows"]
+    assert [r["selected"] is not None for r in typed_rows]==[True,False,False,True]
     assert subprocess.run(compat_cmd,capture_output=True).returncode!=0
     # Explicit adversarial decisions: no unflagged or wrong-candidate override.
     sys.path.insert(0,str(ROOT/"rust/tests"))

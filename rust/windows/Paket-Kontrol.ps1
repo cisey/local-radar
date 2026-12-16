@@ -26,60 +26,9 @@ foreach ($name in @('local-radar.exe','local-radar-gui.exe')) {
     $actual = (Get-FileHash -LiteralPath (Join-Path $package $name) -Algorithm SHA256).Hash
     if ($actual -ne $expected[$name]) { throw "Checksum mismatch: $name" }
 }
-# Optional Python source ships separately from the native executables.
+# Validate all packaged Python source files before running the offline demo.
 $manifest = Join-Path $package 'PYTHON-SOURCE-SHA256.txt'
-if ($build.python_source_manifest_sha256 -notmatch '^[a-fA-F0-9]{64} ('local-radar-check-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $root | Out-Null
-$request = Get-Content -LiteralPath (Join-Path $package 'offline_request.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$request.output_dir = Join-Path $root 'output'
-$requestPath = Join-Path $root 'request.json'
-$request | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $requestPath -Encoding UTF8
-$resultText = & (Join-Path $package 'local-radar.exe') bundle --file $requestPath
-if ($LASTEXITCODE -ne 0) { throw "Offline bundle failed: $LASTEXITCODE" }
-$result = ($resultText -join "`n") | ConvertFrom-Json
-if ($result.records -ne 2) { throw "Unexpected record count: $($result.records)" }
-foreach ($name in @('places.json','places.csv','places.xlsx','places.kml','guide.json','guide.html','excluded.csv','summary.json')) {
-    $path = Join-Path $request.output_dir $name
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing output: $name" }
-    if ((Get-Item -LiteralPath $path).Length -eq 0) { throw "Empty output: $name" }
-}
-$summaryPath = Join-Path $request.output_dir 'summary.json'
-$before = (Get-FileHash -LiteralPath $summaryPath -Algorithm SHA256).Hash
-# A second attempt with the same output must fail, leaving the summary unchanged.
-$old = $ErrorActionPreference
-try {
-    $ErrorActionPreference = 'Continue'
-    & (Join-Path $package 'local-radar.exe') bundle --file $requestPath 2>$null | Out-Null
-    $code = $LASTEXITCODE
-} finally { $ErrorActionPreference = $old }
-if ($code -eq 0 -or (Get-FileHash -LiteralPath $summaryPath -Algorithm SHA256).Hash -ne $before) {
-    throw 'Overwrite protection failed'
-}
-$report = [ordered]@{
-    commit = $build.commit
-    run_id = $build.run_id
-    checksums = 'pass'
-    dependency_checksums = 'pass'
-    python_source_checksums = 'pass'
-    lock_tracked = $build.lock_tracked
-    offline_bundle = 'pass'
-    overwrite_protection = 'pass'
-    records = $result.records
-    gui_test = 'not_run'
-    live_browser_test = 'not_run'
-    merge_authorized = $false
-}
-$report | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'check-report.json') -Encoding UTF8
-if ($ReportPath) {
-    $target = [System.IO.Path]::GetFullPath($ReportPath)
-    if (Test-Path -LiteralPath $target) { throw 'Report path already exists' }
-    $report | ConvertTo-Json | Set-Content -LiteralPath $target -Encoding UTF8
-}
-Write-Host "PASS: $root"
-Write-Host 'GUI / real browser / owner acceptance are not verified.'
-# All assertions passed. The expected rejected overwrite set LASTEXITCODE=1.
-exit 0
- -or
+if ($build.python_source_manifest_sha256 -notmatch '^[a-fA-F0-9]{64}$' -or
     (Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -ne $build.python_source_manifest_sha256) {
     throw 'Python source manifest checksum mismatch'
 }
@@ -87,68 +36,18 @@ $sourceExpected = @('ilce_ata.py','requirements.txt','rust/bridge/capture.py','r
     'local_radar/__init__.py','local_radar/classify.py','local_radar/config.py','local_radar/geo.py','local_radar/pipeline.py',
     'local_radar/render.py','local_radar/scraper.py','local_radar/storage.py','local_radar/text.py')
 $sourceSeen = @{}
+$sourceRoot = Join-Path $package 'python-source'
 foreach ($line in Get-Content -LiteralPath $manifest) {
-    if ($line -notmatch '^([a-fA-F0-9]{64})  ([a-zA-Z0-9_/.-]+) ('local-radar-check-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $root | Out-Null
-$request = Get-Content -LiteralPath (Join-Path $package 'offline_request.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-$request.output_dir = Join-Path $root 'output'
-$requestPath = Join-Path $root 'request.json'
-$request | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $requestPath -Encoding UTF8
-$resultText = & (Join-Path $package 'local-radar.exe') bundle --file $requestPath
-if ($LASTEXITCODE -ne 0) { throw "Offline bundle failed: $LASTEXITCODE" }
-$result = ($resultText -join "`n") | ConvertFrom-Json
-if ($result.records -ne 2) { throw "Unexpected record count: $($result.records)" }
-foreach ($name in @('places.json','places.csv','places.xlsx','places.kml','guide.json','guide.html','excluded.csv','summary.json')) {
-    $path = Join-Path $request.output_dir $name
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing output: $name" }
-    if ((Get-Item -LiteralPath $path).Length -eq 0) { throw "Empty output: $name" }
-}
-$summaryPath = Join-Path $request.output_dir 'summary.json'
-$before = (Get-FileHash -LiteralPath $summaryPath -Algorithm SHA256).Hash
-# A second attempt with the same output must fail, leaving the summary unchanged.
-$old = $ErrorActionPreference
-try {
-    $ErrorActionPreference = 'Continue'
-    & (Join-Path $package 'local-radar.exe') bundle --file $requestPath 2>$null | Out-Null
-    $code = $LASTEXITCODE
-} finally { $ErrorActionPreference = $old }
-if ($code -eq 0 -or (Get-FileHash -LiteralPath $summaryPath -Algorithm SHA256).Hash -ne $before) {
-    throw 'Overwrite protection failed'
-}
-$report = [ordered]@{
-    commit = $build.commit
-    run_id = $build.run_id
-    checksums = 'pass'
-    dependency_checksums = 'pass'
-    lock_tracked = $build.lock_tracked
-    offline_bundle = 'pass'
-    overwrite_protection = 'pass'
-    records = $result.records
-    gui_test = 'not_run'
-    live_browser_test = 'not_run'
-    merge_authorized = $false
-}
-$report | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'check-report.json') -Encoding UTF8
-if ($ReportPath) {
-    $target = [System.IO.Path]::GetFullPath($ReportPath)
-    if (Test-Path -LiteralPath $target) { throw 'Report path already exists' }
-    $report | ConvertTo-Json | Set-Content -LiteralPath $target -Encoding UTF8
-}
-Write-Host "PASS: $root"
-Write-Host 'GUI / real browser / owner acceptance are not verified.'
-# All assertions passed. The expected rejected overwrite set LASTEXITCODE=1.
-exit 0
-) { throw 'Invalid Python source manifest line' }
+    if ($line -notmatch '^([a-fA-F0-9]{64})  ([a-zA-Z0-9_/.-]+)$') { throw 'Invalid Python source manifest line' }
     $hash = $Matches[1]
     $name = $Matches[2]
     if ($name -cnotin $sourceExpected -or $sourceSeen.ContainsKey($name)) { throw "Unexpected or duplicate source path: $name" }
     $sourceSeen[$name] = $true
-    if ((Get-FileHash -LiteralPath (Join-Path (Join-Path $package 'python-source') $name) -Algorithm SHA256).Hash -ne $hash) {
+    if ((Get-FileHash -LiteralPath (Join-Path $sourceRoot $name) -Algorithm SHA256).Hash -ne $hash) {
         throw "Python source checksum mismatch: $name"
     }
 }
 if ($sourceSeen.Count -ne $sourceExpected.Count) { throw 'Incomplete Python source manifest' }
-$sourceRoot = Join-Path $package 'python-source'
 $actualFiles = @(Get-ChildItem -LiteralPath $sourceRoot -Recurse -Force -File)
 if ($actualFiles.Count -ne $sourceExpected.Count) { throw 'Unexpected files in Python source package' }
 foreach ($file in $actualFiles) {
@@ -187,6 +86,7 @@ $report = [ordered]@{
     run_id = $build.run_id
     checksums = 'pass'
     dependency_checksums = 'pass'
+    python_source_checksums = 'pass'
     lock_tracked = $build.lock_tracked
     offline_bundle = 'pass'
     overwrite_protection = 'pass'

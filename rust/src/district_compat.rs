@@ -74,7 +74,9 @@ fn validate(report:&Value,exit:i32,output:PathBuf)->Result<Summary,Error>{
     Ok(Summary{output,records,strict_mismatches:mismatches,rust_match,legacy_boundary_resolution,unresolved})
 }
 pub fn run(req:Request)->Result<Summary,Error>{
-    let python=req.python.canonicalize()?;
+    let python=std::path::absolute(&req.python)?;
+    // Preserve the selected venv launcher path; resolving its symlink loses pyvenv.cfg.
+    python.canonicalize()?;
     let source=req.source.canonicalize()?;
     let binary=req.binary.canonicalize()?;
     let boundaries=req.boundaries.canonicalize()?;
