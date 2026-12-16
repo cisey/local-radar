@@ -47,3 +47,5 @@ pub mod desktop_preferences;
 pub mod adaptive_review;
 
 pub mod detail_import;
+
+pub mod queue_schedule;
