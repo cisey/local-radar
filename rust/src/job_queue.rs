@@ -41,13 +41,19 @@ fn sidecar(path:&Path,suffix:&str)->PathBuf{
 }
 /// Create a new queue in its own directory. Never start work or authorize live capture.
 pub fn create_desktop(folder:&Path,paths:&[PathBuf],kind:Kind)->Result<PathBuf,Box<dyn std::error::Error>>{
+    let jobs:Vec<_>=paths.iter().cloned().map(|p|(p,kind)).collect();
+    create_mixed_desktop(folder,&jobs)
+}
+/// Build an ordered mixed queue from explicit user-selected request kinds.
+/// Creates only the queue definition; never launches a browser or approves work.
+pub fn create_mixed_desktop(folder:&Path,paths:&[(PathBuf,Kind)])->Result<PathBuf,Box<dyn std::error::Error>>{
     use std::io::Write;
     if paths.is_empty()||paths.len()>1000{return Err("queue must have 1–1000 jobs".into());}
     let parent=folder.parent().ok_or("queue parent missing")?.canonicalize()?;
     let folder=parent.join(folder.file_name().ok_or("queue folder name missing")?);
     let mut seen=HashSet::new();
     let mut jobs=Vec::new();
-    for path in paths{
+    for (path,kind) in paths{
         let request=path.canonicalize()?;
         if !request.is_file()||!seen.insert(request.clone()){return Err("duplicate or missing request file".into());}
         let value:Value=serde_json::from_str(&read(&request)?)?;
@@ -57,7 +63,7 @@ pub fn create_desktop(folder:&Path,paths:&[PathBuf],kind:Kind)->Result<PathBuf,B
             Kind::Capture=>{let _:capture_bridge::Request=serde_json::from_value(value)?;}
             Kind::Native=>{let _:native_capture::Request=serde_json::from_value(value)?;}
         }
-        jobs.push(Job{id:format!("job-{:04}",jobs.len()+1),request,kind});
+        jobs.push(Job{id:format!("job-{:04}",jobs.len()+1),request,kind:*kind});
     }
     let state_file=folder.join("state.json");
     let req=Request{jobs,state_file:state_file.clone(),retry_failed:false,allow_live:false,stop_file:Some(sidecar(&state_file,".stop"))};
@@ -486,4 +492,30 @@ mod tests{
         std::fs::write(&marker,b"not a marker").unwrap();assert!(clear_pause(&req).is_err());
         std::fs::write(&marker,b"").unwrap();clear_pause(&req).unwrap();assert!(!marker.exists());
     }
+    #[test]
+    fn mixed_queue_preserves_explicit_order_and_resets_approval(){
+        let dir=tempfile::tempdir().unwrap();
+        let p=dir.path();
+        let mut bundle:Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
+        bundle["output_dir"]=json!(p.join("out"));
+        let import=p.join("import.json");
+        let native=p.join("native.json");
+        let capture=p.join("capture.json");
+        let import_bytes=serde_json::to_vec(&json!({"raw_path":p.join("raw.json"),"bundle":bundle})).unwrap();
+        std::fs::write(&import,&import_bytes).unwrap();
+        std::fs::write(&native,serde_json::to_vec(&json!({"workspace":p.join("native-work"),"endpoint":"http://127.0.0.1:9515/","browser":"chrome","searches":[{"id":"one","url":"https://www.google.com/maps/search/cafe"}],"allow_live":true,"bundle":bundle})).unwrap()).unwrap();
+        std::fs::write(&capture,serde_json::to_vec(&json!({"python":p.join("python.exe"),"bridge_script":p.join("capture.py"),"capture_config":p.join("config.json"),"workspace":p.join("fixture-work"),"fixture":p.join("raw.json"),"bundle":bundle})).unwrap()).unwrap();
+        let choices=[(native.clone(),Kind::Native),(import.clone(),Kind::Import),(capture.clone(),Kind::Capture)];
+        let path=create_mixed_desktop(&p.join("mixed"),&choices).unwrap();
+        let req=load_desktop(&path).unwrap();
+        assert_eq!(req.jobs.iter().map(|j|j.kind).collect::<Vec<_>>(),[Kind::Native,Kind::Import,Kind::Capture]);
+        for (job,(source,_)) in req.jobs.iter().zip(&choices){assert_eq!(job.request,source.canonicalize().unwrap());}
+        assert!(!req.allow_live&&!req.retry_failed);
+        assert!(!req.state_file.exists()&&!p.join("out").exists());
+        assert!(create_mixed_desktop(&p.join("wrong"),&[(import.clone(),Kind::Native)]).is_err());
+        assert!(create_mixed_desktop(&p.join("duplicate"),&[(import.clone(),Kind::Import),(import.clone(),Kind::Import)]).is_err());
+        assert!(!p.join("wrong").exists()&&!p.join("duplicate").exists());
+        assert_eq!(std::fs::read(import).unwrap(),import_bytes);
+    }
+
 }
