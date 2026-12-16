@@ -156,6 +156,12 @@
       "run": 49659864517,
       "linux": "clippy_items_after_test_module",
       "windows": "clippy_items_after_test_module"
+    },
+    "popular_extract_ci": {
+      "run": 49730566175,
+      "linux": "success",
+      "windows": "popular_html_mismatch_case_11_Nizip",
+      "candidate_fix": "normalize template line endings to match Python text mode; first difference diagnostics"
     }
   },
   "note": "Hybrid queue fixture CI only; actual browser/GUI, native browser port and publishing parity pending.",

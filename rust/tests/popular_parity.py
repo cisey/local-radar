@@ -21,6 +21,10 @@ for size in [0,4,5,11,12,25,60,120]:
         guide={"I":items}
         expected=render.populer_sayfa(guide,"guide.html",city,"Test")
         actual=json.loads(subprocess.check_output([str(binary),"popular-html"],input=json.dumps({"guide":guide,"filename":"guide.html","city":city,"date":today,"parent":"Test"}),encoding="utf-8"))
-        assert actual==expected,(size,city)
+        if actual != expected:
+            if actual is None or expected is None:
+                raise AssertionError((size,city,"one result is None"))
+            index=next((i for i,(a,b) in enumerate(zip(actual,expected)) if a!=b),min(len(actual),len(expected)))
+            raise AssertionError((size,city,index,len(actual),len(expected),repr(actual[max(0,index-50):index+100]),repr(expected[max(0,index-50):index+100])))
         cases+=1
 print(f"{cases} complete popular HTML parity cases passed")

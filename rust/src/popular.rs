@@ -156,7 +156,7 @@ pub fn render(req:Request)->Option<String>{
     let chips=sections.iter().map(|(id,label,_)|format!("<a href=\"#{id}\">{}</a>",escape(label))).collect::<String>();
     let body=sections.iter().map(|(_,_,s)|s.as_str()).collect::<String>();
     let parent=if req.parent.is_empty(){String::new()}else{format!("{} · ",req.parent)};
-    Some(TEMPLATE.replace("__ILDE__",&escape(&suffix(&city,false))).replace("__ILE__",&escape(&suffix(&city,true)))
+    Some(TEMPLATE.replace("\r\n","\n").replace('\r',"\n").replace("__ILDE__",&escape(&suffix(&city,false))).replace("__ILE__",&escape(&suffix(&city,true)))
         .replace("__IL__",&escape(&city)).replace("__IL_LINK__","").replace("__UST_ON__",&escape(&parent))
         .replace("__REHBER__",&escape(&req.filename)).replace("__TB__",tb).replace("__TARIH__",&escape(&req.date))
         .replace("__CIPLER__",&chips).replace("__GOVDE__",&body).replace("__SEO__",&req.seo))

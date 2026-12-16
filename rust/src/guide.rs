@@ -100,7 +100,7 @@ pub struct RenderRequest{
 /// Render the unchanged template; only trusted caller HTML may be passed as SEO/banner.
 pub fn render(req:RenderRequest)->Result<String,Box<dyn std::error::Error>>{
     let data=serde_json::to_string(&clean(req.guide)?)?.replace("</","<\\/");
-    Ok(TEMPLATE.replace("__BASLIK__",&escape(&req.title)).replace("__SEO__",&req.seo)
+    Ok(TEMPLATE.replace("\r\n","\n").replace('\r',"\n").replace("__BASLIK__",&escape(&req.title)).replace("__SEO__",&req.seo)
         .replace("__IL_LINK__",&req.province_link).replace("__POPULER_BANNER__",&req.popular_banner)
         .replace("__TARIH__",&escape(&req.date)).replace("__DATA__",&data))
 }
