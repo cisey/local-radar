@@ -653,4 +653,78 @@ mod tests{
         assert!(first.verify().is_ok()&&second.verify().is_ok());
     }
 
+    #[test]
+    fn scheduled_hybrid_staged_subprocess_exports_and_stops_on_partial_local_double(){
+        // Actual Rust queue -> isolated Python subprocess -> actual bridge ->
+        // scanner double -> Rust exports. No browser and no network requests.
+        let dir=tempfile::tempdir().unwrap();
+        let p=dir.path();
+        let source=p.join("source");
+        let actual=Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        for relative in HYBRID_FILES{
+            let dest=source.join(relative);
+            std::fs::create_dir_all(dest.parent().unwrap()).unwrap();
+            std::fs::copy(actual.join(relative),dest).unwrap();
+        }
+        let info=std::process::Command::new("python").args(["-c","import sys; print(sys.executable)"]).output().expect("Python is required");
+        assert!(info.status.success());
+        let python=PathBuf::from(String::from_utf8(info.stdout).unwrap().trim());
+        let mut bundle:Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
+        let cards=bundle["request"]["cards"].take();
+        bundle["request"].as_object_mut().unwrap().remove("cards");
+        let scanner=source.join("local_radar/scraper.py");
+        let mut code=std::fs::read_to_string(&scanner).unwrap();
+        code.push_str("\n\n# Local test double only; this temporary copy never launches a browser.\n");
+        code.push_str(&format!("_test_cards = json.loads({})\n",serde_json::to_string(&cards.to_string()).unwrap()));
+        code.push_str(r#"
+def engel_var_mi(page):
+    return False
+def arama_yap(page, url, cell, stop):
+    return _test_cards
+def tara(ayar, ilerleme, durdur, **kwargs):
+    from pathlib import Path
+    assert ayar["sabit_izgara"] and not ayar["bolme"]
+    tasks = [(k, c) for c in sabit_izgara_hucreleri(ayar["alanlar"], ayar["hucre_km"]) for k in ayar["kategoriler"]]
+    if Path.cwd().name == "partial-work":
+        tasks = tasks[:-1]
+    result = {}
+    for k, c in tasks:
+        for card in arama_yap(None, "local-test-double", c, durdur):
+            result[card["link"]] = card
+    return result
+"#);
+        std::fs::write(&scanner,&code).unwrap();
+        let config=p.join("capture-config.json");
+        let config_value=json!({"areas":[[37.01,37.79,4.0,null]],"categories":["kafe","restoran","pastane"],"fixed_grid":true,"split":false,"cell_km":0.5});
+        std::fs::write(&config,serde_json::to_vec(&config_value).unwrap()).unwrap();
+        let count=hybrid_plan(&config_value).unwrap().len();
+        assert!(count>100);
+        let mut jobs=Vec::new();
+        for name in ["complete","partial","must-not-run"]{
+            let file=p.join(format!("{name}.json"));
+            bundle["output_dir"]=json!(p.join(format!("{name}-out")));
+            let req=json!({"python":python,"bridge_script":source.join(HYBRID_FILES[0]),"capture_config":config,
+                "workspace":p.join(format!("{name}-work")),"log_path":p.join(format!("{name}.log")),"allow_live":true,"bundle":bundle});
+            std::fs::write(&file,serde_json::to_vec(&req).unwrap()).unwrap();
+            jobs.push(Job{id:name.into(),request:file,kind:Kind::Capture});
+        }
+        let request=Request{jobs,state_file:p.join("state.json"),retry_failed:false,allow_live:false,stop_file:None};
+        let mut review=FrozenQueue::review_native(request).unwrap();
+        assert_eq!(review.preview()[0],format!("Toplam planlanan canlı arama: {}",3*count));
+        assert!(Arc::ptr_eq(&review.jobs[0].inputs[1].bytes,&review.jobs[1].inputs[1].bytes));
+        review.authorize_native(false);
+        let state=review.run().unwrap();
+        assert_eq!(state.entries.len(),2);
+        assert_eq!(state.entries[0].status,"done","{}",state.entries[0].message);
+        assert_eq!(state.entries[1].status,"failed");
+        let summary:Value=serde_json::from_slice(&std::fs::read(p.join("complete-out/summary.json")).unwrap()).unwrap();
+        assert_eq!(summary["records"],2);
+        assert!(p.join("complete-work/capture.json").is_file());
+        assert!(p.join("partial-work/partial.json").is_file());
+        assert!(!p.join("partial-work/capture.json").exists());
+        assert!(!p.join("partial-out").exists());
+        assert!(!p.join("must-not-run-work").exists());
+        assert_eq!(std::fs::read_to_string(scanner).unwrap(),code);
+    }
+
 }
