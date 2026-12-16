@@ -1,0 +1,158 @@
+//! Local geoBoundaries ADM1/ADM2 GeoJSON loader and read-only assignment audit.
+//! Valid Polygon/MultiPolygon input only; no GEOS topology repair or downloads.
+use crate::{boundaries::{Point,Ring,icinde_mi},district::{self,Polygon,District,Assignment}};
+use serde::{Deserialize,Serialize};
+use serde_json::Value;
+use std::{collections::{BTreeMap,HashMap},path::{Path,PathBuf}};
+type Error=Box<dyn std::error::Error>;
+
+fn read(path:&Path)->Result<Value,Error>{
+    let data=std::fs::read_to_string(path)?;
+    Ok(serde_json::from_str(data.strip_prefix('\u{feff}').unwrap_or(&data))?)
+}
+fn array(v:&Value)->Result<&Vec<Value>,Error>{v.as_array().ok_or_else(||"expected GeoJSON array".into())}
+fn ring(v:&Value)->Result<Ring,Error>{
+    let r=array(v)?.iter().map(|c|{
+        let lon=c[0].as_f64().ok_or("longitude missing")?;
+        let lat=c[1].as_f64().ok_or("latitude missing")?;
+        Ok::<Point,Error>((lat,lon))
+    }).collect::<Result<Ring,_>>()?;
+    if !district::ring_valid(&r){return Err("invalid or unclosed GeoJSON ring".into());}
+    Ok(r)
+}
+fn polygon(v:&Value)->Result<Polygon,Error>{
+    let rings=array(v)?;
+    let outer=ring(rings.first().ok_or("empty polygon")?)?;
+    let holes=rings.iter().skip(1).map(ring).collect::<Result<Vec<_>,_>>()?;
+    Ok(Polygon{outer,holes})
+}
+fn features(value:&Value)->Result<Vec<District>,Error>{
+    if value["type"]!="FeatureCollection"{return Err("expected GeoJSON FeatureCollection".into());}
+    let mut out=Vec::new();
+    for f in array(&value["features"])?{
+        let name=f["properties"]["shapeName"].as_str().filter(|s|!s.trim().is_empty()).ok_or("missing shapeName")?;
+        let g=&f["geometry"];
+        let polygons=match g["type"].as_str(){
+            Some("Polygon")=>vec![polygon(&g["coordinates"])?],
+            Some("MultiPolygon")=>array(&g["coordinates"])?.iter().map(polygon).collect::<Result<_,_>>()?,
+            _=>return Err(format!("unsupported geometry for {name}").into()),
+        };
+        if polygons.is_empty(){return Err("empty multipolygon".into());}
+        out.push(District{province:String::new(),district:name.to_owned(),polygons});
+    }
+    if out.is_empty(){return Err("empty boundary collection".into());}
+    Ok(out)
+}
+#[derive(Clone,Copy)]
+struct Bounds{south:f64,west:f64,north:f64,east:f64}
+impl Bounds{
+    fn of(d:&District)->Self{
+        let mut b=Self{south:f64::INFINITY,west:f64::INFINITY,north:f64::NEG_INFINITY,east:f64::NEG_INFINITY};
+        for &(lat,lon) in d.polygons.iter().flat_map(|p|&p.outer){
+            b.south=b.south.min(lat);b.north=b.north.max(lat);b.west=b.west.min(lon);b.east=b.east.max(lon);
+        }
+        b
+    }
+    fn lower(self,p:Point)->f64{
+        let near=(p.0.clamp(self.south,self.north),p.1.clamp(self.west,self.east));
+        let(a,b)=(district::project(p),district::project(near));
+        (a.0-b.0).hypot(a.1-b.1)
+    }
+}
+struct Index{districts:Vec<District>,bounds:Vec<Bounds>}
+impl Index{
+    fn new(districts:Vec<District>)->Self{
+        let bounds=districts.iter().map(Bounds::of).collect();
+        Self{districts,bounds}
+    }
+    /// Bounding-box lower bound prunes expensive segment comparisons.
+    /// Deterministic ties use source order, not GEOS STRtree order.
+    fn nearest(&self,p:Point)->Option<(&District,f64)>{
+        if !district::valid(p){return None;}
+        let mut candidates:Vec<_>=self.bounds.iter().enumerate().map(|(i,b)|(i,b.lower(p))).collect();
+        candidates.sort_by(|a,b|a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+        let mut best:Option<(usize,f64)>=None;
+        for (i,lower) in candidates{
+            if best.is_some_and(|(_,d)|lower>d+1e-7){break;}
+            let distance=self.districts[i].polygons.iter().map(|poly|district::polygon_distance(p,poly)).fold(f64::INFINITY,f64::min);
+            if best.is_none_or(|(old,d)|distance<d||(distance==d&&i<old)){best=Some((i,distance));}
+        }
+        best.map(|(i,d)|(&self.districts[i],d))
+    }
+}
+fn crosses(r:&[Point],lat:f64,out:&mut Vec<f64>){
+    for w in r.windows(2){
+        let ((a,x),(b,y))=(w[0],w[1]);
+        if (a>lat)!=(b>lat){out.push(x+(y-x)*(lat-a)/(b-a));}
+    }
+}
+/// Find a strict interior point on a horizontal scanline, respecting holes.
+/// Not identical to GEOS representative_point; invalid topology is not repaired.
+fn representative(d:&District)->Result<Point,Error>{
+    let mut best:Option<(Point,f64)>=None;
+    for p in &d.polygons{
+        let mut ys:Vec<_>=p.outer.iter().chain(p.holes.iter().flatten()).map(|x|x.0).collect();
+        ys.sort_by(f64::total_cmp);ys.dedup();
+        if ys.len()<2{continue;}
+        let mid=(ys[0]+ys[ys.len()-1])/2.0;
+        let mut levels:Vec<_>=ys.windows(2).map(|w|(w[0]+w[1])/2.0).collect();
+        levels.sort_by(|a,b|(a-mid).abs().total_cmp(&(b-mid).abs()));
+        for lat in levels.into_iter().take(32){
+            let mut xs=Vec::new();
+            crosses(&p.outer,lat,&mut xs);
+            for h in &p.holes{crosses(h,lat,&mut xs);}
+            xs.sort_by(f64::total_cmp);
+            for pair in xs.windows(2){
+                let width=pair[1]-pair[0];
+                if width<=0.0||best.is_some_and(|(_,w)|width<=w){continue;}
+                let lon=(pair[0]+pair[1])/2.0;
+                if icinde_mi(lat,lon,&p.outer)&&!p.holes.iter().any(|h|icinde_mi(lat,lon,h)){
+                    best=Some(((lat,lon),width));
+                }
+            }
+            if best.is_some(){break;}
+        }
+    }
+    best.map(|(p,_)|p).ok_or_else(||format!("no interior point for {}",d.district).into())
+}
+#[derive(Debug,Deserialize)]
+pub struct Request{
+    pub adm1:PathBuf,pub adm2:PathBuf,pub records:PathBuf,
+    #[serde(default)] pub site_names:BTreeMap<String,Vec<String>>,
+}
+#[derive(Debug,Serialize)]
+pub struct Row{pub index:usize,pub name:String,pub assignment:Option<Assignment>}
+#[derive(Debug,Serialize)]
+pub struct Report{pub provinces:usize,pub districts:usize,pub counts:BTreeMap<String,usize>,pub rows:Vec<Row>}
+fn number(v:&Value)->Option<f64>{v.as_f64().or_else(||v.as_str()?.parse().ok()).filter(|x|x.is_finite())}
+/// Audit normalized records or guide O/I data, without changing either file.
+pub fn audit(req:Request)->Result<Report,Error>{
+    let provinces=Index::new(features(&read(&req.adm1)?)?);
+    let mut districts=features(&read(&req.adm2)?)?;
+    for d in &mut districts{
+        let point=representative(d)?;
+        let (province,_)=provinces.nearest(point).ok_or("no province for district")?;
+        d.province=province.district.clone();
+    }
+    let index=Index::new(districts);
+    let mut site=HashMap::new();
+    let mut province_names=HashMap::new();
+    for (p,ds) in req.site_names{
+        province_names.insert(district::fold(&p),p.clone());
+        for d in ds{site.insert(district::ilce_anahtar(&p,&d),(p.clone(),d));}
+    }
+    let data=read(&req.records)?;
+    let input=if let Some(rows)=data.as_array(){rows}else{array(&data["I"])?};
+    let mut counts=BTreeMap::from([("ic".into(),0),("yakin".into(),0),("orta".into(),0),("uzak".into(),0),("koordinat_yok".into(),0)]);
+    let mut rows=Vec::with_capacity(input.len());
+    for (i,r) in input.iter().enumerate(){
+        let point=number(r.get("Enlem").unwrap_or(&r["e"])).zip(number(r.get("Boylam").unwrap_or(&r["b"])));
+        let assignment=point.and_then(|p|index.nearest(p)).map(|(d,m)|{
+            let (province,district)=site.get(&district::ilce_anahtar(&d.province,&d.district)).cloned().unwrap_or_else(||(province_names.get(&district::fold(&d.province)).cloned().unwrap_or_else(||d.province.clone()),d.district.clone()));
+            Assignment{province,district,distance_m:m,category:if m==0.0{"ic"}else if m<=250.0{"yakin"}else if m<=1000.0{"orta"}else{"uzak"}}
+        });
+        *counts.entry(assignment.as_ref().map_or("koordinat_yok",|a|a.category).to_owned()).or_default()+=1;
+        rows.push(Row{index:i,name:r.get("Yer").unwrap_or(&r["n"]).as_str().unwrap_or("").to_owned(),assignment});
+    }
+    Ok(Report{provinces:provinces.districts.len(),districts:index.districts.len(),counts,rows})
+}

@@ -42,6 +42,7 @@ pub fn run(op:&str,input:&str)->Result<String,Box<dyn std::error::Error>>{
         "native-plan"=>serde_json::to_string(&crate::native_capture::plan(serde_json::from_str(input)?)?)?,
         "native-capture"=>serde_json::to_string(&crate::native_capture::run(serde_json::from_str(input)?)?)?,
         "driver-status"=>serde_json::to_string(&crate::native_capture::driver_status(&serde_json::from_str::<String>(input)?)?)?,
+        "district-audit"=>serde_json::to_string(&crate::district_data::audit(serde_json::from_str(input)?)?)?,
         _=>return Err("unknown JSON operation".into()),
     })
 }

@@ -92,6 +92,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: python rust/tests/native_queue_guard.py rust/target/release/local-radar
       - if: runner.os == 'Windows'
+        run: python rust/tests/district_geojson_integration.py rust/target/release/local-radar.exe
+      - if: runner.os == 'Linux'
+        run: python rust/tests/district_geojson_integration.py rust/target/release/local-radar
+      - if: runner.os == 'Windows'
         name: Verify file-based Windows demo
         shell: pwsh
         run: |

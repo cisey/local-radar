@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "native_driver_preflight_progress",
+  "phase": "local_adm_geojson_audit",
   "ported": [
     "fold",
     "tr_title",
@@ -76,10 +76,14 @@
     "native_desktop_plan_builder",
     "local_driver_status",
     "native_preflight",
-    "native_progress_snapshot"
+    "native_progress_snapshot",
+    "adm_geojson_loader",
+    "adm_province_association",
+    "district_bbox_pruning",
+    "district_read_only_audit"
   ],
   "verification": {
-    "status": "pending_native_preflight_ci",
+    "status": "pending_district_geojson_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -171,9 +175,19 @@
       "linux": "success",
       "windows": "popular_html_mismatch_case_11_Nizip",
       "candidate_fix": "normalize template line endings to match Python text mode; first difference diagnostics"
+    },
+    "native_transport_ci": {
+      "run": 49732957791,
+      "linux": "success",
+      "windows": "success"
+    },
+    "native_queue_ci": {
+      "run": 49733050883,
+      "linux": "success",
+      "windows": "success"
     }
   },
-  "note": "Native preview remains unverified in real browser. Official compatible driver must be installed separately.",
+  "note": "Synthetic ADM test pending; real geoBoundaries data, topology repair, cache, real browser and actual PC test remain outstanding.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,

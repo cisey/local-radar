@@ -1,0 +1,55 @@
+"""Synthetic ADM1/ADM2 GeoJSON audit against Shapely; never modifies sources."""
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import math
+from shapely.geometry import Point,shape
+from shapely.ops import transform
+
+ROOT=pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0,str(ROOT))
+import ilce_ata
+binary=pathlib.Path(sys.argv[1]).resolve()
+def box(x,y,w,h):
+    return [[x,y],[x+w,y],[x+w,y+h],[x,y+h],[x,y]]
+def feature(name,coords,kind="Polygon"):
+    return {"type":"Feature","properties":{"shapeName":name},"geometry":{"type":kind,"coordinates":coords}}
+def collection(features):
+    return {"type":"FeatureCollection","features":features}
+p1=feature("İl A",[box(37,37,0.1,0.1)])
+p2=feature("İl B",[box(37.1,37,0.1,0.1)])
+d1=feature("İl A Merkez",[box(37,37,0.1,0.1),box(37.04,37.04,0.02,0.02)])
+d2=feature("İl B Merkez",[[box(37.1,37,0.05,0.1)],[box(37.15,37,0.05,0.1)]],"MultiPolygon")
+rows=[{"Yer":"A","Enlem":37.01,"Boylam":37.01},{"Yer":"B","Enlem":37.01,"Boylam":37.19},
+      {"Yer":"Hole","Enlem":37.05,"Boylam":37.05},{"Yer":"Outside","Enlem":36.999,"Boylam":37.01},
+      {"Yer":"Far","Enlem":36.9,"Boylam":37.01},{"Yer":"Missing","Enlem":None}]
+with tempfile.TemporaryDirectory() as tmp:
+    p=pathlib.Path(tmp)
+    paths=[p/"ADM1.geojson",p/"ADM2.geojson",p/"places.json"]
+    for path,value in zip(paths,[collection([p1,p2]),collection([d1,d2]),rows]):
+        path.write_text(json.dumps(value,ensure_ascii=False),encoding="utf-8-sig")
+    req=dict(zip(["adm1","adm2","records"],map(str,paths)))
+    req["site_names"]={"İl A":["Merkez"],"İl B":["Merkez"]}
+    before=[path.read_bytes() for path in paths]
+    result=json.loads(subprocess.check_output([str(binary),"district-audit"],input=json.dumps(req),encoding="utf-8"))
+    assert result["provinces"]==2 and result["districts"]==2
+    geometries=[transform(ilce_ata._xy,shape(f["geometry"])) for f in [d1,d2]]
+    for row,out in zip(rows,result["rows"]):
+        if row["Enlem"] is None:
+            assert out["assignment"] is None
+            continue
+        distances=[g.distance(Point(*ilce_ata._xy(row["Boylam"],row["Enlem"]))) for g in geometries]
+        index=min(range(2),key=distances.__getitem__)
+        m=distances[index]
+        assignment=out["assignment"]
+        assert math.isclose(assignment["distance_m"],m,abs_tol=1e-6),assignment
+        assert assignment["province"]==["İl A","İl B"][index] and assignment["district"]=="Merkez"
+        assert assignment["category"]==("ic" if m==0 else "yakin" if m<=250 else "orta" if m<=1000 else "uzak")
+    assert sum(result["counts"].values())==len(rows)
+    assert before==[path.read_bytes() for path in paths]
+    paths[1].write_text('{"type":"FeatureCollection","features":[]}',encoding="utf-8")
+    failed=subprocess.run([str(binary),"district-audit"],input=json.dumps(req),encoding="utf-8",capture_output=True)
+    assert failed.returncode!=0
+print("GeoJSON district association, holes, multipolygons, names and read-only audit passed")

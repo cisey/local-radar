@@ -30,8 +30,8 @@ pub fn ilce_anahtar(province:&str,district:&str)->String{
     let d=if d==p||d.contains("merkez"){"merkez"}else{d};
     format!("{p}|{d}")
 }
-fn valid(p:Point)->bool{p.0.is_finite()&&p.1.is_finite()&&p.0.abs()<=90.0&&p.1.abs()<=180.0}
-fn project((lat,lon):Point)->Point{(lon*111320.0*39.0_f64.to_radians().cos(),lat*110574.0)}
+pub(crate) fn valid(p:Point)->bool{p.0.is_finite()&&p.1.is_finite()&&p.0.abs()<=90.0&&p.1.abs()<=180.0}
+pub(crate) fn project((lat,lon):Point)->Point{(lon*111320.0*39.0_f64.to_radians().cos(),lat*110574.0)}
 fn segment_distance(p:Point,a:Point,b:Point)->f64{
     let (p,a,b)=(project(p),project(a),project(b));
     let dx=b.0-a.0;let dy=b.1-a.1;
@@ -42,8 +42,8 @@ fn segment_distance(p:Point,a:Point,b:Point)->f64{
 fn distance(p:Point,ring:&[Point])->f64{
     ring.windows(2).map(|w|segment_distance(p,w[0],w[1])).fold(f64::INFINITY,f64::min)
 }
-fn ring_valid(r:&[Point])->bool{r.len()>=4&&r.first()==r.last()&&r.iter().copied().all(valid)}
-fn polygon_distance(p:Point,poly:&Polygon)->f64{
+pub(crate) fn ring_valid(r:&[Point])->bool{r.len()>=4&&r.first()==r.last()&&r.iter().copied().all(valid)}
+pub(crate) fn polygon_distance(p:Point,poly:&Polygon)->f64{
     let outer=distance(p,&poly.outer);
     if outer<=1e-7{return 0.0;}
     let inside=icinde_mi(p.0,p.1,&poly.outer);
