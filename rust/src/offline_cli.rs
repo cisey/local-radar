@@ -58,6 +58,7 @@ pub fn run(op:&str,input:&str)->Result<String,Box<dyn std::error::Error>>{
         "adaptive-next"=>serde_json::to_string(&crate::adaptive_stage::next(serde_json::from_str(input)?)?)?,
         "adaptive-chain"=>serde_json::to_string(&crate::adaptive_stage::chain(serde_json::from_str(input)?)?)?,
         "adaptive-merge"=>serde_json::to_string(&crate::desktop_request::merge_adaptive(serde_json::from_str(input)?)?)?,
+        "adaptive-chain-merge"=>serde_json::to_string(&crate::desktop_request::merge_adaptive_chain(serde_json::from_str(input)?)?)?,
         _=>return Err("unknown JSON operation".into()),
     })
 }
