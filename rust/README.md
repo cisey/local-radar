@@ -238,3 +238,7 @@ Yeni GUI/CLI wrapper ayrı CI ve gerçek PC kabul testine tabidir. Son durum: [S
 ## 16 Aralık bağımsız denetim sonrası
 
 Denetçi 74e2fbf için CLI koşullu kabul, Windows paket ret, main ret verdi. LR-21–23 ve LR-02–05 düzeltmeleri, 23 bulgunun tamamı ve açık kabul şartları [AUDIT_TRACKER.md](AUDIT_TRACKER.md) içinde. Önceki başarı notları ilgili tarihsel commit'e aittir. Yeni ZIP henüz kabul edilmedi.
+
+## Çıktı klasörü tamamlanma kontrolü
+
+PowerShell: `'"C:/LocalRadar/sonuc"' | .\local-radar.exe bundle-check`. JSON string olarak mevcut çıktı klasörünü verin. Komut kaynakları değiştirmeden tamamlanma işareti, manifest, zorunlu dosyalar ve JSON kayıt sayısını kontrol eder. İçerik doğruluğu veya canlı tarama kabulü değildir. Hata kodu sıfır değilse paketi tamamlanmış kabul etmeyin.
