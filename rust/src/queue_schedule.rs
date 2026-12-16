@@ -141,4 +141,37 @@ mod tests{
         assert!(FrozenQueue::review_native(request).is_err());
     }
 
+    #[test]
+    fn scheduled_fixture_executes_real_bridge_and_exports(){
+        let dir=tempfile::tempdir().unwrap();
+        // CI installs Python before cargo test. This test must fail, not skip,
+        // if the interpreter or the actual bridge cannot be executed.
+        let info=std::process::Command::new("python").args(["-c","import sys; print(sys.executable)"]).output().expect("Python is required for bridge integration");
+        assert!(info.status.success());
+        let python=std::path::PathBuf::from(String::from_utf8(info.stdout).unwrap().trim());
+        let bridge=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("bridge/capture.py");
+        let settings=dir.path().join("settings.json");
+        let fixture=dir.path().join("fixture.json");
+        let mut bundle:serde_json::Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
+        let cards=bundle["request"]["cards"].take();
+        let fixture_bytes=serde_json::to_vec(&cards).unwrap();
+        std::fs::write(&fixture,&fixture_bytes).unwrap();
+        std::fs::write(&settings,b"{}").unwrap();
+        bundle["output_dir"]=serde_json::json!(dir.path().join("out"));
+        bundle["request"].as_object_mut().unwrap().remove("cards");
+        let file=dir.path().join("job.json");
+        let payload=serde_json::json!({"python":python,"bridge_script":bridge,"capture_config":settings,"fixture":fixture,"workspace":dir.path().join("capture"),"bundle":bundle});
+        std::fs::write(&file,serde_json::to_vec(&payload).unwrap()).unwrap();
+        let request=Request{jobs:vec![Job{id:"fixture".into(),request:file,kind:Kind::Capture}],state_file:dir.path().join("state.json"),retry_failed:false,allow_live:false,stop_file:None};
+        let review=FrozenQueue::review_native(request.clone()).unwrap();
+        let scheduled=Schedule::new_native(review,true,false,"17.12.2026 00:00",now()).unwrap();
+        let state=scheduled.into_frozen(now()+Duration::hours(1)).unwrap().run().unwrap();
+        assert_eq!(state.entries.len(),1);
+        assert_eq!(state.entries[0].status,"done","{}",state.entries[0].message);
+        let summary:serde_json::Value=serde_json::from_slice(&std::fs::read(dir.path().join("out/summary.json")).unwrap()).unwrap();
+        assert_eq!(summary["records"],2);
+        assert!(dir.path().join("capture/capture.json").is_file());
+        assert_eq!(std::fs::read(fixture).unwrap(),fixture_bytes);
+    }
+
 }
