@@ -60,3 +60,5 @@ $report = [ordered]@{
 $report | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $root 'check-report.json') -Encoding UTF8
 Write-Host "PASS: $root"
 Write-Host 'GUI / real browser / owner acceptance are not verified.'
+# All assertions passed. The expected rejected overwrite set LASTEXITCODE=1.
+exit 0

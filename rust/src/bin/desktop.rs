@@ -3,7 +3,7 @@
 #[cfg(windows)]
 mod windows_app{
     use eframe::egui;
-    use local_radar::{bundle,capture_bridge,district_data,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture};
+    use local_radar::{bundle,capture_bridge,district_data,desktop_preferences,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture};
     use std::{path::{Path,PathBuf},sync::mpsc::{self,Receiver,TryRecvError},time::{SystemTime,UNIX_EPOCH,Duration}};
     type ResultMessage=Result<bundle::Summary,String>;
 
@@ -31,14 +31,68 @@ mod windows_app{
         audit_boundaries:Option<PathBuf>,audit_records:Option<PathBuf>,audit_site:Option<PathBuf>,
         audit_pending:Option<Receiver<Result<district_data::ExportSummary,String>>>,audit_last:Option<district_data::ExportSummary>,
         python:Option<PathBuf>,source:Option<PathBuf>,keywords:String,fixed_grid:bool,cell_width:String,
+        profile_path:Option<PathBuf>,profile_loaded:Option<desktop_preferences::Preferences>,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into()}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
     impl App{
+        fn new()->Self{
+            let mut app=Self::default();
+            app.profile_path=std::env::var_os("LOCALAPPDATA").map(|p|PathBuf::from(p).join("LocalRadarRust").join("preferences.json"));
+            if let Some(path)=app.profile_path.clone(){
+                if path.exists(){
+                    match desktop_preferences::load(&path){
+                        Ok(p)=>{app.apply_preferences(&p);app.profile_loaded=Some(p);}
+                        Err(e)=>{app.status=format!("Ayarlar okunamadı, mevcut dosya korunuyor: {e}");}
+                    }
+                }else{app.profile_loaded=Some(app.preferences());}
+            }
+            app
+        }
+        fn preferences(&self)->desktop_preferences::Preferences{
+            desktop_preferences::Preferences{version:1,raw:self.raw.clone(),manual:self.manual.clone(),parent:self.parent.clone(),district:self.district.clone(),lat:self.lat.clone(),lon:self.lon.clone(),radius:self.radius.clone(),min_rating:self.min_rating.clone(),min_reviews:self.min_reviews.clone(),selected:self.selected,food_only:self.food_only,native_endpoint:self.native_endpoint.clone(),native_browser:self.native_browser.clone(),native_keywords:self.native_keywords.clone(),native_width:self.native_width.clone(),python:self.python.clone(),source:self.source.clone(),keywords:self.keywords.clone(),fixed_grid:self.fixed_grid,cell_width:self.cell_width.clone(),audit_boundaries:self.audit_boundaries.clone(),audit_records:self.audit_records.clone(),audit_site:self.audit_site.clone()}
+        }
+        fn apply_preferences(&mut self,p:&desktop_preferences::Preferences){
+            self.raw=p.raw.clone();
+            self.manual=p.manual.clone();
+            self.parent=p.parent.clone();
+            self.district=p.district.clone();
+            self.lat=p.lat.clone();
+            self.lon=p.lon.clone();
+            self.radius=p.radius.clone();
+            self.min_rating=p.min_rating.clone();
+            self.min_reviews=p.min_reviews.clone();
+            self.selected=p.selected;
+            self.food_only=p.food_only;
+            self.native_endpoint=p.native_endpoint.clone();
+            self.native_browser=p.native_browser.clone();
+            self.native_keywords=p.native_keywords.clone();
+            self.native_width=p.native_width.clone();
+            self.python=p.python.clone();
+            self.source=p.source.clone();
+            self.keywords=p.keywords.clone();
+            self.fixed_grid=p.fixed_grid;
+            self.cell_width=p.cell_width.clone();
+            self.audit_boundaries=p.audit_boundaries.clone();
+            self.audit_records=p.audit_records.clone();
+            self.audit_site=p.audit_site.clone();
+            self.live_request=None;self.native_request=None;self.live_approved=false;self.native_approved=false;
+        }
+        fn save_preferences(&mut self)->Result<(),String>{
+            let path=self.profile_path.as_ref().ok_or("LOCALAPPDATA bulunamadı.")?;
+            if self.profile_loaded.is_none(){return Err("Mevcut ayar dosyası okunamadı; üzerine yazılmayacak. Dosyayı yedekleyip yeniden başlatın.".into());}
+            let prefs=self.preferences();
+            if path.exists()&&desktop_preferences::load(path).map_err(|e|e.to_string())?!=*self.profile_loaded.as_ref().unwrap(){
+                return Err("Ayarlar başka bir işlemde değişti; üzerine yazılmayacak.".into());
+            }
+            desktop_preferences::save(path,&prefs).map_err(|e|e.to_string())?;
+            self.profile_loaded=Some(prefs);
+            Ok(())
+        }
         fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()}
         fn input(&self)->Result<Input,String>{
             Ok(Input{raw:self.raw.clone().unwrap_or_default(),manual:self.manual.clone(),
@@ -183,8 +237,12 @@ mod windows_app{
     impl eframe::App for App{
         fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){
             self.check();
-            if self.busy() && ctx.input(|i|i.viewport().close_requested()) {
-                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if ctx.input(|i|i.viewport().close_requested()){
+                if self.busy(){
+                    ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                }else if self.profile_loaded.as_ref().is_some_and(|p|*p!=self.preferences()){
+                    if let Err(e)=self.save_preferences(){eprintln!("preferences: {e}");}
+                }
             }
             if self.busy()||self.driver_check.is_some(){ctx.request_repaint_after(Duration::from_millis(100));}
             egui::CentralPanel::default().show(ctx,|ui|{
@@ -193,6 +251,17 @@ mod windows_app{
                     ui.label("Deneysel masaüstü · çevrimdışı ve isteğe bağlı hibrit tarama");
                     ui.separator();
                     ui.add_enabled_ui(!self.busy(),|ui|{
+                        ui.horizontal(|ui|{
+                            if ui.button("Ayarları kaydet").clicked(){
+                                self.status=match self.save_preferences(){Ok(())=>"Ayarlar kaydedildi.".into(),Err(e)=>e};
+                            }
+                            if ui.button("Kayıtlı ayarları yükle").clicked(){
+                                match self.profile_path.as_ref().ok_or_else(||"Ayar dosyası yolu yok.".into()).and_then(|p|desktop_preferences::load(p).map_err(|e|e.to_string())){
+                                    Ok(p)=>{self.apply_preferences(&p);self.profile_loaded=Some(p);self.status="Ayarlar yüklendi. Tarama onayları sıfırlandı.".into();}
+                                    Err(e)=>self.status=e,
+                                }
+                            }
+                        });
                         ui.heading("1. Dosyalar");
                         ui.horizontal(|ui|{
                             if ui.button("Ham / yarım kalan tarama seç").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.raw=Some(p);}}
@@ -367,7 +436,7 @@ mod windows_app{
     }
     pub fn run()->eframe::Result{
         let options=eframe::NativeOptions{viewport:egui::ViewportBuilder::default().with_inner_size([760.0,720.0]).with_min_inner_size([480.0,520.0]),..Default::default()};
-        eframe::run_native("Local Radar · Rust (deneysel)",options,Box::new(|_cc|Ok(Box::<App>::default())))
+        eframe::run_native("Local Radar · Rust (deneysel)",options,Box::new(|_cc|Ok(Box::new(App::new()))))
     }
 }
 #[cfg(windows)]

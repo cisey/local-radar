@@ -41,3 +41,5 @@ pub mod native_capture;
 pub mod district_data;
 
 pub mod atlas_preview;
+
+pub mod desktop_preferences;

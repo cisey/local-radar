@@ -37,3 +37,5 @@ Paket klasöründe PowerShell açıp `./Paket-Kontrol.ps1` çalıştır. Betik i
 Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/district_compare_local.py C:/test/local-radar.exe --boundaries sinir_verisi --records C:/test/places.json --report C:/test/district-comparison.json`. İsteğe bağlı `--site-names` il ve ilçe adları JSON'u. ADM1/ADM2 dosyaları önceden yerel olmalı; indirme yok. İl/ilçe, kategori ve 1 cm mesafe toleransına göre farklar raporlanır. Rapor yeni bir dosya olmalı; fark varsa çıkış kodu 1. Gerçek dosya karşılaştırması henüz yapılmadı.
 
 - GUI 6. Yerel ilçe denetimi: ADM1.geojson/ADM2.geojson içeren yerel klasörü, places.json ya da guide.json kopyasını ve çıktı üst klasörünü seç. İsteğe bağlı il/ilçe adları JSON'u kullan. Sonuç sayaçlarını ve yeni raporu aç; kaynaklar değişmemeli. Bu Rust denetimi Python gerektirmez; ayrı Shapely karşılaştırması için yukarıdaki Python aracı gerekir.
+
+- Bölge/filtre ve dosya seçimlerini değiştir, Ayarları kaydet, kapatıp aç. Ayarlar geri gelmeli; canlı tarama onayı ve hazırlanmış tarama isteği geri gelmemeli. Bozuk ayar dosyası varsa yedeklemeden üzerine yazılmaz.
