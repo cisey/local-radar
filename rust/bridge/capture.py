@@ -11,6 +11,8 @@ import os
 import pathlib
 import sys
 import tempfile
+from collections import Counter
+from urllib.parse import urlsplit, unquote, unquote_plus, quote_plus
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -71,10 +73,42 @@ def scheduled_count(config, limit):
     return count
 
 
-def capture(config, workspace, scheduled_limit=None):
+def search_key(url, *, legacy):
+    """Compare query, centre (1e-7 degrees), zoom and language; reject other targets."""
+    parts = urlsplit(url)
+    segments = parts.path.split("/")
+    if (parts.scheme != "https" or parts.netloc != "www.google.com" or
+            parts.query != "hl=tr" or parts.fragment or len(segments) != 5 or
+            segments[:3] != ["", "maps", "search"] or not segments[4].startswith("@")):
+        raise ValueError("unexpected scheduled search URL")
+    keyword = (unquote_plus if legacy else unquote)(segments[3], errors="strict")
+    lat, lon, zoom = segments[4][1:].split(",")
+    if not zoom.endswith("z"):
+        raise ValueError("invalid search zoom")
+    lat, lon = float(lat), float(lon)
+    z = int(zoom[:-1])
+    if not keyword or not math.isfinite(lat) or not math.isfinite(lon) or abs(lat)>90 or abs(lon)>180 or not 0<=z<=23:
+        raise ValueError("invalid scheduled search target")
+    return keyword, round(lat, 7), round(lon, 7), z
+
+def planned_urls(config):
+    from local_radar.geo import sabit_izgara_hucreleri
+    return ["https://www.google.com/maps/search/" + quote_plus(k) + f"/@{c[0]},{c[1]},{c[3]}z?hl=tr"
+            for c in sabit_izgara_hucreleri(config["areas"],config["cell_km"]) for k in config["categories"]]
+
+def approved_plan(config, limit, urls):
+    scheduled_count(config, limit)
+    if not isinstance(urls,list) or len(urls)!=limit or any(not isinstance(u,str) for u in urls):
+        raise ValueError("missing approved search list")
+    approved = Counter(search_key(u,legacy=False) for u in urls)
+    actual = Counter(search_key(u,legacy=True) for u in planned_urls(config))
+    if approved != actual or any(n!=1 for n in approved.values()):
+        raise ValueError("approved search targets differ from Python grid")
+    return approved
+
+def capture(config, workspace, scheduled_limit=None, approved_urls=None):
     from local_radar import scraper, config as settings
-    if scheduled_limit is not None:
-        scheduled_count(config, scheduled_limit)
+    remaining = approved_plan(config, scheduled_limit, approved_urls) if scheduled_limit is not None else None
 
     areas = config["areas"]
     if not isinstance(areas, list) or not areas:
@@ -111,6 +145,11 @@ def capture(config, workspace, scheduled_limit=None):
                 raise RuntimeError("capture stopped or access challenge detected")
             if scheduled_limit is not None and attempted >= scheduled_limit:
                 raise RuntimeError("scheduled search budget exceeded")
+            if remaining is not None:
+                target = search_key(url, legacy=True)
+                if remaining[target] != 1:
+                    raise RuntimeError("search not in approved plan or already attempted")
+                del remaining[target]
             attempted += 1
             result = original(page, url, cell, should_stop)
             if scraper.engel_var_mi(page):
@@ -138,7 +177,7 @@ def capture(config, workspace, scheduled_limit=None):
         if stopping():
             atomic_json(workspace / "partial.json", cards)
             raise RuntimeError("capture stopped; partial cards and resume data retained")
-        if scheduled_limit is not None and succeeded != scheduled_limit:
+        if scheduled_limit is not None and (succeeded != scheduled_limit or remaining):
             atomic_json(workspace / "partial.json", cards)
             raise RuntimeError("scheduled capture did not complete every reviewed search")
         return validate_cards(cards)
@@ -155,6 +194,7 @@ def main():
     mode.add_argument("--live", action="store_true")
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--scheduled-max-searches", type=int)
+    parser.add_argument("--approved-searches", type=pathlib.Path)
     args = parser.parse_args()
     config_path = args.config.resolve(strict=True)
     workspace = args.workspace.resolve()
@@ -164,10 +204,14 @@ def main():
     config_data = read_json(config_path)
     if not isinstance(config_data, dict):
         raise ValueError("capture config must be an object")
+    approved_urls = None
+    if args.approved_searches is not None and args.scheduled_max_searches is None:
+        raise ValueError("approved plan requires scheduled mode")
     if args.scheduled_max_searches is not None:
-        if not args.live or args.resume:
+        if not args.live or args.resume or args.approved_searches is None:
             raise ValueError("scheduled capture requires fresh live mode")
-        scheduled_count(config_data, args.scheduled_max_searches)
+        approved_urls = read_json(args.approved_searches)
+        approved_plan(config_data, args.scheduled_max_searches, approved_urls)
     digest = hashlib.sha256(config_path.read_bytes()).hexdigest()
     signature = {"config_sha256": digest, "mode": "fixture" if fixture else "live"}
     if fixture:
@@ -193,7 +237,7 @@ def main():
             cards = validate_cards(read_json(fixture))
         else:
             config_data["_resume"] = args.resume
-            cards = capture(config_data, workspace, args.scheduled_max_searches)
+            cards = capture(config_data, workspace, args.scheduled_max_searches, approved_urls)
         atomic_json(workspace / "capture.json", cards)
     finally:
         os.chdir(original_cwd)

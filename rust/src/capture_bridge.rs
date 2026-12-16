@@ -53,11 +53,11 @@ pub fn run(req:Request)->Result<bundle::Summary,Box<dyn std::error::Error>>{
 }
 /// Only the reviewed queue can supply this bound. The Python helper checks it
 /// independently before opening a browser and at every search.
-pub(crate) fn run_scheduled(req:Request,limit:usize)->Result<bundle::Summary,Box<dyn std::error::Error>>{
+pub(crate) fn run_scheduled(req:Request,limit:usize,plan:&Path)->Result<bundle::Summary,Box<dyn std::error::Error>>{
     if !req.allow_live||req.fixture.is_some()||req.resume||limit==0{return Err("invalid scheduled hybrid request".into());}
-    run_inner(req,Some(limit))
+    run_inner(req,Some((limit,plan)))
 }
-fn run_inner(req:Request,limit:Option<usize>)->Result<bundle::Summary,Box<dyn std::error::Error>>{
+fn run_inner(req:Request,limit:Option<(usize,&Path)>)->Result<bundle::Summary,Box<dyn std::error::Error>>{
     if req.fixture.is_some()==req.allow_live{
         return Err("select exactly one mode: fixture or explicitly authorized live capture".into());
     }
@@ -68,7 +68,7 @@ fn run_inner(req:Request,limit:Option<usize>)->Result<bundle::Summary,Box<dyn st
     if let Some(fixture)=&req.fixture{child.arg("--fixture").arg(fixture);}
     else{child.arg("--live");}
     if req.resume{child.arg("--resume");}
-    if let Some(n)=limit{child.arg("--scheduled-max-searches").arg(n.to_string());}
+    if let Some((n,plan))=limit{child.arg("--scheduled-max-searches").arg(n.to_string()).arg("--approved-searches").arg(plan);}
     let stderr=if let Some(path)=&req.log_path{
         Stdio::from(std::fs::OpenOptions::new().write(true).create_new(true).open(path)?)
     }else{Stdio::inherit()};

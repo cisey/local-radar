@@ -297,7 +297,7 @@ impl FrozenDestination{
         Ok(())
     }
 }
-struct FrozenJob{canonical:PathBuf,bytes:Vec<u8>,inputs:Vec<FrozenInput>,destinations:Vec<FrozenDestination>,hybrid_limit:Option<usize>}
+struct FrozenJob{canonical:PathBuf,bytes:Vec<u8>,inputs:Vec<FrozenInput>,destinations:Vec<FrozenDestination>,hybrid_limit:Option<usize>,hybrid_urls:Vec<String>}
 impl FrozenJob{
     fn verify(&self,path:&Path)->Result<(),Box<dyn std::error::Error>>{
         if path.canonicalize()?!=self.canonical||bounded_read(path,self.bytes.len())?!=self.bytes{return Err("scheduled request file changed; review again".into());}
@@ -321,7 +321,9 @@ impl FrozenJob{
         req.bridge_script=root.join(HYBRID_FILES[0]);
         req.capture_config=root.join("capture-config.json");
         std::fs::write(&req.capture_config,&self.inputs.get(HYBRID_FILES.len()+1).ok_or("missing reviewed config")?.bytes)?;
-        Ok(capture_bridge::run_scheduled(req,limit)?.output_dir)
+        let plan=root.join("approved-searches.json");
+        std::fs::write(&plan,serde_json::to_vec(&self.hybrid_urls)?)?;
+        Ok(capture_bridge::run_scheduled(req,limit,&plan)?.output_dir)
     }
     fn import(&self,input:&str)->Result<PathBuf,Box<dyn std::error::Error>>{
         let req:legacy_import::Request=serde_json::from_str(input.trim_start_matches('\u{feff}'))?;
@@ -383,6 +385,7 @@ impl FrozenQueue{
             let mut inputs=Vec::new();
             let mut destinations=Vec::new();
             let mut hybrid_limit=None;
+            let mut hybrid_urls=Vec::new();
             if native&&job.kind==Kind::Native{
                 let req:native_capture::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
                 let req=native_capture::validate_desktop_request(req)?;
@@ -420,7 +423,8 @@ impl FrozenQueue{
                     hybrid_limit=Some(plan.len());
                     inputs.push(config);
                     preview.push(format!("{} · CANLI Python · sabit grid · {} arama · kaynak snapshot",job.id,plan.len()));
-                    preview.extend(plan.into_iter().map(|s|s.url));
+                    hybrid_urls=plan.into_iter().map(|s|s.url).collect();
+                    preview.extend(hybrid_urls.iter().cloned());
                 }
                 preview.push(format!("Python: {}",req.python.display()));
                 preview.push(format!("Betik: {}",req.bridge_script.display()));
@@ -445,7 +449,7 @@ impl FrozenQueue{
                 }
                 preview.push(format!("Çıktı: {}",req.bundle.output_dir.display()));
             }else{return Err("unsupported scheduled job".into());}
-            jobs.push(FrozenJob{canonical,bytes:data,inputs,destinations,hybrid_limit});
+            jobs.push(FrozenJob{canonical,bytes:data,inputs,destinations,hybrid_limit,hybrid_urls});
         }
         preview.insert(0,format!("Toplam planlanan canlı arama: {searches}"));
         let queue=Self{request,jobs,preview};
@@ -689,7 +693,9 @@ def tara(ayar, ilerleme, durdur, **kwargs):
         tasks = tasks[:-1]
     result = {}
     for k, c in tasks:
-        for card in arama_yap(None, "local-test-double", c, durdur):
+        from urllib.parse import quote_plus
+        url = "https://www.google.com/maps/search/" + quote_plus(k) + f"/@{c[0]},{c[1]},{c[3]}z?hl=tr"
+        for card in arama_yap(None, url, c, durdur):
             result[card["link"]] = card
     return result
 "#);

@@ -17,6 +17,23 @@ config={"areas":[[37.01,37.79,4.0,None]],"categories":["kafe","restoran","pastan
 count=arama_sayisi_tahmini(config["areas"],len(config["categories"]),config["cell_km"])
 assert count>100
 assert bridge.scheduled_count(config,count)==count
+from urllib.parse import quote, unquote_plus
+actual_urls=bridge.planned_urls(config)
+# Convert only the keyword segment from legacy plus encoding to native percent encoding.
+approved_urls=[]
+for u in actual_urls:
+    parts=u.split("/")
+    parts[5]=quote(unquote_plus(parts[5]),safe="")
+    approved_urls.append("/".join(parts))
+assert len(bridge.approved_plan(config,count,approved_urls))==count
+bad=approved_urls.copy()
+bad[-1]=bad[0]
+try:
+    bridge.approved_plan(config,count,bad)
+except ValueError:
+    pass
+else:
+    raise AssertionError("same count but duplicate target accepted")
 for change in ({"split":True},{"fixed_grid":False},{"categories":["kafe","kafe"]},{"cell_km":0.01}):
     try:
         bridge.scheduled_count({**config,**change},count)
@@ -44,7 +61,7 @@ def scan(n):
         assert settings["sabit_izgara"] and not settings["bolme"]
         for i in range(n):
             try:
-                scraper.arama_yap(None,f"local-{i}",None,stop)
+                scraper.arama_yap(None,actual_urls[i % count],None,stop)
             except RuntimeError:
                 break
         return {"one":card}
@@ -53,13 +70,13 @@ try:
     with tempfile.TemporaryDirectory() as tmp:
         p=pathlib.Path(tmp)
         scraper.tara=scan(count)
-        assert bridge.capture(config,p,count)==[card]
+        assert bridge.capture(config,p,count,approved_urls)==[card]
         assert len(calls)==count
         for n in (count-1,count+1):
             calls.clear()
             scraper.tara=scan(n)
             try:
-                bridge.capture(config,p,count)
+                bridge.capture(config,p,count,approved_urls)
             except RuntimeError:
                 assert (p/"partial.json").is_file()
                 assert len(calls)<=count
