@@ -242,4 +242,47 @@ mod tests{
         assert_eq!(std::fs::read(manual).unwrap(),b"[]");
     }
 
+    #[test]
+    fn scheduled_destinations_are_preflighted_without_touching_inputs(){
+        let dir=tempfile::tempdir().unwrap();
+        let raw=dir.path().join("raw.json");
+        let mut bundle:serde_json::Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
+        let cards=bundle["request"]["cards"].take();
+        let original=serde_json::to_vec(&cards).unwrap();
+        std::fs::write(&raw,&original).unwrap();
+        bundle["request"].as_object_mut().unwrap().remove("cards");
+        let output=dir.path().join("out");
+        bundle["output_dir"]=serde_json::json!(output);
+        let payload=serde_json::json!({"raw_path":raw,"bundle":bundle});
+        let file=dir.path().join("job.json");
+        let second=dir.path().join("second.json");
+        let bytes=serde_json::to_vec(&payload).unwrap();
+        std::fs::write(&file,&bytes).unwrap();
+        std::fs::write(&second,&bytes).unwrap();
+        let mut req=Request{jobs:vec![Job{id:"first".into(),request:file.clone(),kind:Kind::Import}],state_file:dir.path().join("state.json"),retry_failed:false,allow_live:false,stop_file:None};
+        let target="17.12.2026 00:00";
+        let mut alias=req.clone();
+        alias.state_file=raw.clone();
+        assert!(Schedule::new(alias,target,now()).is_err());
+        let mut marker=req.clone();
+        marker.stop_file=Some(raw.clone());
+        assert!(Schedule::new(marker,target,now()).is_err());
+        req.jobs.push(Job{id:"second".into(),request:second,kind:Kind::Import});
+        assert!(Schedule::new(req.clone(),target,now()).is_err());
+        req.jobs.pop();
+        let mut conflict=payload.clone();
+        conflict["bundle"]["output_dir"]=serde_json::json!(req.state_file);
+        std::fs::write(&file,serde_json::to_vec(&conflict).unwrap()).unwrap();
+        assert!(Schedule::new(req.clone(),target,now()).is_err());
+        std::fs::write(&file,&bytes).unwrap();
+        let scheduled=Schedule::new(req.clone(),target,now()).unwrap();
+        std::fs::create_dir(&output).unwrap();
+        std::fs::write(output.join("preserve.txt"),b"keep").unwrap();
+        assert!(scheduled.into_frozen(now()+Duration::from_secs(3600)).is_err());
+        assert_eq!(std::fs::read(output.join("preserve.txt")).unwrap(),b"keep");
+        assert_eq!(std::fs::read(raw).unwrap(),original);
+        assert_eq!(std::fs::read(file).unwrap(),bytes);
+        assert!(!req.state_file.exists());
+    }
+
 }
