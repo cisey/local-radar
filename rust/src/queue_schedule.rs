@@ -180,14 +180,25 @@ mod tests{
         let file=dir.path().join("job.json");
         let payload=serde_json::json!({"python":python,"bridge_script":bridge,"capture_config":settings,"fixture":fixture,"workspace":dir.path().join("capture"),"bundle":bundle});
         std::fs::write(&file,serde_json::to_vec(&payload).unwrap()).unwrap();
-        let request=Request{jobs:vec![Job{id:"fixture".into(),request:file,kind:Kind::Capture}],state_file:dir.path().join("state.json"),retry_failed:false,allow_live:false,stop_file:None};
+        let mut jobs=Vec::new();
+        for name in ["before","after"]{
+            let mut import_bundle=payload["bundle"].clone();
+            import_bundle["output_dir"]=serde_json::json!(dir.path().join(name));
+            let path=dir.path().join(format!("{name}.json"));
+            std::fs::write(&path,serde_json::to_vec(&serde_json::json!({"raw_path":fixture,"bundle":import_bundle})).unwrap()).unwrap();
+            jobs.push(Job{id:name.into(),request:path,kind:Kind::Import});
+        }
+        jobs.insert(1,Job{id:"fixture".into(),request:file,kind:Kind::Capture});
+        let request=Request{jobs,state_file:dir.path().join("state.json"),retry_failed:false,allow_live:false,stop_file:None};
         let review=FrozenQueue::review_native(request.clone()).unwrap();
         let scheduled=Schedule::new_native(review,true,false,"17.12.2026 00:00",now()).unwrap();
         let state=scheduled.into_frozen(now()+Duration::from_secs(3600)).unwrap().run().unwrap();
-        assert_eq!(state.entries.len(),1);
-        assert_eq!(state.entries[0].status,"done","{}",state.entries[0].message);
-        let summary:serde_json::Value=serde_json::from_slice(&std::fs::read(dir.path().join("out/summary.json")).unwrap()).unwrap();
-        assert_eq!(summary["records"],2);
+        assert_eq!(state.entries.iter().map(|e|e.id.as_str()).collect::<Vec<_>>(),["before","fixture","after"]);
+        for entry in &state.entries{assert_eq!(entry.status,"done","{}",entry.message);}
+        for name in ["before","out","after"]{
+            let summary:serde_json::Value=serde_json::from_slice(&std::fs::read(dir.path().join(name).join("summary.json")).unwrap()).unwrap();
+            assert_eq!(summary["records"],2);
+        }
         assert!(dir.path().join("capture/capture.json").is_file());
         assert_eq!(std::fs::read(fixture).unwrap(),fixture_bytes);
     }
