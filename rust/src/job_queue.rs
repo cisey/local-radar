@@ -173,7 +173,7 @@ fn execute(input:&str,kind:Kind,allow_live:bool)->Result<PathBuf,Box<dyn std::er
 /// A create-new lock rejects simultaneous workers. Interrupted jobs require manual
 /// inspection and explicit retry with a fresh output directory.
 pub fn run(req:Request)->Result<State,Box<dyn std::error::Error>>{run_inner(req,None)}
-fn run_inner(req:Request,frozen:Option<Vec<Vec<u8>>>)->Result<State,Box<dyn std::error::Error>>{
+fn run_inner(req:Request,frozen:Option<Vec<FrozenJob>>)->Result<State,Box<dyn std::error::Error>>{
     let mut ids=HashSet::new();
     if req.jobs.iter().any(|j|j.id.trim().is_empty()||!ids.insert(j.id.clone())){return Err("job IDs must be nonempty and unique".into());}
     let parent=req.state_file.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
@@ -205,9 +205,9 @@ fn run_inner(req:Request,frozen:Option<Vec<Vec<u8>>>)->Result<State,Box<dyn std:
         }
         // Check just before each job and execute only the reviewed bytes, never a reread.
         let input=if let Some(snapshots)=&frozen{
-            let bytes=&snapshots[index];
-            if bounded_read(&job.request,bytes.len())?!=*bytes{return Err("reviewed queue request changed; stopped before job".into());}
-            Ok(std::str::from_utf8(bytes)?.to_owned())
+            let snapshot=&snapshots[index];
+            snapshot.verify(&job.request)?;
+            Ok(std::str::from_utf8(&snapshot.bytes)?.to_owned())
         }else{read(&job.request).map_err(|e|->Box<dyn std::error::Error>{e.into()})};
         let i=pos.unwrap_or(state.entries.len());
         let entry=Entry{id:job.id,request:job.request,kind:job.kind,status:"running".into(),message:String::new(),output:None};
@@ -227,8 +227,32 @@ fn run_inner(req:Request,frozen:Option<Vec<Vec<u8>>>)->Result<State,Box<dyn std:
 /// In-memory frozen request files. No persistent authorization.
 pub struct FrozenQueue{
     request:Request,
-    bytes:Vec<Vec<u8>>,
+    jobs:Vec<FrozenJob>,
     preview:Vec<String>,
+}
+struct FrozenInput{path:PathBuf,canonical:PathBuf,bytes:Vec<u8>}
+impl FrozenInput{
+    fn new(path:&Path,remaining:&mut usize)->Result<Self,Box<dyn std::error::Error>>{
+        if !path.is_absolute()||!path.is_file(){return Err("scheduled fixture input must be an existing absolute file".into());}
+        let canonical=path.canonicalize()?;
+        let bytes=bounded_read(path,*remaining)?;
+        *remaining-=bytes.len();
+        Ok(Self{path:path.to_owned(),canonical,bytes})
+    }
+    fn verify(&self)->Result<(),Box<dyn std::error::Error>>{
+        if self.path.canonicalize()?!=self.canonical||bounded_read(&self.path,self.bytes.len())?!=self.bytes{
+            return Err("reviewed fixture dependency changed; review again".into());
+        }
+        Ok(())
+    }
+}
+struct FrozenJob{bytes:Vec<u8>,inputs:Vec<FrozenInput>}
+impl FrozenJob{
+    fn verify(&self,path:&Path)->Result<(),Box<dyn std::error::Error>>{
+        if bounded_read(path,self.bytes.len())?!=self.bytes{return Err("scheduled request file changed; review again".into());}
+        for input in &self.inputs{input.verify()?;}
+        Ok(())
+    }
 }
 fn bounded_read(path:&Path,remaining:usize)->Result<Vec<u8>,Box<dyn std::error::Error>>{
     use std::io::Read;
@@ -243,21 +267,24 @@ impl FrozenQueue{
         request.allow_live=false;
         Self::freeze(request,false)
     }
-    /// Review exactly the native plans to be scheduled; hybrid scripts are excluded.
+    /// Review native plans and explicitly selected offline Python fixtures.
+    /// Unattended live Python capture remains excluded: its imported code and
+    /// environment cannot be frozen by the request-file review alone.
     pub fn review_native(mut request:Request)->Result<Self,Box<dyn std::error::Error>>{
-        if !request.jobs.iter().any(|j|j.kind==Kind::Native)||request.jobs.iter().any(|j|j.kind==Kind::Capture){return Err("native/import jobs only; hybrid scheduling unavailable".into());}
+        if !request.jobs.iter().any(|j|matches!(j.kind,Kind::Native|Kind::Capture)){return Err("review requires a native or fixture capture job".into());}
         request.allow_live=false;
         Self::freeze(request,true)
     }
     fn freeze(request:Request,native:bool)->Result<Self,Box<dyn std::error::Error>>{
         if request.jobs.is_empty()||request.jobs.len()>1000{return Err("invalid queue size".into());}
         let mut remaining=16*1024*1024;
-        let mut bytes=Vec::new();
+        let mut jobs=Vec::new();
         let mut preview=Vec::new();
         let mut searches=0;
         for job in &request.jobs{
             let data=bounded_read(&job.request,remaining)?;
             remaining-=data.len();
+            let mut inputs=Vec::new();
             if native&&job.kind==Kind::Native{
                 let req:native_capture::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
                 let req=native_capture::validate_desktop_request(req)?;
@@ -267,13 +294,31 @@ impl FrozenQueue{
                 if searches>100{return Err("scheduled native queue limited to 100 searches in total".into());}
                 preview.push(format!("{} · {} · {} · {}",job.id,req.browser,req.endpoint,req.workspace.display()));
                 preview.extend(req.searches.iter().map(|s|s.url.clone()));
+            }else if native&&job.kind==Kind::Capture{
+                let req:capture_bridge::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
+                if req.allow_live||req.resume||req.manual_path.is_some(){return Err("scheduled Python capture supports fresh offline fixtures only; live/resume/manual capture requires immediate review".into());}
+                let fixture=req.fixture.as_ref().ok_or("scheduled Python capture requires an offline fixture")?;
+                if !req.workspace.is_absolute()||req.workspace.exists()||!req.bundle.output_dir.is_absolute()||req.bundle.output_dir.exists()||
+                    req.log_path.as_ref().is_some_and(|p|!p.is_absolute()||p.exists()){
+                    return Err("scheduled fixture requires new absolute workspace, output and optional log paths".into());
+                }
+                for path in [&req.python,&req.bridge_script,&req.capture_config,fixture]{
+                    inputs.push(FrozenInput::new(path,&mut remaining)?);
+                }
+                // The fixture branch of the existing helper does not import
+                // the live scanner. This review is still for trusted local code.
+                preview.push(format!("{} · çevrimdışı Python fixture · {}",job.id,fixture.display()));
+                preview.push(format!("Python: {}",req.python.display()));
+                preview.push(format!("Betik: {}",req.bridge_script.display()));
+                preview.push(format!("Ayar: {}",req.capture_config.display()));
+                preview.push(format!("Çalışma: {} · Çıktı: {}",req.workspace.display(),req.bundle.output_dir.display()));
             }else if native{
                 let _:legacy_import::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
                 preview.push(format!("{} · offline · {}",job.id,job.request.display()));
             }
-            bytes.push(data);
+            jobs.push(FrozenJob{bytes:data,inputs});
         }
-        Ok(Self{request,bytes,preview})
+        Ok(Self{request,jobs,preview})
     }
     pub fn preview(&self)->&[String]{&self.preview}
     pub fn request(&self)->&Request{&self.request}
@@ -283,14 +328,14 @@ impl FrozenQueue{
     }
     pub(crate) fn verify(&self)->Result<(),Box<dyn std::error::Error>>{
         if self.request.stop_file.as_ref().is_some_and(|p|p.exists()){return Err("queue paused".into());}
-        for (job,old) in self.request.jobs.iter().zip(&self.bytes){
-            if bounded_read(&job.request,old.len())?!=*old{return Err("scheduled request file changed; review again".into());}
+        for (job,snapshot) in self.request.jobs.iter().zip(&self.jobs){
+            snapshot.verify(&job.request)?;
         }
         Ok(())
     }
     pub fn run(self)->Result<State,Box<dyn std::error::Error>>{
         self.verify()?;
-        run_inner(self.request,Some(self.bytes))
+        run_inner(self.request,Some(self.jobs))
     }
 }
 struct Lock{path:PathBuf}
