@@ -45,7 +45,7 @@ fn id(v:&Value)->String{
 fn record(v:Value)->Result<Value,Error>{
     if !v.is_object(){return Err("place must be an object".into());}
     let pid=id(&v);
-    let mut v=v;v["id"]=json!(pid);Ok(v)
+    let mut v=v;v["id"]=json!(pid);normalize_coordinates(&mut v);Ok(v)
 }
 fn merge_record(target:&mut Value,source:&Value,default_district:Option<&str>){
     if !truth(&target["c"]){
@@ -53,7 +53,11 @@ fn merge_record(target:&mut Value,source:&Value,default_district:Option<&str>){
         else if let Some(d)=default_district{target["c"]=json!(d);}
     }
     if [Value::Null,json!(""),json!("Bilinmiyor")].contains(&target["m"])&&![Value::Null,json!(""),json!("Bilinmiyor")].contains(&source["m"]){target["m"]=source["m"].clone();}
-    for k in ["e","b"]{if target[k].is_null()&&!source[k].is_null(){target[k]=source[k].clone();}}
+    // Coordinates are one observation, never combine one axis from each source.
+    if pair(target).is_none(){
+        if let Some((lat,lon))=pair(source){target["e"]=json!(lat);target["b"]=json!(lon);}
+        else{normalize_coordinates(target);}
+    }
     if source["y"].as_u64().unwrap_or(0)>target["y"].as_u64().unwrap_or(0){
         for k in ["p","y","s","u","t","f","a","w","A","S"]{
             if let Some(v)=source.get(k){
@@ -78,9 +82,16 @@ fn cover(mut o:Map<String,Value>,items:&[Value])->Result<Map<String,Value>,Error
     }
     Ok(o)
 }
+fn pair(v:&Value)->Option<(f64,f64)>{
+    let point=(v["e"].as_f64()?,v["b"].as_f64()?);
+    crate::geo::valid_coordinates(point).then_some(point)
+}
+fn normalize_coordinates(v:&mut Value){
+    if (v.get("e").is_some()||v.get("b").is_some())&&pair(v).is_none(){v["e"]=Value::Null;v["b"]=Value::Null;}
+}
 fn coords(v:&Value)->Option<(f64,f64)>{
     if truth(&v["u"]){return None;}
-    Some((v["e"].as_f64()?,v["b"].as_f64()?))
+    pair(v)
 }
 fn round(v:f64,n:usize)->f64{format!("{v:.n$}").parse().unwrap_or(v)}
 fn location(items:&[Value])->(usize,Value,Value){
@@ -231,4 +242,22 @@ pub fn index_preview(req:IndexRequest)->Result<Value,Error>{
     let names:Vec<_>=entries.iter().map(|r|text(r,"f").to_owned()).collect();
     let summary:Map<String,Value>=entries.iter().map(|r|(text(r,"f").to_owned(),r["n"].clone())).collect();
     Ok(json!({"ilce_listesi":{"schema_version":2,"rehberler":entries},"rehberler":names,"ozet":summary}))
+}
+
+#[cfg(test)]
+mod coordinate_tests{
+    use super::*;
+    #[test]
+    fn invalid_and_partial_coordinate_pairs_are_not_published_or_combined(){
+        let invalid=record(json!({"n":"A","l":"A","e":91.0,"b":181.0})).unwrap();
+        assert!(invalid["e"].is_null()&&invalid["b"].is_null());
+        assert_eq!(location(&[invalid]).0,0);
+        let mut partial=record(json!({"n":"A","l":"A","e":37.0,"b":null})).unwrap();
+        merge_record(&mut partial,&json!({"b":38.0}),None);
+        assert!(partial["e"].is_null()&&partial["b"].is_null());
+        merge_record(&mut partial,&json!({"e":37.2,"b":38.4}),None);
+        assert_eq!(pair(&partial),Some((37.2,38.4)));
+        merge_record(&mut partial,&json!({"e":37.9,"b":null}),None);
+        assert_eq!(pair(&partial),Some((37.2,38.4)));
+    }
 }
