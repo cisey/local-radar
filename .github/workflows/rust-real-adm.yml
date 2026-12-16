@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/rust-real-adm.yml'
       - 'rust/tests/real_adm_compare.py'
+      - 'rust/tests/district_compare_local.py'
+      - 'rust/src/district.rs'
+      - 'rust/src/district_data.rs'
+      - 'rust/Cargo.lock'
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,7 +35,7 @@ jobs:
             curl --fail --location --retry 2 --max-time 180 "https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/9469f09592ced973a3448cf66b6100b741b64c0d/releaseData/gbOpen/TUR/$level/geoBoundaries-TUR-$level.geojson" -o "$RUNNER_TEMP/adm/$level.geojson"
           done
           printf '%s  %s\n' 01697a1722cf62db3b5f4e78ae73e7972edae52d2254ccfffa9163fc6cdbc918 "$RUNNER_TEMP/adm/ADM1.geojson" 8e7594ab12d916e3b93f920475a300c364dfb94a0e40bfa6d55f43aff0c7fd97 "$RUNNER_TEMP/adm/ADM2.geojson" | sha256sum -c -
-      - run: cargo build --manifest-path rust/Cargo.toml --release --bin local-radar
+      - run: cargo build --locked --manifest-path rust/Cargo.toml --release --bin local-radar
       - name: Compare real boundaries against legacy GEOS
         run: python rust/tests/real_adm_compare.py rust/target/release/local-radar "$RUNNER_TEMP/adm" adm-report
       - uses: actions/upload-artifact@v4
