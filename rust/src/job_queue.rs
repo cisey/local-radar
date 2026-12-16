@@ -246,6 +246,9 @@ impl FrozenInput{
         *remaining-=bytes.len();
         Ok(Self{path:path.to_owned(),canonical,bytes})
     }
+    fn json(&self)->Result<Value,Box<dyn std::error::Error>>{
+        Ok(serde_json::from_str(std::str::from_utf8(&self.bytes)?.trim_start_matches('\u{feff}'))?)
+    }
     fn verify(&self)->Result<(),Box<dyn std::error::Error>>{
         if self.path.canonicalize()?!=self.canonical||bounded_read(&self.path,self.bytes.len())?!=self.bytes{
             return Err("reviewed input dependency changed; review again".into());
@@ -276,11 +279,8 @@ impl FrozenJob{
     }
     fn import(&self,input:&str)->Result<PathBuf,Box<dyn std::error::Error>>{
         let req:legacy_import::Request=serde_json::from_str(input.trim_start_matches('\u{feff}'))?;
-        let decode=|snapshot:&FrozenInput|->Result<Value,Box<dyn std::error::Error>>{
-            Ok(serde_json::from_str(std::str::from_utf8(&snapshot.bytes)?.trim_start_matches('\u{feff}'))?)
-        };
-        let raw=decode(self.inputs.first().ok_or("scheduled raw snapshot missing")?)?;
-        let manual=self.inputs.get(1).map(decode).transpose()?;
+        let raw=self.inputs.first().ok_or("scheduled raw snapshot missing")?.json()?;
+        let manual=self.inputs.get(1).map(FrozenInput::json).transpose()?;
         Ok(legacy_import::run_values(req,raw,manual)?.output_dir)
     }
 }
@@ -360,10 +360,15 @@ impl FrozenQueue{
                     return Err("scheduled import requires new absolute output path".into());
                 }
                 destinations.push(FrozenDestination::new(&req.bundle.output_dir)?);
-                inputs.push(FrozenInput::new(&req.raw_path,&mut import_remaining)?);
-                preview.push(format!("{} · offline · {}",job.id,req.raw_path.display()));
+                crate::civil_date::Date::parse(&req.bundle.today)?;
+                let raw=FrozenInput::new(&req.raw_path,&mut import_remaining)?;
+                let count=legacy_import::raw_cards(raw.json()?)?.len();
+                inputs.push(raw);
+                preview.push(format!("{} · offline · {} · {} tekil ham bağlantı",job.id,req.raw_path.display(),count));
                 if let Some(manual)=&req.manual_path{
-                    inputs.push(FrozenInput::new(manual,&mut import_remaining)?);
+                    let snapshot=FrozenInput::new(manual,&mut import_remaining)?;
+                    if !snapshot.json()?.is_array(){return Err("scheduled manual input must be an array".into());}
+                    inputs.push(snapshot);
                     preview.push(format!("Manuel: {}",manual.display()));
                 }
                 preview.push(format!("Çıktı: {}",req.bundle.output_dir.display()));
