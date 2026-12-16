@@ -31,10 +31,23 @@ def number(v):
 def category(distance):
     return "ic" if distance == 0 else "yakin" if distance <= 250 else "orta" if distance <= 1000 else "uzak"
 
+def compatibility_decision(got, expected, equal, output):
+    """Resolve only independently confirmed numerical ambiguity; never guess."""
+    candidate = expected is not None and any(
+        c["province"] == expected["province"] and c["district"] == expected["district"]
+        and math.isclose(c["distance_m"], expected["distance_m"], rel_tol=0, abs_tol=0.01)
+        for c in output.get("boundary_candidates", []))
+    if equal:
+        return got, "rust_match"
+    if output.get("review_reason") in ("within_1cm_of_boundary", "within_1cm_of_distance_threshold") and candidate:
+        return expected, "legacy_boundary_resolution"
+    return None, "unresolved"
+
 def compare(binary, boundaries, records, site_names, *, compatibility=False):
     adm1, adm2 = (boundaries / f"ADM{i}.geojson" for i in (1, 2))
     paths = [adm1, adm2, records]
     hashes = [digest(p) for p in paths]
+    binary_hash = digest(binary.resolve())
     data = json.loads(records.read_text(encoding="utf-8-sig"))
     rows = data if isinstance(data, list) else data["I"]
     if not isinstance(rows, list):
@@ -84,16 +97,7 @@ def compare(binary, boundaries, records, site_names, *, compatibility=False):
             # The oracle is evaluated on every row, not just known edge cases.
             # Only explicitly flagged numerical ambiguities may use its result.
             # Never silently fix a non-boundary disagreement or change source data.
-            candidate = expected is not None and any(
-                c["province"] == expected["province"] and c["district"] == expected["district"]
-                and math.isclose(c["distance_m"], expected["distance_m"], rel_tol=0, abs_tol=0.01)
-                for c in output.get("boundary_candidates", []))
-            if equal:
-                selected, decision = got, "rust_match"
-            elif output.get("review_reason") and candidate:
-                selected, decision = expected, "legacy_boundary_resolution"
-            else:
-                selected, decision = None, "unresolved"
+            selected, decision = compatibility_decision(got, expected, equal, output)
             compatibility_rows.append({
                 "index": index, "name": output["name"], "latitude": output.get("latitude"),
                 "longitude": output.get("longitude"), "source_province": output.get("source_province"),
@@ -102,11 +106,11 @@ def compare(binary, boundaries, records, site_names, *, compatibility=False):
                 "boundary_candidates": output.get("boundary_candidates", []),
             })
     python_seconds = time.perf_counter() - start
-    if hashes != [digest(p) for p in paths]:
+    if hashes != [digest(p) for p in paths] or binary_hash != digest(binary.resolve()):
         raise RuntimeError("source file changed during audit")
     report = {"scope": "local ADM1/ADM2 + local records, no download, includes geometry load",
             "sha256": dict(zip(("adm1", "adm2", "records"), hashes)),
-            "rows": len(rows), "districts": len(districts), "matched": matched,
+            "binary_sha256": binary_hash, "rows": len(rows), "districts": len(districts), "matched": matched,
             "missing_or_invalid_coordinates": missing, "mismatch_count": len(mismatches),
             "mismatches": mismatches, "python_seconds": python_seconds,
             "rust_seconds": rust_seconds, "distance_tolerance_m": 0.01}

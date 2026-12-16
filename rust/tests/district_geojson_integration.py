@@ -127,6 +127,27 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.check_call(cmd)
     compared=json.loads(report.read_text(encoding="utf-8"))
     assert compared["matched"]==len(rows) and compared["mismatch_count"]==0
+    compatibility=p/"compatibility.json"
+    compat_cmd=cmd[:-1]+[str(compatibility),"--compatibility"]
+    subprocess.check_call(compat_cmd)
+    report_data=json.loads(compatibility.read_text(encoding="utf-8"))
+    assert report_data["compatibility"]["decisions"]=={"rust_match":len(rows)}
+    assert len(report_data["compatibility"]["rows"])==len(rows)
+    assert all(x["selected"]==x["rust"] for x in report_data["compatibility"]["rows"])
+    assert len(report_data["binary_sha256"])==64
+    assert subprocess.run(compat_cmd,capture_output=True).returncode!=0
+    # Explicit adversarial decisions: no unflagged or wrong-candidate override.
+    sys.path.insert(0,str(ROOT/"rust/tests"))
+    from district_compare_local import compatibility_decision
+    oracle={"province":"A","district":"B","category":"ic","distance_m":0.0}
+    rust={"province":"A","district":"C","category":"ic","distance_m":0.0}
+    candidate={"province":"A","district":"B","distance_m":0.0}
+    flagged={"review_reason":"within_1cm_of_boundary","boundary_candidates":[candidate]}
+    assert compatibility_decision(rust,oracle,False,flagged)==(oracle,"legacy_boundary_resolution")
+    assert compatibility_decision(rust,oracle,False,{"boundary_candidates":[candidate]})==(None,"unresolved")
+    assert compatibility_decision(rust,oracle,False,{**flagged,"boundary_candidates":[{**candidate,"distance_m":0.02}]})==(None,"unresolved")
+    assert compatibility_decision(rust,oracle,False,{**flagged,"review_reason":"unknown"})==(None,"unresolved")
+    assert compatibility_decision(rust,None,False,flagged)==(None,"unresolved")
     assert subprocess.run(cmd,capture_output=True).returncode!=0
     assert before==[path.read_bytes() for path in paths]
     # Overlap case: the first district merely touches the point; the
