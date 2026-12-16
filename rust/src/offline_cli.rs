@@ -33,6 +33,7 @@ pub fn run(op:&str,input:&str)->Result<String,Box<dyn std::error::Error>>{
         "guide-data"=>serde_json::to_string(&crate::guide::prepare(serde_json::from_str(input)?)?)?,
         "guide-html"=>serde_json::to_string(&crate::guide::render(serde_json::from_str(input)?)?)?,
         "bundle"=>serde_json::to_string(&crate::bundle::run(serde_json::from_str(input)?)?)?,
+        "bundle-check"=>serde_json::to_string(&crate::bundle::check(&serde_json::from_str::<std::path::PathBuf>(input)?)?)?,
         "import-bundle"=>serde_json::to_string(&crate::legacy_import::run(serde_json::from_str(input)?)?)?,
         "queue-run"=>serde_json::to_string(&crate::job_queue::run(serde_json::from_str(input)?)?)?,
         "capture-bundle"=>serde_json::to_string(&crate::capture_bridge::run(serde_json::from_str(input)?)?)?,

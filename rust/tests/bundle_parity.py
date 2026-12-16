@@ -42,4 +42,32 @@ with tempfile.TemporaryDirectory() as d:
     # Completion marker must be fully parseable and list only installed files.
     assert json.loads((out/"summary.json").read_text(encoding="utf-8"))==summary
 
+    # Read-only verifier accepts a moved directory, not a partial/forged manifest.
+    import shutil
+    def check(directory):
+        return subprocess.run([str(binary),"bundle-check"],input=json.dumps(str(directory)),encoding="utf-8",capture_output=True)
+    moved=pathlib.Path(d)/"relocated"
+    shutil.copytree(out,moved)
+    verified=check(moved)
+    assert verified.returncode==0,verified.stderr
+    assert json.loads(verified.stdout)["records"]==2
+    marker=moved/"summary.json"
+    original=marker.read_bytes()
+    marker.unlink()
+    assert check(moved).returncode!=0
+    marker.write_bytes(original)
+    manifest=json.loads(original)
+    for files in [manifest["files"][:-1],manifest["files"]+["../foreign"],manifest["files"]+["places.json"]]:
+        marker.write_text(json.dumps({**manifest,"files":files}),encoding="utf-8")
+        assert check(moved).returncode!=0
+    marker.write_bytes(original)
+    places=moved/"places.json"
+    saved=places.read_bytes()
+    places.write_text("[]",encoding="utf-8")
+    assert check(moved).returncode!=0
+    places.write_bytes(saved)
+    (moved/"places.xlsx").unlink()
+    assert check(moved).returncode!=0
+    assert marker.read_bytes()==original
+
 print("Offline bundle / Excel / overwrite protection passed")

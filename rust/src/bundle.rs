@@ -16,7 +16,7 @@ pub struct Request{
 }
 fn yes()->bool{true}
 
-#[derive(Debug,Serialize)]
+#[derive(Debug,Serialize,Deserialize)]
 pub struct Summary{
     pub output_dir:PathBuf,
     pub records:usize,
@@ -69,4 +69,34 @@ pub(crate) fn run_with_coverage(req:Request,coverage:Option<Value>)->Result<Summ
         output.persist_noclobber(req.output_dir.join(name)).map_err(|e|e.error)?;
     }
     Ok(summary)
+}
+
+const REQUIRED_FILES:&[&str]=&["excluded.csv","places.json","places.csv","places.xlsx","places.kml","guide.json","guide.html","summary.json"];
+const OPTIONAL_FILES:&[&str]=&["popular.html","adaptive-coverage.json"];
+
+/// Read-only structural completion check for a previously generated bundle.
+/// It does not authenticate contents or certify real-world observations.
+pub fn check(directory:&std::path::Path)->Result<Summary,Box<dyn std::error::Error>>{
+    if !directory.is_dir(){return Err("bundle directory missing".into());}
+    let marker=directory.join("summary.json");
+    if !std::fs::symlink_metadata(&marker)?.file_type().is_file(){return Err("invalid bundle completion marker".into());}
+    let summary:Summary=serde_json::from_reader(std::fs::File::open(marker)?)?;
+    let mut seen=std::collections::HashSet::new();
+    for name in &summary.files{
+        if !REQUIRED_FILES.contains(&name.as_str())&&!OPTIONAL_FILES.contains(&name.as_str()){return Err("unexpected bundle file name".into());}
+        if !seen.insert(name.as_str()){return Err("duplicate bundle file name".into());}
+        let meta=std::fs::symlink_metadata(directory.join(name))?;
+        if !meta.file_type().is_file()||meta.len()==0{return Err("missing or empty bundle file".into());}
+    }
+    if REQUIRED_FILES.iter().any(|name|!seen.contains(name)){return Err("bundle manifest incomplete".into());}
+    if summary.files.last().map(String::as_str)!=Some("summary.json"){return Err("completion marker must be last".into());}
+    let rows:Vec<Value>=serde_json::from_reader(std::fs::File::open(directory.join("places.json"))?)?;
+    if rows.len()!=summary.records||rows.iter().any(|r|!r.is_object())||rows.iter().filter(|r|r["_puansiz"].as_bool()==Some(true)).count()!=summary.unrated{
+        return Err("bundle record count mismatch".into());
+    }
+    let _:guide::Guide=serde_json::from_reader(std::fs::File::open(directory.join("guide.json"))?)?;
+    if seen.contains("adaptive-coverage.json"){
+        let _:Value=serde_json::from_reader(std::fs::File::open(directory.join("adaptive-coverage.json"))?)?;
+    }
+    Ok(Summary{output_dir:directory.to_owned(),..summary})
 }
