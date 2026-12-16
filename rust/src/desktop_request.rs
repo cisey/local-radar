@@ -266,6 +266,70 @@ pub fn merge_adaptive(req:AdaptiveMergeRequest)->Result<bundle::Summary,Box<dyn 
     bundle::run_with_coverage(output,Some(coverage))
 }
 
+
+/// Merge one root and up to four completed follow-ups, in verified plan order.
+/// The same immutable snapshot is used for both validation and data extraction.
+#[derive(Debug,serde::Deserialize)]
+pub struct AdaptiveChainMergeRequest{
+    pub session:PathBuf,pub followups:Vec<PathBuf>,pub output:PathBuf,
+}
+pub fn merge_adaptive_chain(req:AdaptiveChainMergeRequest)->Result<bundle::Summary,Box<dyn std::error::Error>>{
+    fn read<T:serde::de::DeserializeOwned>(path:&std::path::Path)->Result<T,Box<dyn std::error::Error>>{
+        let s=std::fs::read_to_string(path)?;
+        Ok(serde_json::from_str(s.strip_prefix('\u{feff}').unwrap_or(&s))?)
+    }
+    if !req.output.is_absolute()||req.output.exists()||req.followups.len()>4{
+        return Err("new absolute output and at most four follow-ups required".into());
+    }
+    let saved:AdaptiveSession=read(&req.session)?;
+    let original:native_capture::Request=read(&req.session.parent().ok_or("session parent missing")?.join("native-request.json"))?;
+    if original.workspace!=saved.workspace||original.searches!=adaptive_stage::seed(&saved.seed)?.searches{
+        return Err("original request does not match adaptive session".into());
+    }
+    let mut workspaces=vec![saved.workspace];
+    workspaces.extend(req.followups);
+    let parent=req.output.parent().ok_or("output parent missing")?.canonicalize()?;
+    for workspace in &workspaces{
+        if parent.starts_with(workspace.canonicalize()?){return Err("output inside source workspace".into());}
+    }
+    let mut cards=serde_json::Map::new();
+    let mut conflicts=std::collections::BTreeSet::new();
+    let mut duplicate_count=0_usize;
+    let mut conflict_count=0_usize;
+    let chain=adaptive_stage::verify_chain(adaptive_stage::ChainRequest{seed:saved.seed,workspaces},|_,snapshot|{
+        for (link,value) in &snapshot.cards{
+            if let Some(old)=cards.get(link){
+                duplicate_count+=1;
+                if old!=value{conflict_count+=1;conflicts.insert(link.clone());}
+            }else{cards.insert(link.clone(),value.clone());}
+        }
+        Ok(())
+    })?;
+    let unique=cards.len();
+    if unique!=chain.unique_raw_links{return Err("inconsistent merged link count".into());}
+    let mut output=original.bundle;
+    output.output_dir=req.output;
+    output.request.cards=legacy_import::raw_cards(serde_json::Value::Array(cards.into_values().collect()))?;
+    if let Some(path)=original.manual_path{
+        output.request.manual_places=read(&path)?;
+    }
+    let coverage=json!({
+        "scope":"verified completed plans only; not exhaustive venue coverage",
+        "stages":chain.stages,
+        "completed_searches":chain.completed_searches,
+        "unique_raw_cards":unique,
+        "exact_link_duplicates":duplicate_count,
+        "conflicting_duplicate_links":conflicts,
+        "conflicting_duplicate_occurrences":conflict_count,
+        "duplicate_policy":"keep first observation in stage order; normal pipeline applies further place deduplication",
+        "stop_reason":chain.stop_reason,
+        "next_candidate_count":chain.next.candidate_count,
+        "next_plan_available":!chain.next.searches.is_empty(),
+        "exhaustive_inventory":false
+    });
+    bundle::run_with_coverage(output,Some(coverage))
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
