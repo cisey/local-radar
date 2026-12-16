@@ -73,6 +73,22 @@ jobs:
       - name: Verify staged Windows package offline
         shell: pwsh
         run: ./desktop-package/Paket-Kontrol.ps1 -OutputRoot $env:RUNNER_TEMP -ReportPath desktop-package/check-report.json
+      - name: Reject mutated packaged Python source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $file = Join-Path (Resolve-Path desktop-package).Path 'python-source/ilce_ata.py'
+          $original = [System.IO.File]::ReadAllBytes($file)
+          try {
+            [System.IO.File]::AppendAllText($file, "`n# audit mutation`n")
+            $output = & pwsh -NoProfile -File desktop-package/Paket-Kontrol.ps1 -OutputRoot $env:RUNNER_TEMP 2>&1
+            if ($LASTEXITCODE -eq 0 -or ($output -join "`n") -notmatch 'Python source checksum mismatch') {
+              throw "Expected specific source checksum failure: $output"
+            }
+          } finally {
+            [System.IO.File]::WriteAllBytes($file,$original)
+          }
+          $global:LASTEXITCODE = 0
       - name: Exercise relocated Python fixture helper (no browser or network)
         run: python rust/tests/packaged_python_source.py desktop-package
       - uses: actions/upload-artifact@v4

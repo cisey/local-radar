@@ -71,7 +71,7 @@ pub fn prepare(req:Request)->Result<Guide,&'static str>{
         };
         if !req.food_only { if let Some(alt @ ("Kasap"|"Balık & Deniz Ürünleri"))=alt { main="Yemek";sub=alt; } }
         butcher |= sub=="Kasap";fish |= sub==FISH;
-        let rating=match &r["Puan"]{Value::String(s)=>s.clone(),v=>v.to_string()}.replace('.',",");
+        let rating=if r["Puan"].is_null()&&r["_puansiz"].as_bool()==Some(true){"0,0".into()}else{match &r["Puan"]{Value::String(s)=>s.clone(),v=>v.to_string()}.replace('.',",")};
         items.push(json!({"n":r["Yer"],"p":rating,"y":r["Yorum Sayısı"],"u":u8::from(r["_puansiz"].as_bool().unwrap_or(false)),
           "s":r["Güvenilir Skor"],"t":get(r,"Tür",json!("")),"a":get(r,"Adres",json!("")),"f":get(r,"Fiyat",json!("")),
           "m":get(r,"Mahalle",json!("Bilinmiyor")),"c":get(r,"İlçe",json!("")),"l":r["Harita Linki"],"e":r["Enlem"],"b":r["Boylam"],

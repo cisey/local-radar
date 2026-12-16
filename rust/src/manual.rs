@@ -58,9 +58,13 @@ pub fn convert(items:&[Value],district:&str,min_reviews:u64,district_filter:bool
 
 /// Merge manual records with legacy folded-name uniqueness, then stable score order.
 pub fn merge(records:&mut Vec<Record>,manual:Vec<Record>){
+    let id=|r:&Record|r.extra.get("Harita Linki").and_then(Value::as_str).and_then(crate::places::yer_kimligi).map(str::to_owned);
     let mut names:HashSet<String>=records.iter().map(|r|fold(&r.name)).collect();
+    let mut ids:HashSet<String>=records.iter().filter_map(id).collect();
     for r in manual{
-        if names.insert(fold(&r.name)){records.push(r);}
+        let name=fold(&r.name);
+        let unique=if let Some(key)=id(&r){ids.insert(key)}else{!names.contains(&name)};
+        if unique{names.insert(name);records.push(r);}
     }
     records.sort_by(|a,b|b.score.total_cmp(&a.score));
 }
