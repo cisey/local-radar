@@ -250,3 +250,5 @@ Güncel, tek sayfalık [Windows kabul kontrolü](windows/PC-ACCEPTANCE-CURRENT.m
 ## bundle-check kapsamı (LR-26)
 
 Bu komut **çıktılar mevcut, belirtilen JSON'lar okunabilir ve kayıt sayısı tutarlı** denetimidir. XLSX/CSV/KML/HTML dosyalarının içeriğini veya SHA-256 değerlerini doğrulamaz. Bozuk fakat boş olmayan bir XLSX bu yapısal denetimden geçebilir. Excel'de açma ve içerik kontrolü ayrı kabul adımıdır; dosya bütünlüğü isteniyorsa güvenilir orijinalden alınmış ayrı özetlerle karşılaştırın. Bu sınırlama bilinçli olarak korunur; tam içerik denetimi başarılı sayılmaz.
+
+LR-30: Aynı il veya ilçe rehberi içinde yinelenen Atlas kimliği varsa önizleme hata verir. Hata metnindeki kimliği kaynak kopyada inceleyin; hangi kaydın doğru olduğuna karar vermeden silmeyin veya yayınlamayın. Ayrı kaynakların normal birleştirme işlemi değişmedi. LR-29/30 güncel durum ve CI: [AUDIT_TRACKER.md](AUDIT_TRACKER.md).
