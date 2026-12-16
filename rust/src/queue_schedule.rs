@@ -15,7 +15,7 @@ impl Schedule{
     }
     /// A separate explicit authorization is required after inspecting the preview.
     pub fn new_native(mut queue:FrozenQueue,approved:bool,retry:bool,text:&str,now:DateTime<Utc>)->Result<Self,Error>{
-        if !approved||queue.preview().is_empty(){return Err("native schedule requires explicit review approval".into());}
+        if !approved||queue.preview().is_empty(){return Err("capture schedule requires explicit review approval".into());}
         queue.authorize_native(retry);
         Self::from_frozen(queue,text,now)
     }
@@ -93,4 +93,52 @@ mod tests{
         assert!(frozen.run().is_err());
         assert!(!request.state_file.exists());assert!(!dir.path().join("capture").exists());
     }
+    #[test]
+    fn reviewed_fixture_dependencies_are_checked_at_due_time_and_before_run(){
+        let dir=tempfile::tempdir().unwrap();
+        let python=dir.path().join("python.exe");
+        let bridge=dir.path().join("capture.py");
+        let config=dir.path().join("config.json");
+        let fixture=dir.path().join("fixture.json");
+        for path in [&python,&bridge,&config,&fixture]{std::fs::write(path,b"local test bytes").unwrap();}
+        let file=dir.path().join("capture-request.json");
+        let mut bundle:serde_json::Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
+        bundle["output_dir"]=serde_json::json!(dir.path().join("out"));
+        let payload=serde_json::json!({"python":python,"bridge_script":bridge,"capture_config":config,"fixture":fixture,
+            "workspace":dir.path().join("capture"),"allow_live":false,"bundle":bundle});
+        let bytes=serde_json::to_vec(&payload).unwrap();
+        std::fs::write(&file,&bytes).unwrap();
+        let request=Request{jobs:vec![Job{id:"fixture".into(),request:file.clone(),kind:Kind::Capture}],state_file:dir.path().join("state.json"),retry_failed:false,allow_live:true,stop_file:None};
+        let target="17.12.2026 00:00";
+        let due=now()+Duration::hours(1);
+        assert!(Schedule::new(request.clone(),target,now()).is_err());
+        let review=FrozenQueue::review_native(request.clone()).unwrap();
+        assert!(!review.request().allow_live);
+        assert!(review.preview().iter().any(|s|s.contains("fixture.json")));
+        assert!(Schedule::new_native(review,false,false,target,now()).is_err());
+        for path in [&python,&bridge,&config,&fixture]{
+            let review=FrozenQueue::review_native(request.clone()).unwrap();
+            let scheduled=Schedule::new_native(review,true,false,target,now()).unwrap();
+            std::fs::write(path,b"changed bytes").unwrap();
+            assert!(scheduled.into_frozen(due).is_err());
+            std::fs::write(path,b"local test bytes").unwrap();
+        }
+        let review=FrozenQueue::review_native(request.clone()).unwrap();
+        let frozen=Schedule::new_native(review,true,false,target,now()).unwrap().into_frozen(due).unwrap();
+        std::fs::write(&config,b"changed after due").unwrap();
+        assert!(frozen.run().is_err());
+        assert!(!request.state_file.exists());
+        assert!(!dir.path().join("capture").exists());
+        std::fs::write(&config,b"local test bytes").unwrap();
+        let mut live=payload.clone();
+        live["allow_live"]=serde_json::json!(true);
+        live["fixture"]=serde_json::Value::Null;
+        std::fs::write(&file,serde_json::to_vec(&live).unwrap()).unwrap();
+        assert!(FrozenQueue::review_native(request.clone()).is_err());
+        let mut resume=payload;
+        resume["resume"]=serde_json::json!(true);
+        std::fs::write(&file,serde_json::to_vec(&resume).unwrap()).unwrap();
+        assert!(FrozenQueue::review_native(request).is_err());
+    }
+
 }
