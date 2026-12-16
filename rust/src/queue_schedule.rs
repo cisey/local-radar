@@ -48,7 +48,14 @@ mod tests{
     fn one_shot_window_and_offline_only(){
         let dir=tempfile::tempdir().unwrap();
         let file=dir.path().join("job.json");
-        std::fs::write(&file,b"{}").unwrap();
+        let mut bundle:serde_json::Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
+        let raw=dir.path().join("raw.json");
+        let cards=bundle["request"]["cards"].take();
+        std::fs::write(&raw,serde_json::to_vec(&cards).unwrap()).unwrap();
+        bundle["output_dir"]=serde_json::json!(dir.path().join("out"));
+        bundle["request"].as_object_mut().unwrap().remove("cards");
+        let bytes=serde_json::to_vec(&serde_json::json!({"raw_path":raw,"bundle":bundle})).unwrap();
+        std::fs::write(&file,&bytes).unwrap();
         let mut request=Request{jobs:vec![Job{id:"a".into(),request:file.clone(),kind:Kind::Import}],state_file:dir.path().join("state.json"),retry_failed:false,allow_live:true,stop_file:Some(dir.path().join("stop"))};
         let target="17.12.2026 00:00";
         let scheduled=Schedule::new(request.clone(),target,now()).unwrap();
@@ -72,6 +79,7 @@ mod tests{
         let changed=Schedule::new(request.clone(),target,now()).unwrap();
         std::fs::write(&file,b"[]").unwrap();
         assert!(changed.into_frozen(now()+Duration::from_secs(3600)).is_err());
+        std::fs::write(&file,&bytes).unwrap();
         let paused=Schedule::new(request.clone(),target,now()).unwrap();
         std::fs::write(request.stop_file.as_ref().unwrap(),b"").unwrap();
         assert!(paused.into_frozen(now()+Duration::from_secs(3600)).is_err());
@@ -182,6 +190,45 @@ mod tests{
         assert_eq!(summary["records"],2);
         assert!(dir.path().join("capture/capture.json").is_file());
         assert_eq!(std::fs::read(fixture).unwrap(),fixture_bytes);
+    }
+
+    #[test]
+    fn scheduled_import_rejects_changed_raw_and_manual_and_runs_unchanged(){
+        let dir=tempfile::tempdir().unwrap();
+        let raw=dir.path().join("raw.json");
+        let manual=dir.path().join("manual.json");
+        let file=dir.path().join("job.json");
+        let mut bundle:serde_json::Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
+        let cards=bundle["request"]["cards"].take();
+        let raw_bytes=serde_json::to_vec(&cards).unwrap();
+        std::fs::write(&raw,&raw_bytes).unwrap();
+        std::fs::write(&manual,b"[]").unwrap();
+        bundle["output_dir"]=serde_json::json!(dir.path().join("out"));
+        bundle["request"].as_object_mut().unwrap().remove("cards");
+        let bytes=serde_json::to_vec(&serde_json::json!({"raw_path":raw,"manual_path":manual,"bundle":bundle})).unwrap();
+        std::fs::write(&file,&bytes).unwrap();
+        let request=Request{jobs:vec![Job{id:"import".into(),request:file.clone(),kind:Kind::Import}],state_file:dir.path().join("state.json"),retry_failed:false,allow_live:false,stop_file:None};
+        let due=now()+Duration::from_secs(3600);
+        let target="17.12.2026 00:00";
+        for (path,original) in [(&raw,raw_bytes.as_slice()),(&manual,b"[]".as_slice())]{
+            let s=Schedule::new(request.clone(),target,now()).unwrap();
+            std::fs::write(path,b"changed").unwrap();
+            assert!(s.into_frozen(due).is_err());
+            assert!(!request.state_file.exists());
+            std::fs::write(path,original).unwrap();
+        }
+        let s=Schedule::new(request.clone(),target,now()).unwrap();
+        let frozen=s.into_frozen(due).unwrap();
+        std::fs::write(&manual,b"changed after due").unwrap();
+        assert!(frozen.run().is_err());
+        assert!(!request.state_file.exists());
+        std::fs::write(&manual,b"[]").unwrap();
+        let state=Schedule::new(request.clone(),target,now()).unwrap().into_frozen(due).unwrap().run().unwrap();
+        assert_eq!(state.entries[0].status,"done","{}",state.entries[0].message);
+        let summary:serde_json::Value=serde_json::from_slice(&std::fs::read(dir.path().join("out/summary.json")).unwrap()).unwrap();
+        assert_eq!(summary["records"],2);
+        assert_eq!(std::fs::read(raw).unwrap(),raw_bytes);
+        assert_eq!(std::fs::read(manual).unwrap(),b"[]");
     }
 
 }
