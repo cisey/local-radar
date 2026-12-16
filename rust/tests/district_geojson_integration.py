@@ -49,6 +49,21 @@ with tempfile.TemporaryDirectory() as tmp:
         assert assignment["category"]==("ic" if m==0 else "yakin" if m<=250 else "orta" if m<=1000 else "uzak")
     assert sum(result["counts"].values())==len(rows)
     assert before==[path.read_bytes() for path in paths]
+    # Exercise the same local comparison utility owners can run on their own data.
+    # Legacy reader opens UTF-8, not BOM; use separate clean local copies.
+    clean=p/"clean"
+    clean.mkdir()
+    for source in paths[:2]:
+        (clean/source.name).write_text(source.read_text(encoding="utf-8-sig"),encoding="utf-8")
+    site=p/"site.json"
+    site.write_text(json.dumps(req["site_names"]),encoding="utf-8")
+    report=p/"comparison.json"
+    cmd=[sys.executable,str(ROOT/"rust/tests/district_compare_local.py"),str(binary),"--boundaries",str(clean),"--records",str(paths[2]),"--site-names",str(site),"--report",str(report)]
+    subprocess.check_call(cmd)
+    compared=json.loads(report.read_text(encoding="utf-8"))
+    assert compared["matched"]==len(rows) and compared["mismatch_count"]==0
+    assert subprocess.run(cmd,capture_output=True).returncode!=0
+    assert before==[path.read_bytes() for path in paths]
     paths[1].write_text('{"type":"FeatureCollection","features":[]}',encoding="utf-8")
     failed=subprocess.run([str(binary),"district-audit"],input=json.dumps(req),encoding="utf-8",capture_output=True)
     assert failed.returncode!=0

@@ -29,3 +29,9 @@ Bu belge birleştirme izni değildir. Ana dal yalnız kullanıcının kendi Wind
 - PowerShell: `Get-FileHash .\local-radar-gui.exe -Algorithm SHA256` ve `Get-FileHash .\local-radar.exe -Algorithm SHA256`.
 - Grafik arayüz ve komut satırı aynı kaynak commit'inden derlenir; bu paket bir kullanıcı kabul onayı değildir.
 - excluded.csv dosyasındaki elenme nedenlerini Python sürümünün excluded_places.csv dosyasıyla kıyasla.
+
+## Otomatik çevrimdışı paket kontrolü
+Paket klasöründe PowerShell açıp `./Paket-Kontrol.ps1` çalıştır. Betik iki EXE'nin SHA256 özetini, örnek verinin işlenmesini, çıktı dosyalarını ve üzerine yazmama korumasını denetler. Geçici klasörde check-report.json üretir; tarayıcı veya GUI açmaz. PowerShell çalıştırma ilkelerini değiştirmek gerekmez; betik çalıştırılamıyorsa yukarıdaki manuel kontroller kullanılabilir. Bu rapor main onayı değildir.
+
+## Yerel gerçek sınır karşılaştırması
+Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/district_compare_local.py C:/test/local-radar.exe --boundaries sinir_verisi --records C:/test/places.json --report C:/test/district-comparison.json`. İsteğe bağlı `--site-names` il ve ilçe adları JSON'u. ADM1/ADM2 dosyaları önceden yerel olmalı; indirme yok. İl/ilçe, kategori ve 1 cm mesafe toleransına göre farklar raporlanır. Rapor yeni bir dosya olmalı; fark varsa çıkış kodu 1. Gerçek dosya karşılaştırması henüz yapılmadı.

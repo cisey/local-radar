@@ -12,12 +12,12 @@
 ## Kısmi veya doğrulama bekleyen
 | İş | Durum | Kabul ölçütü |
 |---|---|---|
-| Atlas Şema v2 ve indeks | Linux sentetik karşılaştırma başarılı; Windows kontrolü bekliyor | Her iki CI + kullanıcının yerel il kopyasıyla karşılaştırma |
+| Atlas Şema v2 ve indeks | Windows ve Linux sentetik karşılaştırma başarılı | Kullanıcının yerel il kopyasıyla karşılaştırma |
 | PGO | Ayrı Linux CLI deneyi eklendi | Aynı çıktı, bağımsız değerlendirme verisi, ölçülen medyan ve boyut farkı; normal paket değişmez |
-| Windows arayüz | Derlendi, gerçek PC testi yok | [PC-TEST.md](windows/PC-TEST.md) |
+| Windows arayüz | Derlendi; otomatik paket kontrolü eklendi (CI bekliyor), gerçek PC testi yok | [PC-TEST.md](windows/PC-TEST.md) |
 | Native tarama | Sınırlı sabit plan, yerel test | İzinli küçük canlı deneme, hata/durdurma/devam kontrolü |
 | Gece taraması | Yerel ardışık kuyruk | Gerçek PC'de devam ve hata senaryoları; eski zamanlama/uyku engelleme/Telegram özellikleri eksik |
-| Gerçek ilçe | Yerel GeoJSON okuyucu | Gerçek ADM verisi, sınır uyuşmazlığı ve GEOS onarım/cache karşılaştırması |
+| Gerçek ilçe | Yerel GeoJSON okuyucu + yerel karşılaştırma aracı (CI bekliyor) | Gerçek ADM verisi, sınır uyuşmazlığı ve GEOS onarım/cache karşılaştırması |
 | Adaptif ızgara ve detay | Tam eşitlik yok | Mevcut davranışın izinli örneklerde doğrulanması |
 | Yayın | Kapalı | Şema ve indeks yerel önizlemeleri; ayrı kullanıcı onayı olmadan push yok |
 

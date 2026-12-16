@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "pgo_experiment_and_acceptance_status",
+  "phase": "local_acceptance_tools",
   "ported": [
     "fold",
     "tr_title",
@@ -90,10 +90,12 @@
     "atlas_schema_v2_preview",
     "atlas_index_preview",
     "pgo_experiment",
-    "acceptance_status_matrix"
+    "acceptance_status_matrix",
+    "local_adm_comparison_tool",
+    "windows_package_self_check"
   ],
   "verification": {
-    "status": "pending_pgo_and_windows_atlas_ci",
+    "status": "pending_local_acceptance_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -222,10 +224,10 @@
     "atlas_preview_ci": {
       "run": 49735320725,
       "linux": "success",
-      "windows": "in_progress_at_check"
+      "windows": "success"
     }
   },
-  "note": "PGO is experimental Linux CLI only, no distribution change or measured gain yet. Owner PC and live browser acceptance remain mandatory.",
+  "note": "Real data/PC checks remain owner-run. No publishing or merge. PGO experiment pending.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,

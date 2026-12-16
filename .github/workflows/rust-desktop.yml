@@ -24,7 +24,7 @@ jobs:
           Copy-Item rust/target/release/local-radar-gui.exe, rust/target/release/local-radar.exe desktop-package/
           Copy-Item rust/windows/MASAUSTU-OKU.txt, rust/windows/PC-TEST.md, LICENSE desktop-package/
           Copy-Item rust/examples/native_request.json, rust/examples/native_plan.json, rust/examples/offline_request.json desktop-package/
-          Copy-Item rust/windows/Deneme.cmd, rust/windows/OKU.txt desktop-package/
+          Copy-Item rust/windows/Deneme.cmd, rust/windows/OKU.txt, rust/windows/Paket-Kontrol.ps1 desktop-package/
           Get-ChildItem desktop-package/*.exe | Sort-Object Name | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content -Encoding ascii desktop-package/SHA256.txt
           @{
             commit = "${{ github.sha }}"
@@ -34,6 +34,9 @@ jobs:
             experimental = $true
             owner_pc_test = $false
           } | ConvertTo-Json | Set-Content -Encoding utf8 desktop-package/BUILD.json
+      - name: Verify staged Windows package offline
+        shell: pwsh
+        run: ./desktop-package/Paket-Kontrol.ps1 -OutputRoot $env:RUNNER_TEMP
       - uses: actions/upload-artifact@v4
         with:
           name: local-radar-rust-desktop-${{ github.sha }}
