@@ -39,6 +39,8 @@ with tempfile.TemporaryDirectory() as tmp:
     request={"records":str(sources[0]),"details":str(sources[1]),"output":str(dest)}
     summary=call("detail-report",request)
     assert summary["updated"]==1 and summary["records"]==len(records)
+    assert summary["counts"]["duplicate_detail"]==2 and summary["counts"]["updated"]==1
+    assert sum(summary["counts"].values())==len(details)
     assert json.loads(dest.read_text(encoding="utf-8"))==result
     saved=dest.read_bytes()
     for target in [dest,sources[0],sources[1]]:

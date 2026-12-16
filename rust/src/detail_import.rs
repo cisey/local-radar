@@ -3,7 +3,7 @@
 use chrono::NaiveDate;
 use serde::{Deserialize,Serialize};
 use serde_json::{json,Value};
-use std::{collections::{HashMap,HashSet},io::Write,path::{Path,PathBuf}};
+use std::{collections::{BTreeMap,HashMap,HashSet},io::Write,path::{Path,PathBuf}};
 type Error=Box<dyn std::error::Error>;
 const FIELDS:[&str;3]=["Telefon","Web","Adres2"];
 
@@ -109,7 +109,7 @@ pub fn merge(req:Request)->Result<Report,Error>{
 #[derive(Debug,Deserialize)]
 pub struct ExportRequest{pub records:PathBuf,pub details:PathBuf,pub output:PathBuf}
 #[derive(Debug,Serialize)]
-pub struct Summary{pub output:PathBuf,pub records:usize,pub updated:usize,pub decisions:usize}
+pub struct Summary{pub output:PathBuf,pub records:usize,pub updated:usize,pub decisions:usize,pub counts:BTreeMap<String,usize>}
 fn read<T:serde::de::DeserializeOwned>(path:&Path)->Result<T,Error>{
     let data=std::fs::read_to_string(path)?;
     Ok(serde_json::from_str(data.strip_prefix('\u{feff}').unwrap_or(&data))?)
@@ -120,7 +120,9 @@ pub fn export(req:ExportRequest)->Result<Summary,Error>{
     let parent=req.output.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
     if !parent.is_dir(){return Err("report parent directory missing".into());}
     let report=merge(Request{records:read(&req.records)?,details:read(&req.details)?})?;
-    let summary=Summary{output:req.output.clone(),records:report.records.len(),updated:report.updated,decisions:report.decisions.len()};
+    let mut counts=BTreeMap::new();
+    for decision in &report.decisions{*counts.entry(decision.status.to_owned()).or_insert(0)+=1;}
+    let summary=Summary{output:req.output.clone(),records:report.records.len(),updated:report.updated,decisions:report.decisions.len(),counts};
     let mut temp=tempfile::NamedTempFile::new_in(parent)?;
     serde_json::to_writer_pretty(&mut temp,&report)?;
     temp.write_all(b"\n")?;

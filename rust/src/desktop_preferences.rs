@@ -29,10 +29,11 @@ pub struct Preferences{
     pub audit_boundaries:Option<PathBuf>,
     pub audit_records:Option<PathBuf>,
     pub audit_site:Option<PathBuf>,
+    pub detail_records:Option<PathBuf>,pub detail_source:Option<PathBuf>,
 }
 impl Default for Preferences{
     fn default()->Self{
-        Self{version:1,raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),audit_boundaries:None,audit_records:None,audit_site:None}
+        Self{version:1,raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),audit_boundaries:None,audit_records:None,audit_site:None,detail_records:None,detail_source:None}
     }
 }
 pub fn load(path:&Path)->Result<Preferences,Error>{

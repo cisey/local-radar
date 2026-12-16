@@ -3,7 +3,7 @@
 #[cfg(windows)]
 mod windows_app{
     use eframe::egui;
-    use local_radar::{bundle,capture_bridge,district_data,desktop_preferences,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture,job_queue};
+    use local_radar::{bundle,capture_bridge,district_data,detail_import,desktop_preferences,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture,job_queue};
     use std::{path::{Path,PathBuf},sync::mpsc::{self,Receiver,TryRecvError},time::{SystemTime,UNIX_EPOCH,Duration}};
     type ResultMessage=Result<bundle::Summary,String>;
 
@@ -34,10 +34,12 @@ mod windows_app{
         profile_path:Option<PathBuf>,profile_loaded:Option<desktop_preferences::Preferences>,
         queue_request:Option<job_queue::Request>,queue_pending:Option<Receiver<Result<job_queue::State,String>>>,
         queue_state:Option<PathBuf>,queue_stop:Option<PathBuf>,queue_live:bool,queue_retry:bool,
+        detail_records:Option<PathBuf>,detail_source:Option<PathBuf>,
+        detail_pending:Option<Receiver<Result<detail_import::Summary,String>>>,detail_last:Option<detail_import::Summary>,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,detail_records:None,detail_source:None,detail_pending:None,detail_last:None}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -55,7 +57,7 @@ mod windows_app{
             app
         }
         fn preferences(&self)->desktop_preferences::Preferences{
-            desktop_preferences::Preferences{version:1,raw:self.raw.clone(),manual:self.manual.clone(),parent:self.parent.clone(),district:self.district.clone(),lat:self.lat.clone(),lon:self.lon.clone(),radius:self.radius.clone(),min_rating:self.min_rating.clone(),min_reviews:self.min_reviews.clone(),selected:self.selected,food_only:self.food_only,native_endpoint:self.native_endpoint.clone(),native_browser:self.native_browser.clone(),native_keywords:self.native_keywords.clone(),native_width:self.native_width.clone(),python:self.python.clone(),source:self.source.clone(),keywords:self.keywords.clone(),fixed_grid:self.fixed_grid,cell_width:self.cell_width.clone(),audit_boundaries:self.audit_boundaries.clone(),audit_records:self.audit_records.clone(),audit_site:self.audit_site.clone()}
+            desktop_preferences::Preferences{version:1,raw:self.raw.clone(),manual:self.manual.clone(),parent:self.parent.clone(),district:self.district.clone(),lat:self.lat.clone(),lon:self.lon.clone(),radius:self.radius.clone(),min_rating:self.min_rating.clone(),min_reviews:self.min_reviews.clone(),selected:self.selected,food_only:self.food_only,native_endpoint:self.native_endpoint.clone(),native_browser:self.native_browser.clone(),native_keywords:self.native_keywords.clone(),native_width:self.native_width.clone(),python:self.python.clone(),source:self.source.clone(),keywords:self.keywords.clone(),fixed_grid:self.fixed_grid,cell_width:self.cell_width.clone(),audit_boundaries:self.audit_boundaries.clone(),audit_records:self.audit_records.clone(),audit_site:self.audit_site.clone(),detail_records:self.detail_records.clone(),detail_source:self.detail_source.clone()}
         }
         fn apply_preferences(&mut self,p:&desktop_preferences::Preferences){
             self.raw=p.raw.clone();
@@ -81,6 +83,7 @@ mod windows_app{
             self.audit_boundaries=p.audit_boundaries.clone();
             self.audit_records=p.audit_records.clone();
             self.audit_site=p.audit_site.clone();
+            self.detail_records=p.detail_records.clone();self.detail_source=p.detail_source.clone();
             self.live_request=None;self.native_request=None;self.live_approved=false;self.native_approved=false;self.native_resume_mode=false;self.queue_request=None;self.queue_live=false;self.queue_retry=false;
         }
         fn save_preferences(&mut self)->Result<(),String>{
@@ -94,7 +97,7 @@ mod windows_app{
             self.profile_loaded=Some(prefs);
             Ok(())
         }
-        fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()||self.queue_pending.is_some()}
+        fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()||self.queue_pending.is_some()||self.detail_pending.is_some()}
         fn input(&self)->Result<Input,String>{
             Ok(Input{raw:self.raw.clone().unwrap_or_default(),manual:self.manual.clone(),
                 output:unique_dir(self.parent.as_deref().ok_or("Çıktı klasörü seçin.")?),
@@ -107,6 +110,14 @@ mod windows_app{
             std::thread::spawn(move||{let _=tx.send(job());});
         }
         fn check(&mut self){
+            if let Some(rx)=&self.detail_pending{
+                match rx.try_recv(){
+                    Ok(Ok(summary))=>{self.status=format!("Detay raporu hazır: {} / {} kayıt güncellendi.",summary.updated,summary.records);self.detail_last=Some(summary);self.detail_pending=None;}
+                    Ok(Err(e))=>{self.status=format!("Detay raporu hatası: {e}");self.detail_pending=None;}
+                    Err(TryRecvError::Disconnected)=>{self.status="Detay raporu beklenmedik şekilde durdu.".into();self.detail_pending=None;}
+                    Err(TryRecvError::Empty)=>{}
+                }
+            }
             if let Some(rx)=&self.queue_pending{
                 match rx.try_recv(){
                     Ok(Ok(state))=>{self.status=format!("Kuyruk durdu veya tamamlandı: {} tamamlanan, {} hatalı.",state.entries.iter().filter(|e|e.status=="done").count(),state.entries.iter().filter(|e|e.status=="failed").count());self.queue_pending=None;}
@@ -254,6 +265,15 @@ mod windows_app{
             self.queue_state=Some(req.state_file.clone());self.queue_stop=req.stop_file.clone();
             let(tx,rx)=mpsc::channel();self.queue_pending=Some(rx);self.status="Kuyruk çalışıyor…".into();
             std::thread::spawn(move||{let _=tx.send(job_queue::run(req).map_err(|e|e.to_string()));});
+        }
+        fn run_details(&mut self){
+            let (Some(records),Some(details),Some(parent))=(&self.detail_records,&self.detail_source,&self.parent)else{
+                self.status="Mekân JSON, detay JSON ve çıktı üst klasörünü seçin.".into();return;
+            };
+            let req=detail_import::ExportRequest{records:records.clone(),details:details.clone(),output:unique_dir(parent).with_extension("detail-report.json")};
+            let(tx,rx)=mpsc::channel();self.detail_pending=Some(rx);self.detail_last=None;
+            self.status="Yerel detaylar karşılaştırılıyor…".into();
+            std::thread::spawn(move||{let _=tx.send(detail_import::export(req).map_err(|e|e.to_string()));});
         }
         fn run_audit(&mut self){
             let (Some(boundaries),Some(records),Some(parent))=(&self.audit_boundaries,&self.audit_records,&self.parent)else{
@@ -504,6 +524,26 @@ mod windows_app{
                                 });
                                 if path.is_file()&&ui.button("Kuyruk durum dosyasını aç").clicked(){if let Err(e)=open_local(path){self.status=e;}}
                             }
+                        }
+                    });
+                    ui.collapsing("8. Yerel mekân detayları",|ui|{
+                        ui.add_enabled_ui(!self.busy(),|ui|{
+                            ui.label("Mevcut mekân ve detay JSON dosyalarını seçin. İnternet bağlantısı kurulmaz; kaynaklar değiştirilmez.");
+                            ui.horizontal(|ui|{
+                                if ui.button("Mekân JSON seç").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.detail_records=Some(p);}}
+                                file_label(ui,&self.detail_records);
+                            });
+                            ui.horizontal(|ui|{
+                                if ui.button("Detay JSON seç").clicked(){if let Some(p)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.detail_source=Some(p);}}
+                                file_label(ui,&self.detail_source);
+                            });
+                            if ui.button("Detay raporu oluştur").clicked(){self.run_details();}
+                        });
+                        if let Some(r)=&self.detail_last{
+                            ui.label(format!("{} kayıt · {} güncellenen · {} detay kararı",r.records,r.updated,r.decisions));
+                            for (key,n) in &r.counts{ui.label(format!("{key}: {n}"));}
+                            ui.label(r.output.display().to_string());
+                            if ui.button("Detay raporunu aç").clicked(){if let Err(e)=open_local(&r.output){self.status=e;}}
                         }
                     });
                     ui.separator();

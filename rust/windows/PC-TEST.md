@@ -50,3 +50,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 8b222ac Windows ZIP: https://github.com/cisey/local-radar/actions/runs/49737889332/artifacts/16971087728 . CI paket kontrolü başarılı, fakat GUI ve canlı tarama gerçek kullanıcı bilgisayarında henüz denenmedi. Bu pakette son native-recover özelliği yoktur. PGO ayrı deneydir ve bu EXE'lere uygulanmadı.
 
 - İsteğe bağlı yerel detay raporu: `local-radar.exe detail-report --file detail-request.json`. İstek JSON: records ve details giriş dosyaları, output yeni rapor yolu. Detail kayıtları link, Telefon, Web, Adres2, Detay Tarihi (gg.aa.yyyy). Rapor records ve decisions alanlarını içerir. Eksik/çelişkili detaylar otomatik olarak seçilmez. Kaynakları değiştirmez veya tarayıcı açmaz.
+
+- Masaüstü 8. Yerel mekân detayları: iki yerel JSON dosyasını seç, çıktı üst klasörü belirle, raporu oluştur ve sayaçları incele. Kayıtlı dosya seçimleri yeniden açılışta korunur. Kaynak JSON dosyaları değişmemeli. Gerçek canlı detay taraması değildir.
