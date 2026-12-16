@@ -13,7 +13,7 @@
 | İş | Durum | Kabul ölçütü |
 |---|---|---|
 | Atlas Şema v2 ve indeks | Windows ve Linux sentetik karşılaştırma başarılı | Kullanıcının yerel il kopyasıyla karşılaştırma |
-| PGO | Linux CLI deneyi başarılı: sınıflandırma süresi −%13,6, hazırlama −%10,2, dosya boyutu −%7,9 | Çıktılar eşit; Windows ölçümü ve gerçek kullanım ayrı; normal paket değişmez |
+| PGO | Linux CLI deneyi başarılı: sınıflandırma süresi −%13,6, hazırlama −%10,2, dosya boyutu −%7,9 | Çıktılar eşit; ayrı Windows CLI deneyi eklendi, CI bekliyor; normal paket değişmez |
 | Windows arayüz | Derlendi; paket kontrolü çıkış kodu düzeltildi (CI bekliyor); ayar kalıcılığı eklendi, gerçek PC testi yok | [PC-TEST.md](windows/PC-TEST.md) |
 | Native tarama | Sınırlı sabit plan, yerel test; açık devam modu eklendi (CI bekliyor) | İzinli küçük canlı deneme, hata/durdurma/devam kontrolü |
 | Gece taraması | Yerel ardışık kuyruk + masaüstü kontrolü (CI bekliyor) | Gerçek PC'de devam ve hata senaryoları; eski zamanlama/uyku engelleme/Telegram özellikleri eksik |

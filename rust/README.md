@@ -147,3 +147,5 @@ CI 49733050883 ve 49732957791 iki platformda başarılı (native protokol ve kuy
 
 - CI 49736896872 Windows/Linux başarılı (ilçe raporu). Masaüstü CI 49737364670/49737244937 Clippy field_reassign_with_default: profil yolu doğrudan struct initializer'a alındı, lint kapatılmadı. Yeni CI bekleniyor.
 - Native GUI'de orijinal yarım kalmış istek dosyası seçilerek devam modu açılabilir; istek değiştirilmez, plan checkpoint ile eşleşmeli, aktif kilit veya tamamlanmış capture varsa reddedilir. Kullanıcı onayıyla `native-resume` aynı planı ve kilidi doğruladıktan sonra STOP işaretini kaldırır; normal native-capture STOP'u kaldırmaz. Değişmiş plan, aktif kilit, STOP ve başarılı devam sahte WebDriver testine eklendi. Gerçek tarayıcı testi yapılmadı. Ayar yüklenince kuyruk onayları da sıfırlanır.
+
+- CI 49737245003 Windows/Linux başarılı (ayar kalıcılığı). Ayrı Windows x86_64 CLI PGO deneyi rust-pgo-windows.yml eklendi: normal release, llvm-profdata eğitim profili, profile-use derlemesi, aynı karşılaştırma betiğiyle bağımsız değerlendirme ve çıktı eşitliği. Sadece rapor yüklenir; normal GUI/CLI paketi ve main değişmez. Windows PGO sonucu henüz yok.

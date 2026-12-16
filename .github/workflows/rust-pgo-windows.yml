@@ -1,0 +1,65 @@
+name: Rust Windows PGO experiment
+on:
+  push:
+    branches: [rust-migration]
+    paths:
+      - '.github/workflows/rust-pgo-windows.yml'
+      - 'rust/tests/pgo_compare.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+jobs:
+  experiment:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build baseline, train and optimize Windows CLI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $pgo = Join-Path $env:RUNNER_TEMP 'pgo-win'
+          $raw = Join-Path $pgo 'raw'
+          $report = Join-Path $PWD 'pgo-report'
+          New-Item -ItemType Directory -Force $raw, $report | Out-Null
+          $env:CARGO_TARGET_DIR = Join-Path $pgo 'target'
+          $hostTriple = ((rustc -vV | Where-Object { $_ -match '^host: ' }) -replace '^host: ', '').Trim()
+          $sysroot = (rustc --print sysroot).Trim()
+          $profdata = Join-Path $sysroot "lib/rustlib/$hostTriple/bin/llvm-profdata.exe"
+          if (!(Test-Path -LiteralPath $profdata)) { throw "llvm-profdata not found" }
+          $binary = Join-Path $env:CARGO_TARGET_DIR "$hostTriple/release/local-radar.exe"
+          $baseline = Join-Path $pgo 'baseline.exe'
+          $merged = Join-Path $pgo 'merged.profdata'
+          Remove-Item Env:RUSTFLAGS -ErrorAction SilentlyContinue
+          Remove-Item Env:CARGO_ENCODED_RUSTFLAGS -ErrorAction SilentlyContinue
+          cargo build --manifest-path rust/Cargo.toml --release --bin local-radar --target $hostTriple
+          Copy-Item -LiteralPath $binary -Destination $baseline
+          $env:CARGO_ENCODED_RUSTFLAGS = "-Cprofile-generate=$raw"
+          cargo build --manifest-path rust/Cargo.toml --release --bin local-radar --target $hostTriple
+          $env:LLVM_PROFILE_FILE = Join-Path $raw '%m-%p.profraw'
+          python rust/tests/pgo_compare.py --train $binary
+          Remove-Item Env:LLVM_PROFILE_FILE
+          $profiles = @(Get-ChildItem -LiteralPath $raw -Filter '*.profraw' -File | ForEach-Object { $_.FullName })
+          if ($profiles.Count -eq 0) { throw "No PGO training profiles" }
+          & $profdata merge -o $merged @profiles
+          $env:CARGO_ENCODED_RUSTFLAGS = "-Cprofile-use=$merged"
+          cargo build --manifest-path rust/Cargo.toml --release --bin local-radar --target $hostTriple
+          python rust/tests/pgo_compare.py --baseline $baseline --optimized $binary --output (Join-Path $report 'comparison.json')
+          rustc -vV | Set-Content -Encoding utf8 (Join-Path $report 'toolchain.txt')
+          & $profdata --version | Add-Content -Encoding utf8 (Join-Path $report 'toolchain.txt')
+          Remove-Item Env:CARGO_ENCODED_RUSTFLAGS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-windows-pgo-experiment
+          path: pgo-report/
+          if-no-files-found: error
