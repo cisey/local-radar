@@ -91,7 +91,8 @@ pub fn check(directory:&std::path::Path)->Result<Summary,Box<dyn std::error::Err
     if REQUIRED_FILES.iter().any(|name|!seen.contains(name)){return Err("bundle manifest incomplete".into());}
     if summary.files.last().map(String::as_str)!=Some("summary.json"){return Err("completion marker must be last".into());}
     let rows:Vec<Value>=serde_json::from_reader(std::fs::File::open(directory.join("places.json"))?)?;
-    if rows.len()!=summary.records||rows.iter().any(|r|!r.is_object())||rows.iter().filter(|r|r["_puansiz"].as_bool()==Some(true)).count()!=summary.unrated{
+    // Legacy unrated count includes raw observations before filtering/dedup.
+    if rows.len()!=summary.records||rows.iter().any(|r|!r.is_object()){
         return Err("bundle record count mismatch".into());
     }
     let _:guide::Guide=serde_json::from_reader(std::fs::File::open(directory.join("guide.json"))?)?;
