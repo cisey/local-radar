@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "queue_read_regression_and_audit_handoff",
+  "phase": "dependency_evidence_package",
   "ported": [
     "fold",
     "tr_title",
@@ -124,7 +124,7 @@
     "telegram_queue_completion"
   ],
   "verification": {
-    "status": "native_schedule_verified_telegram_and_queue_regression_pending",
+    "status": "pending_lock_artifact_and_queue_regression_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -202,15 +202,15 @@
       }
     },
     "desktop_ci": {
-      "run": 49759528483,
-      "commit": "626b5191d0ceb4684dbaf03338fd93753b77aa0a",
+      "run": 49760294284,
+      "commit": "4b2e1710b4f647ae9615c72912a136589e7452f4",
       "windows_build": "success",
       "offline_package_check": "success",
-      "artifact_id": 16978629619,
+      "artifact_id": 16980293646,
       "actual_pc_test": false
     },
     "latest_full_ci": {
-      "run": 49759528474,
+      "run": 49760293748,
       "linux": "success",
       "windows": "success"
     },
@@ -441,9 +441,19 @@
       "linux": "success",
       "windows": "success",
       "desktop": "success"
+    },
+    "downloaded_zip": {
+      "artifact_id": 16980293646,
+      "bytes": 9261932,
+      "sha256": "32e73eb495b779781e0ee57734c197ec190a4fd532071ffb5dab95e3ea1d952a",
+      "zip_crc": "pass",
+      "exe_sha256": "both_match",
+      "pe_machine": "x64",
+      "build_commit": "4b2e1710b4f647ae9615c72912a136589e7452f4",
+      "executed": false
     }
   },
-  "note": "Restores normal queue request read failure persistence, retains frozen plan rejection. Independent audit checklist prepared; no independent audit performed. PC gate and strict boundary failures remain.",
+  "note": "Downloaded Telegram build ZIP verified statically. Lock evidence packaging added; lock not yet tracked, dependency audit not performed. Actual Windows PC acceptance and strict boundary parity remain unresolved.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,

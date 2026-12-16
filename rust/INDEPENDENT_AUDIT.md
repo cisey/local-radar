@@ -45,3 +45,5 @@ Denetimde rust-migration dalının gerçek HEAD değerini ayrıca kaydedin.
 - [STATUS.md](STATUS.md) ve [PC-TEST.md](windows/PC-TEST.md) birlikte okunmalı.
 
 Çıktı önerisi: LOCAL_RADAR_RUST_BAGIMSIZ_DENETIM.md; bulgular LR-xx ile eşleştirilmiş, ayrıca yeni bulgular ve gerçek test logları.
+
+- Telegram CI 49760293748 ve Windows paket 49760294284 başarılı. İndirilen ZIP 16980293646 CRC, SHA256 ve x64 PE başlıkları doğrulandı, EXE çalıştırılmadı. Yeni paketlerde Cargo.lock, bağımlılık ağacı ve doğrulama raporu hedefleniyor. Depoda Cargo.lock henüz yok, yeni CI çıktısı alınmadan tekrarlanabilirlik veya güvenlik kabulü verilmeyecek.

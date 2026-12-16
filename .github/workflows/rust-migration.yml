@@ -23,12 +23,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - name: Resolve dependency lock if not tracked
+        shell: bash
+        run: test -f rust/Cargo.lock || cargo generate-lockfile --manifest-path rust/Cargo.toml
       - run: python -m pip install -r requirements.txt
       - run: python test_local_radar.py
-      - run: cargo test --manifest-path rust/Cargo.toml --all-targets
-      - run: cargo test --manifest-path rust/Cargo.toml --doc
-      - run: cargo clippy --manifest-path rust/Cargo.toml --all-targets -- -D warnings
-      - run: cargo build --manifest-path rust/Cargo.toml --release
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --all-targets
+      - run: cargo test --locked --manifest-path rust/Cargo.toml --doc
+      - run: cargo clippy --locked --manifest-path rust/Cargo.toml --all-targets -- -D warnings
+      - run: cargo build --locked --manifest-path rust/Cargo.toml --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock-${{ runner.os }}-${{ github.sha }}
+          path: rust/Cargo.lock
+          if-no-files-found: error
+          retention-days: 30
       - if: runner.os == 'Windows'
         run: python rust/tests/parity.py rust/target/release/local-radar.exe
         env:
