@@ -85,6 +85,18 @@ try:
                     assert len(calls)==count-1
             else:
                 raise AssertionError(f"partial/overbudget accepted: {n}")
+        # A successful empty result is distinct from incomplete/blocked scans.
+        empty=p/"empty"
+        empty.mkdir()
+        def empty_scan(settings,progress,stop,**kwargs):
+            for url in actual_urls:
+                assert scraper.arama_yap(None,url,None,stop)==[]
+            return {}
+        scraper.tara=empty_scan
+        scraper.arama_yap=lambda *args:[]
+        assert bridge.capture(config,empty,count,approved_urls)==[]
+        assert json.loads((empty/"capture-status.json").read_text(encoding="utf-8"))=={"status":"completed_empty","planned":count,"completed":count}
+        assert not (empty/"capture.json").exists() and not (empty/"partial.json").exists()
 finally:
     scraper.tara,scraper.arama_yap,scraper.engel_var_mi=original
 print("Scheduled hybrid preflight and execution budget guard passed (local scanner double only)")

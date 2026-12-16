@@ -233,12 +233,12 @@ fn run_inner(req:Request,frozen:Option<Vec<FrozenJob>>)->Result<State,Box<dyn st
             execute(&input,job.kind,req.allow_live)
         }){
             Ok(path)=>{state.entries[i].status="done".into();state.entries[i].output=Some(path);}
-            Err(error)=>{state.entries[i].status="failed".into();state.entries[i].message=error.to_string();}
+            Err(error)=>{state.entries[i].status=if error.is::<capture_bridge::CompletedEmpty>(){"completed_empty"}else{"failed"}.into();state.entries[i].message=error.to_string();}
         }
         save(&req.state_file,&state)?;
         // Stop on any capture failure, including a browser access challenge.
         // Imports retain legacy continue-on-error behavior.
-        if job.kind!=Kind::Import&&state.entries[i].status=="failed"{break;}
+        if job.kind!=Kind::Import&&matches!(state.entries[i].status.as_str(),"failed"|"completed_empty"){break;}
     }
     Ok(state)
 }

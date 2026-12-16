@@ -36,6 +36,15 @@ assert fresh["updated"]==1
 assert fresh["records"][0]["Detay Tarihi"]=="17.12.2026"
 assert fresh["records"][0]["Detay Alan Tarihleri"]=={"Telefon":"16.12.2026","Web":"17.12.2026"}
 assert fresh["records"][0]["Web"]=="https://new.example"
+mixed=call("detail-merge",{"records":[split],"details":[detail(10,Telefon="fresh phone",Web="https://old.example")]})
+assert mixed["updated"]==1 and mixed["records"]==fresh["records"]
+assert mixed["decisions"][0]["status"]=="partially_updated"
+assert mixed["decisions"][0]["rejected_fields"]=={"Web":"older_detail"}
+same=copy.deepcopy(split)
+same["Detay Alan Tarihleri"]["Web"]="16.12.2026"
+mixed=call("detail-merge",{"records":[same],"details":[detail(10,Telefon="fresh phone",Web="https://conflict.example")]})
+assert mixed["records"][0]["Telefon"]=="fresh phone" and mixed["records"][0]["Web"]=="https://new.example"
+assert mixed["decisions"][0]["rejected_fields"]=={"Web":"same_date_conflict"}
 assert call("detail-merge",{"records":fresh["records"],"details":[detail(10,Telefon="stale",date="15.12.2026")]})["decisions"][0]["status"]=="older_detail"
 assert call("detail-merge",{"records":fresh["records"],"details":[detail(10,Telefon="different")]})["decisions"][0]["status"]=="same_date_conflict"
 assert call("export-json",fresh["records"])[0]["Detay Alan Tarihleri"]==fresh["records"][0]["Detay Alan Tarihleri"]

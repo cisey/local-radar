@@ -180,6 +180,9 @@ def capture(config, workspace, scheduled_limit=None, approved_urls=None):
         if scheduled_limit is not None and (succeeded != scheduled_limit or remaining):
             atomic_json(workspace / "partial.json", cards)
             raise RuntimeError("scheduled capture did not complete every reviewed search")
+        if scheduled_limit is not None and isinstance(result, dict) and not cards:
+            atomic_json(workspace / "capture-status.json", {"status": "completed_empty", "planned": scheduled_limit, "completed": succeeded})
+            return []
         return validate_cards(cards)
     finally:
         scraper.arama_yap = original
@@ -226,7 +229,7 @@ def main():
     os.close(fd)
     original_cwd = pathlib.Path.cwd()
     try:
-        if (workspace / "capture.json").exists():
+        if (workspace / "capture.json").exists() or (workspace / "capture-status.json").exists():
             raise ValueError("completed capture exists; use import-bundle instead")
         if (workspace / "STOP").exists():
             raise ValueError("STOP marker exists; review before resuming")
@@ -238,6 +241,10 @@ def main():
         else:
             config_data["_resume"] = args.resume
             cards = capture(config_data, workspace, args.scheduled_max_searches, approved_urls)
+        if not cards:
+            # A fully checked scheduled plan, but no exportable cards. Distinct
+            # exit code and status evidence; never produce a normal bundle.
+            sys.exit(3)
         atomic_json(workspace / "capture.json", cards)
     finally:
         os.chdir(original_cwd)

@@ -46,6 +46,13 @@ pub fn request_stop(workspace:&Path)->Result<(),Box<dyn std::error::Error>>{
     }
 }
 
+#[derive(Debug)]
+pub(crate) struct CompletedEmpty;
+impl std::fmt::Display for CompletedEmpty{
+    fn fmt(&self,f:&mut std::fmt::Formatter<'_>)->std::fmt::Result{write!(f,"completed_empty: approved searches completed; no cards; no bundle generated")}
+}
+impl std::error::Error for CompletedEmpty{}
+
 /// Run the isolated capture helper without a shell. A successful capture is
 /// the only input to the Rust export. Failed/stopped capture is not published.
 pub fn run(req:Request)->Result<bundle::Summary,Box<dyn std::error::Error>>{
@@ -74,6 +81,15 @@ fn run_inner(req:Request,limit:Option<(usize,&Path)>)->Result<bundle::Summary,Bo
     }else{Stdio::inherit()};
     let status=child.env("PYTHONUTF8","1").env("PYTHONIOENCODING","utf-8")
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(stderr).status()?;
+    if status.code()==Some(3){
+        if let Some((n,_))=limit{
+            let marker:serde_json::Value=serde_json::from_reader(std::fs::File::open(req.workspace.join("capture-status.json"))?)?;
+            if marker["status"]=="completed_empty"&&marker["planned"].as_u64()==Some(n as u64)&&marker["completed"].as_u64()==Some(n as u64)&&!req.workspace.join("capture.json").exists()&&!req.workspace.join("partial.json").exists(){
+                return Err(CompletedEmpty.into());
+            }
+        }
+        return Err("unverified empty capture status; no bundle generated".into());
+    }
     if !status.success(){return Err(format!("capture failed ({status}); inspect the workspace; no bundle was generated").into());}
     legacy_import::run(legacy_import::Request{
         raw_path:req.workspace.join("capture.json"),manual_path:req.manual_path,bundle:req.bundle

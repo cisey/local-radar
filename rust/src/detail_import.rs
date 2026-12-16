@@ -27,6 +27,8 @@ pub struct Decision{
     pub record_index:Option<usize>,
     pub status:&'static str,
     pub changed_fields:Vec<&'static str>,
+    #[serde(skip_serializing_if="BTreeMap::is_empty")]
+    pub rejected_fields:BTreeMap<&'static str,&'static str>,
 }
 #[derive(Debug,Serialize)]
 pub struct Report{
@@ -66,7 +68,7 @@ pub fn merge(req:Request)->Result<Report,Error>{
     let mut decisions=Vec::with_capacity(req.details.len());
     let mut updated=0;
     for (i,d) in req.details.iter().enumerate(){
-        let mut result=Decision{detail_index:i,record_index:None,status:"invalid_link",changed_fields:Vec::new()};
+        let mut result=Decision{detail_index:i,record_index:None,status:"invalid_link",changed_fields:Vec::new(),rejected_fields:BTreeMap::new()};
         let Some(k)=key(&d.link)else{decisions.push(result);continue};
         if duplicate.contains(k){result.status="duplicate_detail";decisions.push(result);continue;}
         let Some(ids)=index.get(k)else{result.status="unmatched";decisions.push(result);continue};
@@ -101,14 +103,19 @@ pub fn merge(req:Request)->Result<Report,Error>{
         let field_date=|f:&str|dates.get(f).and_then(Value::as_str).and_then(|s|date(s).ok());
         let legacy=!r.get(FIELD_DATES).is_some_and(Value::is_object);
         let effective=|f:&str|if legacy{old_date}else{field_date(f)};
-        if FIELDS.iter().zip(values).any(|(&f,v)|!v.is_empty()&&effective(f).is_some_and(|old|old>observed_date)){
-            result.status="older_detail";decisions.push(result);continue;
+        for (&f,v) in FIELDS.iter().zip(values){
+            if v.is_empty(){continue;}
+            let reason=if effective(f).is_some_and(|old|old>observed_date){Some("older_detail")}
+                else if effective(f)==Some(observed_date)&&r[f].as_str().is_some_and(|old|!old.is_empty()&&old!=v){Some("same_date_conflict")}
+                else{None};
+            if let Some(reason)=reason{result.rejected_fields.insert(f,reason);}
         }
-        if FIELDS.iter().zip(values).any(|(&f,v)|!v.is_empty()&&effective(f)==Some(observed_date)&&r[f].as_str().is_some_and(|old|!old.is_empty()&&old!=v)){
-            result.status="same_date_conflict";decisions.push(result);continue;
+        if FIELDS.iter().zip(values).all(|(&f,v)|v.is_empty()||result.rejected_fields.contains_key(f)){
+            result.status=if result.rejected_fields.values().any(|&v|v=="older_detail"){"older_detail"}else{"same_date_conflict"};
+            decisions.push(result);continue;
         }
         for (f,v) in FIELDS.into_iter().zip(values){
-            if !v.is_empty(){
+            if !v.is_empty()&&!result.rejected_fields.contains_key(f){
                 if r[f].as_str()!=Some(v){r[f]=json!(v);result.changed_fields.push(f);}
                 dates.insert(f.into(),json!(observed_date.format()));
             }
@@ -125,7 +132,7 @@ pub fn merge(req:Request)->Result<Report,Error>{
         if r.get(FIELD_DATES)!=Some(&dates){
             r[FIELD_DATES]=dates;result.changed_fields.push(FIELD_DATES);
         }
-        result.status=if result.changed_fields.is_empty(){"unchanged"}else{updated+=1;"updated"};
+        result.status=if result.changed_fields.is_empty(){if result.rejected_fields.is_empty(){"unchanged"}else{"unchanged_with_rejections"}}else{updated+=1;if result.rejected_fields.is_empty(){"updated"}else{"partially_updated"}};
         decisions.push(result);
     }
     Ok(Report{records,decisions,updated})

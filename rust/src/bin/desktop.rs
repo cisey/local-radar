@@ -137,7 +137,7 @@ mod windows_app{
                 match rx.try_recv(){
                     Ok((result,notice))=>{
                         self.status=match result{
-                            Ok(state)=>format!("Kuyruk durdu veya tamamlandı: {} tamamlanan, {} hatalı.",state.entries.iter().filter(|e|e.status=="done").count(),state.entries.iter().filter(|e|e.status=="failed").count()),
+                            Ok(state)=>format!("Kuyruk durdu veya tamamlandı: {} tamamlanan, {} hatalı, {} boş sonuç.",state.entries.iter().filter(|e|e.status=="done").count(),state.entries.iter().filter(|e|e.status=="failed").count(),state.entries.iter().filter(|e|e.status=="completed_empty").count()),
                             Err(e)=>format!("Kuyruk hatası: {e}"),
                         };
                         match notice{Some(Ok(()))=>self.status.push_str(" Telegram bildirimi gönderildi."),Some(Err(e))=>self.status.push_str(&format!(" Telegram bildirimi başarısız: {e}")),None=>{}}
@@ -856,7 +856,7 @@ mod windows_app{
                         }
                         if let Some(path)=&self.queue_state{
                             if let Ok(state)=job_queue::read_state(path){
-                                ui.label(format!("{} tamamlandı · {} hata · {} çalışıyor",state.entries.iter().filter(|e|e.status=="done").count(),state.entries.iter().filter(|e|e.status=="failed").count(),state.entries.iter().filter(|e|e.status=="running").count()));
+                                ui.label(format!("{} tamamlandı · {} hata · {} boş sonuç · {} çalışıyor",state.entries.iter().filter(|e|e.status=="done").count(),state.entries.iter().filter(|e|e.status=="failed").count(),state.entries.iter().filter(|e|e.status=="completed_empty").count(),state.entries.iter().filter(|e|e.status=="running").count()));
                                 ui.collapsing("Son iş durumları",|ui|{
                                     egui::ScrollArea::vertical().max_height(160.0).show(ui,|ui|{
                                         for e in state.entries.iter().rev().take(30){ui.label(format!("{} · {} · {}",e.id,e.status,e.message));}
