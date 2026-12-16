@@ -56,3 +56,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - İlçe raporunda kaynak il/ilçe ve hesaplanan il/ilçe karşılaştırmasını incele. Sınır dışında olanları kesin hata gibi kabul etme; kaynak il yoksa ilçe adı eşleşmesi tek başına il doğrulaması değildir. Koordinatın işletmeye aitliği ayrıca kontrol edilmeli.
 
 - Kuyruk zamanlaması: yalnız offline import işlerini seç, Türkiye saatiyle gelecek bir saat gir (gg.aa.yyyy SS:dd), planla. Uygulama açık kalırsa 5 dakikalık başlangıç penceresinde bir kez başlar. İptal/kapatma veya gecikme planı siler. İstek dosyası değişirse yeniden inceleme gerekir. Canlı işler zamanlanamaz. PC uyku durumunu değiştirmez.
+
+- Kamuya açık gerçek Türkiye sınır testi ayrı GitHub Actions işidir; üretilmiş ilçe iç noktaları kullanır. Bu test başarılı olsa bile kullanıcının gerçek mekân dosyasıyla karşılaştırmanın yerini tutmaz.

@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "offline_queue_schedule",
+  "phase": "real_adm_boundary_audit",
   "ported": [
     "fold",
     "tr_title",
@@ -109,7 +109,7 @@
     "offline_queue_schedule"
   ],
   "verification": {
-    "status": "pending_offline_schedule_ci",
+    "status": "pending_real_adm_and_schedule_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -334,9 +334,14 @@
       "run": 49740997316,
       "linux": "success",
       "windows": "success"
+    },
+    "real_adm": {
+      "source_commit": "9469f09592ced973a3448cf66b6100b741b64c0d",
+      "scope": "all legacy ADM2 representative points plus five external points; actual boundaries, generated points",
+      "result": "pending"
     }
   },
-  "note": "In-process one-shot offline import schedule only; actual PC and live browser acceptance pending.",
+  "note": "Public boundary data pinned; no real venue data or user PC acceptance. Live adaptive/detail collection remains unimplemented.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,
