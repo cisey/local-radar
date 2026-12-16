@@ -63,10 +63,11 @@ pub(crate) fn coordinate_pair(lat:&Value,lon:&Value)->Option<(f64,f64)>{
 pub(crate) fn safe_record(r:&Value)->Cow<'_,Value>{
     if !r.is_object(){return Cow::Borrowed(r);}
     let bad_rating=r.get("Puan").is_some_and(|v|!v.is_null()&&v.as_str()!=Some("")&&number(v).is_none_or(|n|!(0.0..=5.0).contains(&n)));
+    let bad_reviews=r.get("Yorum Sayısı").is_some_and(|v|!v.is_null()&&v.as_str()!=Some("")&&v.as_u64().is_none());
     let bad_coords=["Enlem","Boylam"].iter().any(|k|r.get(k).is_some_and(|v|!v.is_null()&&v.as_str()!=Some("")))&&coordinate_pair(&r["Enlem"],&r["Boylam"]).is_none();
-    if !bad_rating&&!bad_coords{return Cow::Borrowed(r);}
+    if !bad_rating&&!bad_reviews&&!bad_coords{return Cow::Borrowed(r);}
     let mut out=r.clone();
-    if bad_rating{
+    if bad_rating||bad_reviews{
         out["_puansiz"]=Value::Bool(true);
         for k in ["Puan","Yorum Sayısı","Güvenilir Skor"]{out[k]=Value::Null;}
     }

@@ -83,7 +83,7 @@ fn parse(v:&Value)->Option<Place>{
     if !CATEGORIES.iter().any(|(c,_)|*c==category)||v["u"].as_bool()==Some(true)||v["u"].as_u64().unwrap_or(0)>0||text(v,"l").is_empty(){return None;}
     let rating_text=match &v["p"]{Value::String(s)=>s.clone(),Value::Number(n)=>n.to_string(),_=>return None};
     let rating=rating_text.replace(',',".").parse::<f64>().ok()?;
-    if !rating.is_finite(){return None;}
+    if !(0.0..=5.0).contains(&rating)||!crate::guide::safe_link(text(v,"l"))||v["y"].as_u64().is_none(){return None;}
     let name=clean(text(v,"n"));
     Some(Place{chain:chain(&name),name,kind:clean(text(v,"t")),category:category.to_owned(),link:text(v,"l").to_owned(),rating,rating_text,reviews:v["y"].as_u64().unwrap_or(0)})
 }

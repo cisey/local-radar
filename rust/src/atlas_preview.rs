@@ -45,7 +45,7 @@ fn id(v:&Value)->String{
 fn record(v:Value)->Result<Value,Error>{
     if !v.is_object(){return Err("place must be an object".into());}
     let pid=id(&v);
-    let mut v=v;v["id"]=json!(pid);normalize_coordinates(&mut v);Ok(v)
+    let mut v=v;v["id"]=json!(pid);crate::guide::normalize_compact(&mut v);normalize_coordinates(&mut v);Ok(v)
 }
 fn merge_record(target:&mut Value,source:&Value,default_district:Option<&str>){
     if !truth(&target["c"]){
@@ -58,7 +58,7 @@ fn merge_record(target:&mut Value,source:&Value,default_district:Option<&str>){
         if let Some((lat,lon))=pair(source){target["e"]=json!(lat);target["b"]=json!(lon);}
         else{normalize_coordinates(target);}
     }
-    if source["y"].as_u64().unwrap_or(0)>target["y"].as_u64().unwrap_or(0){
+    if !truth(&source["u"])&&crate::guide::compact_rating(&source["p"]).is_some()&&(truth(&target["u"])||source["y"].as_u64().unwrap_or(0)>target["y"].as_u64().unwrap_or(0)){
         for k in ["p","y","s","u","t","f","a","w","A","S"]{
             if let Some(v)=source.get(k){
                 if (!v.is_null()&&v!="")||["y","u","w","s"].contains(&k){target[k]=v.clone();}
@@ -124,8 +124,8 @@ pub fn merge(req:Request)->Result<Value,Error>{
     if req.districts.iter().any(|u|u.ilce.as_deref().is_none_or(str::is_empty)){return Err("district name required".into());}
     let old=req.existing.unwrap_or_else(||json!({"schema_version":2,"il":req.province,"slug":req.slug,"I":[],"ek":[],"rehberler":{},"O":{"Yemek":[]}}));
     if old["schema_version"]!=2||old["slug"]!=req.slug||old["il"]!=req.province{return Err("existing province/schema mismatch".into());}
-    let old_whole=rows(&old,"I")?;
-    let old_extra=rows(&old,"ek")?;
+    let old_whole=rows(&old,"I")?.into_iter().map(record).collect::<Result<Vec<_>,_>>()?;
+    let old_extra=rows(&old,"ek")?.into_iter().map(record).collect::<Result<Vec<_>,_>>()?;
     let old_pool:HashMap<_,_>=old_extra.iter().chain(&old_whole).map(|v|(id(v),v)).collect();
     let mut guides=old["rehberler"].as_object().ok_or("missing guide metadata")?.clone();
     let canonical=format!("{}-Tum-Ilceler.html",req.slug);
@@ -260,4 +260,15 @@ mod coordinate_tests{
         merge_record(&mut partial,&json!({"e":37.9,"b":null}),None);
         assert_eq!(pair(&partial),Some((37.2,38.4)));
     }
+    #[test]
+    fn invalid_compact_rating_cannot_displace_valid_atlas_record(){
+        let mut good=record(json!({"n":"A","l":"A","p":"4,7","y":20,"u":0})).unwrap();
+        let bad=record(json!({"n":"A","l":"A","p":"9,8","y":9000,"u":0})).unwrap();
+        merge_record(&mut good,&bad,None);
+        assert_eq!(good["p"],"4,7");assert_eq!(good["y"],20);
+        let mut bad=bad;
+        merge_record(&mut bad,&good,None);
+        assert_eq!(bad["p"],"4,7");assert_eq!(bad["y"],20);
+    }
+
 }
