@@ -121,10 +121,32 @@ pub struct Request{
     #[serde(default)] pub site_names:BTreeMap<String,Vec<String>>,
 }
 #[derive(Debug,Serialize)]
-pub struct Row{pub index:usize,pub name:String,pub assignment:Option<Assignment>}
+pub struct Row{
+    pub index:usize,pub name:String,pub assignment:Option<Assignment>,
+    pub source_province:Option<String>,pub source_district:Option<String>,
+    pub comparison:&'static str,
+}
 #[derive(Debug,Serialize)]
-pub struct Report{pub provinces:usize,pub districts:usize,pub counts:BTreeMap<String,usize>,pub rows:Vec<Row>}
+pub struct Report{pub provinces:usize,pub districts:usize,pub counts:BTreeMap<String,usize>,pub comparison_counts:BTreeMap<String,usize>,pub rows:Vec<Row>}
 fn number(v:&Value)->Option<f64>{v.as_f64().or_else(||v.as_str()?.parse().ok()).filter(|x|x.is_finite())}
+fn label(v:&Value)->Option<String>{
+    v.as_str().map(str::trim).filter(|s|!s.is_empty()&&!matches!(district::fold(s).as_str(),"bilinmiyor"|"unknown")).map(str::to_owned)
+}
+fn compare_source(province:Option<&str>,name:Option<&str>,assignment:Option<&Assignment>)->&'static str{
+    let Some(a)=assignment else{return "missing_coordinates"};
+    // Proximity is not containment. Do not infer a wrong district from a nearest polygon.
+    if a.category!="ic"{return "outside_boundary_review";}
+    if let Some(p)=province{
+        if district::fold(p)!=district::fold(&a.province){return "province_mismatch";}
+    }
+    if let Some(d)=name{
+        if district::ilce_anahtar(&a.province,d)!=district::ilce_anahtar(&a.province,&a.district){
+            return "district_mismatch";
+        }
+        return if province.is_some(){"match"}else{"district_match_province_unknown"};
+    }
+    if province.is_some(){"province_match_district_unknown"}else{"source_unknown"}
+}
 /// Audit normalized records or guide O/I data, without changing either file.
 pub fn audit(req:Request)->Result<Report,Error>{
     let provinces=Index::new(features(&read(&req.adm1)?)?);
@@ -145,6 +167,8 @@ pub fn audit(req:Request)->Result<Report,Error>{
     let input=if let Some(rows)=data.as_array(){rows}else{array(&data["I"])?};
     let mut counts=BTreeMap::from([("ic".into(),0),("yakin".into(),0),("orta".into(),0),("uzak".into(),0),("koordinat_yok".into(),0)]);
     let mut rows=Vec::with_capacity(input.len());
+    let mut comparison_counts=BTreeMap::new();
+    let file_province=label(&data["il"]).or_else(||label(&data["İl"]));
     for (i,r) in input.iter().enumerate(){
         let point=number(r.get("Enlem").unwrap_or(&r["e"])).zip(number(r.get("Boylam").unwrap_or(&r["b"])));
         let assignment=point.and_then(|p|index.nearest(p)).map(|(d,m)|{
@@ -152,9 +176,13 @@ pub fn audit(req:Request)->Result<Report,Error>{
             Assignment{province,district,distance_m:m,category:if m==0.0{"ic"}else if m<=250.0{"yakin"}else if m<=1000.0{"orta"}else{"uzak"}}
         });
         *counts.entry(assignment.as_ref().map_or("koordinat_yok",|a|a.category).to_owned()).or_default()+=1;
-        rows.push(Row{index:i,name:r.get("Yer").unwrap_or(&r["n"]).as_str().unwrap_or("").to_owned(),assignment});
+        let source_province=label(&r["İl"]).or_else(||label(&r["il"])).or_else(||file_province.clone());
+        let source_district=label(&r["İlçe"]).or_else(||label(&r["c"]));
+        let comparison=compare_source(source_province.as_deref(),source_district.as_deref(),assignment.as_ref());
+        *comparison_counts.entry(comparison.to_owned()).or_default()+=1;
+        rows.push(Row{index:i,name:r.get("Yer").unwrap_or(&r["n"]).as_str().unwrap_or("").to_owned(),assignment,source_province,source_district,comparison});
     }
-    Ok(Report{provinces:provinces.districts.len(),districts:index.districts.len(),counts,rows})
+    Ok(Report{provinces:provinces.districts.len(),districts:index.districts.len(),counts,comparison_counts,rows})
 }
 
 #[derive(Debug,Deserialize)]
@@ -169,6 +197,7 @@ pub struct ExportSummary{
     pub districts:usize,
     pub records:usize,
     pub counts:BTreeMap<String,usize>,
+    pub comparison_counts:BTreeMap<String,usize>,
 }
 /// Save a new report only; never overwrite an existing file, including sources.
 pub fn export(req:ExportRequest)->Result<ExportSummary,Error>{
@@ -182,7 +211,7 @@ pub fn export(req:ExportRequest)->Result<ExportSummary,Error>{
     temp.write_all(b"\n")?;
     temp.as_file().sync_all()?;
     temp.persist_noclobber(&req.output).map_err(|e|e.error)?;
-    Ok(ExportSummary{output:req.output,provinces:report.provinces,districts:report.districts,records:report.rows.len(),counts:report.counts})
+    Ok(ExportSummary{output:req.output,provinces:report.provinces,districts:report.districts,records:report.rows.len(),counts:report.counts,comparison_counts:report.comparison_counts})
 }
 /// Prepare a local request from the GUI's boundary directory and file picker.
 pub fn desktop_request(boundaries:&Path,records:&Path,site_names:Option<&Path>,output:PathBuf)->Result<ExportRequest,Error>{

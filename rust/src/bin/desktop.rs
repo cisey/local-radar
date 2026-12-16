@@ -482,6 +482,18 @@ mod windows_app{
                             for (key,label) in [("ic","Sınır içinde"),("yakin","250 m içinde"),("orta","250–1000 m"),("uzak","1000 m üzerinde"),("koordinat_yok","Koordinat yok/geçersiz")]{
                                 ui.label(format!("{label}: {}",report.counts.get(key).copied().unwrap_or(0)));
                             }
+                            ui.separator();
+                            ui.label("Kaynak il/ilçe ile karşılaştırma");
+                            for (key,label) in [
+                                ("match","İl ve ilçe eşleşiyor"),("province_mismatch","İl uyuşmuyor"),
+                                ("district_mismatch","İlçe uyuşmuyor"),("outside_boundary_review","Sınır dışında — incele"),
+                                ("district_match_province_unknown","İlçe aynı, kaynak il yok"),
+                                ("province_match_district_unknown","İl aynı, kaynak ilçe yok"),
+                                ("source_unknown","Kaynak il/ilçe yok"),("missing_coordinates","Koordinat yok/geçersiz")
+                            ]{
+                                ui.label(format!("{label}: {}",report.comparison_counts.get(key).copied().unwrap_or(0)));
+                            }
+                            ui.label("Sınır sonucu koordinatın doğru mekâna ait olduğunu kanıtlamaz.");
                             ui.label(report.output.display().to_string());
                             if ui.button("Denetim raporunu aç").clicked(){if let Err(e)=open_local(&report.output){self.status=e;}}
                         }

@@ -22,7 +22,7 @@ p1=feature("İl A",[box(37,37,0.1,0.1)])
 p2=feature("İl B",[box(37.1,37,0.1,0.1)])
 d1=feature("İl A Merkez",[box(37,37,0.1,0.1),box(37.04,37.04,0.02,0.02)])
 d2=feature("İl B Merkez",[[box(37.1,37,0.05,0.1)],[box(37.15,37,0.05,0.1)]],"MultiPolygon")
-rows=[{"Yer":"A","Enlem":37.01,"Boylam":37.01},{"Yer":"B","Enlem":37.01,"Boylam":37.19},
+rows=[{"Yer":"A","Enlem":37.01,"Boylam":37.01,"İl":"İl A","İlçe":"Merkez"},{"Yer":"B","Enlem":37.01,"Boylam":37.19,"İl":"İl A","İlçe":"Merkez"},
       {"Yer":"Hole","Enlem":37.05,"Boylam":37.05},{"Yer":"Outside","Enlem":36.999,"Boylam":37.01},
       {"Yer":"Far","Enlem":36.9,"Boylam":37.01},{"Yer":"Missing","Enlem":None}]
 with tempfile.TemporaryDirectory() as tmp:
@@ -48,12 +48,25 @@ with tempfile.TemporaryDirectory() as tmp:
         assert assignment["province"]==["İl A","İl B"][index] and assignment["district"]=="Merkez"
         assert assignment["category"]==("ic" if m==0 else "yakin" if m<=250 else "orta" if m<=1000 else "uzak")
     assert sum(result["counts"].values())==len(rows)
+    assert [r["comparison"] for r in result["rows"]]==["match","province_mismatch","outside_boundary_review","outside_boundary_review","outside_boundary_review","missing_coordinates"]
+    assert sum(result["comparison_counts"].values())==len(rows)
+    # Separate source-label cases; do not modify the original fixture inputs.
+    guide=p/"guide.json"
+    guide.write_text(json.dumps({"il":"İl A","I":[
+        {"n":"wrong district","e":37.01,"b":37.01,"c":"Yanlış"},
+        {"n":"alias","e":37.01,"b":37.01,"c":"İl A Merkez"},
+        {"n":"missing district","e":37.01,"b":37.01,"c":"Bilinmiyor"}
+    ]},ensure_ascii=False),encoding="utf-8")
+    other=json.loads(subprocess.check_output([str(binary),"district-audit"],input=json.dumps({**req,"records":str(guide)}),encoding="utf-8"))
+    assert [r["comparison"] for r in other["rows"]]==["district_mismatch","match","province_match_district_unknown"]
+    assert other["rows"][0]["source_province"]=="İl A"
+    assert other["rows"][0]["source_district"]=="Yanlış"
     assert before==[path.read_bytes() for path in paths]
     exported=p/"rust-report.json"
     command=[str(binary),"district-report"]
     payload=json.dumps({"request":req,"output":str(exported)})
     summary=json.loads(subprocess.check_output(command,input=payload,encoding="utf-8"))
-    assert summary["records"]==len(rows) and summary["counts"]==result["counts"]
+    assert summary["records"]==len(rows) and summary["counts"]==result["counts"] and summary["comparison_counts"]==result["comparison_counts"]
     assert json.loads(exported.read_text(encoding="utf-8"))==result
     saved=exported.read_bytes()
     assert subprocess.run(command,input=payload,encoding="utf-8",capture_output=True).returncode!=0

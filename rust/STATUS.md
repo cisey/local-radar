@@ -3,7 +3,7 @@
 **Main'e merge YASAK.** Kullanıcının gerçek Windows PC testi ve açık ayrı onayı olmadan ana dal, üretim yayını veya Lezzet Atlası güncellemesi yapılmaz.
 
 ## Doğrulanmış
-- Python/Rust temel veri, ham hazırlama, rapor, HTML/Excel/CSV/KML, manuel ve havuz karşılaştırmaları: [Windows/Linux CI 49738250411](https://github.com/cisey/local-radar/actions/runs/49738250411).
+- Python/Rust temel veri, ham hazırlama, rapor, HTML/Excel/CSV/KML, manuel ve havuz karşılaştırmaları: [Windows/Linux CI 49740155632](https://github.com/cisey/local-radar/actions/runs/49740155632).
 - Yerel WebDriver protokolü ve Chromium DOM örneği: [49734311364](https://github.com/cisey/local-radar/actions/runs/49734311364). Gerçek web taraması değil.
 - ADM1/ADM2: sentetik GeoJSON/Shapely karşılaştırması; gerçek sınır verisi değil.
 - [Birleşik Windows ZIP](https://github.com/cisey/local-radar/actions/runs/49738250450/artifacts/16971323855), 1186909, iki EXE. Clippy, derleme ve çevrimdışı paket kontrolü başarılı. Native-recover dahil.
@@ -17,8 +17,8 @@
 | Windows arayüz | Derleme, Clippy ve offline paket kontrolü başarılı; gerçek PC testi yok | [PC-TEST.md](windows/PC-TEST.md) |
 | Native tarama | Sınırlı sabit plan, yerel test; açık devam CI başarılı; kısmi veri kurtarma CI başarılı | İzinli küçük canlı deneme, hata/durdurma/devam kontrolü |
 | Gece taraması | Yerel ardışık kuyruk motoru CI ve GUI derleme başarılı | Gerçek PC'de devam ve hata senaryoları; eski zamanlama/uyku engelleme/Telegram özellikleri eksik |
-| Gerçek ilçe | Yerel GeoJSON okuyucu + yerel karşılaştırma aracı (sentetik CI başarılı), GUI rapor üretimi eklendi | Gerçek ADM verisi, sınır uyuşmazlığı ve GEOS onarım/cache karşılaştırması |
-| Adaptif ızgara ve detay | Çevrimdışı adaptif karar CI başarılı; çevrimdışı detay birleştirme ve masaüstü raporu eklendi (CI bekliyor); canlı adaptif/detay tarama eksik | Mevcut davranışın izinli örneklerde doğrulanması |
+| Gerçek ilçe | Yerel GeoJSON okuyucu + yerel karşılaştırma aracı (sentetik CI başarılı), GUI rapor üretimi eklendi; kaynak il/ilçe karşılaştırması yeni CI bekliyor | Gerçek ADM verisi, sınır uyuşmazlığı ve GEOS onarım/cache karşılaştırması |
+| Adaptif ızgara ve detay | Çevrimdışı adaptif karar CI başarılı; çevrimdışı detay birleştirme/sayaç CI başarılı; masaüstü derlemesi bekliyor; canlı adaptif/detay tarama eksik | Mevcut davranışın izinli örneklerde doğrulanması |
 | Yayın | Kapalı | Şema ve indeks yerel önizlemeleri; ayrı kullanıcı onayı olmadan push yok |
 
 PGO bir kabul şartı değildir. Performans avantajı kanıtlanmadıkça optimizasyonlu derleme normal dağıtıma girmez. Gerçek kullanım testleri yapılmadan tam eşitlik iddia edilmez. Yeni geliştirmeler ve CI sonuçları [README.md](README.md) ve migration_telemetry.json'da tutulur.
