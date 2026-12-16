@@ -48,6 +48,7 @@ pub fn run(op:&str,input:&str)->Result<String,Box<dyn std::error::Error>>{
         "atlas-preview"=>serde_json::to_string(&crate::atlas_preview::merge(serde_json::from_str(input)?)?)?,
         "atlas-index-preview"=>serde_json::to_string(&crate::atlas_preview::index_preview(serde_json::from_str(input)?)?)?,
         "district-report"=>serde_json::to_string(&crate::district_data::export(serde_json::from_str(input)?)?)?,
+        "district-review"=>serde_json::to_string(&crate::district_data::export_review(serde_json::from_str(input)?)?)?,
         "native-resume"=>serde_json::to_string(&crate::native_capture::resume(serde_json::from_str(input)?)?)?,
         "native-recover"=>serde_json::to_string(&crate::native_capture::recover(serde_json::from_str(input)?)?)?,
         "adaptive-review"=>serde_json::to_string(&crate::adaptive_review::review(serde_json::from_str(input)?)?)?,

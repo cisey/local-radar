@@ -141,6 +141,7 @@ pub struct BoundaryCandidate{
 #[derive(Debug,Serialize)]
 pub struct Row{
     pub index:usize,pub name:String,pub assignment:Option<Assignment>,
+    pub latitude:Option<f64>,pub longitude:Option<f64>,
     pub source_province:Option<String>,pub source_district:Option<String>,
     pub comparison:&'static str,
     pub boundary_distance_m:Option<f64>,
@@ -220,7 +221,7 @@ pub fn audit(req:Request)->Result<Report,Error>{
         let source_district=label(&r["İlçe"]).or_else(||label(&r["c"]));
         let comparison=compare_source(source_province.as_deref(),source_district.as_deref(),assignment.as_ref(),review_reason);
         *comparison_counts.entry(comparison.to_owned()).or_default()+=1;
-        rows.push(Row{index:i,name:r.get("Yer").unwrap_or(&r["n"]).as_str().unwrap_or("").to_owned(),assignment,source_province,source_district,comparison,boundary_distance_m,review_reason,boundary_candidates});
+        rows.push(Row{index:i,name:r.get("Yer").unwrap_or(&r["n"]).as_str().unwrap_or("").to_owned(),assignment,latitude:point.filter(|p|district::valid(*p)).map(|p|p.0),longitude:point.filter(|p|district::valid(*p)).map(|p|p.1),source_province,source_district,comparison,boundary_distance_m,review_reason,boundary_candidates});
     }
     Ok(Report{provinces:provinces.districts.len(),districts:index.districts.len(),counts,comparison_counts,rows})
 }
@@ -261,4 +262,61 @@ pub fn desktop_request(boundaries:&Path,records:&Path,site_names:Option<&Path>,o
     if !records.is_file(){return Err("Mekân JSON dosyası bulunamadı.".into());}
     let site_names=if let Some(path)=site_names{serde_json::from_value(read(path)?)?}else{BTreeMap::new()};
     Ok(ExportRequest{request:Request{adm1,adm2,records:records.to_path_buf(),site_names},output})
+}
+
+/// Read-only review output, kept separate from the strict assignment algorithm.
+/// One self-contained HTML file, no scripts, network requests or source changes.
+pub fn export_review(req:ExportRequest)->Result<ExportSummary,Error>{
+    use std::io::Write;
+    let report=audit(req.request)?;
+    let parent=req.output.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
+    if !parent.is_dir(){return Err("review parent directory not found".into());}
+    if req.output.exists(){return Err("review already exists; choose a new file".into());}
+    let html=review_html(&report);
+    let mut temp=tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(html.as_bytes())?;
+    temp.as_file().sync_all()?;
+    temp.persist_noclobber(&req.output).map_err(|e|e.error)?;
+    Ok(ExportSummary{output:req.output,provinces:report.provinces,districts:report.districts,records:report.rows.len(),counts:report.counts,comparison_counts:report.comparison_counts})
+}
+fn review_html(report:&Report)->String{
+    use std::fmt::Write;
+    use crate::storage::escape;
+    let mut html=String::from(r#"<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>Local Radar · İlçe inceleme</title><style>body{font:16px system-ui,sans-serif;margin:24px;color:#20252b;background:#f8f8f5}main{max-width:1200px;margin:auto}table{border-collapse:collapse;width:100%;background:white}th,td{padding:9px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}th{background:#e8ebe8}td{overflow-wrap:anywhere}summary{cursor:pointer}small{color:#50565c}.scroll{overflow:auto}h1{font-size:25px}h2{font-size:19px}li{margin:4px 0}</style></head><body><main><h1>İlçe sınırı inceleme raporu</h1><p>Salt okunur denetim. Sınır yakınlığı doğru işletme konumunu kanıtlamaz; aday ilçeler otomatik düzeltme değildir. Kaynak dosyalar değiştirilmez.</p>"#);
+    let _=write!(html,"<p>{} il · {} ilçe · {} kayıt</p><ul>",report.provinces,report.districts,report.rows.len());
+    let groups=[
+        ("boundary_uncertain_review","Sınır / mesafe eşiği belirsiz"),
+        ("province_mismatch","İl uyuşmazlığı"),
+        ("district_mismatch","İlçe uyuşmazlığı"),
+        ("outside_boundary_review","Sınır dışında"),
+        ("missing_coordinates","Koordinat yok / geçersiz"),
+        ("district_match_province_unknown","İlçe aynı, kaynak il yok"),
+        ("province_match_district_unknown","İl aynı, kaynak ilçe yok"),
+        ("source_unknown","Kaynak il / ilçe yok"),
+        ("match","İl ve ilçe eşleşiyor"),
+    ];
+    for (key,title) in groups{
+        let _=write!(html,"<li>{}: {}</li>",title,report.comparison_counts.get(key).copied().unwrap_or(0));
+    }
+    html.push_str("</ul>");
+    for (key,title) in groups{
+        if key=="match"{continue;}
+        let rows:Vec<_>=report.rows.iter().filter(|r|r.comparison==key).collect();
+        if rows.is_empty(){continue;}
+        let _=write!(html,"<details {}><summary>{} ({})</summary><div class=\"scroll\"><table><thead><tr><th>Kayıt / sıra (0 tabanlı)</th><th>Koordinat</th><th>Kaynak</th><th>Rust ataması</th><th>Adaylar ve gerekçe</th></tr></thead><tbody>",if key=="boundary_uncertain_review"{"open"}else{""},title,rows.len());
+        for row in rows{
+            let coords=row.latitude.zip(row.longitude).map(|(lat,lon)|format!("{lat:.7}, {lon:.7}")).unwrap_or_else(||"—".into());
+            let source=format!("{} / {}",row.source_province.as_deref().unwrap_or("—"),row.source_district.as_deref().unwrap_or("—"));
+            let assigned=row.assignment.as_ref().map(|a|format!("{} / {} · {:.3} m · {}",a.province,a.district,a.distance_m,a.category)).unwrap_or_else(||"—".into());
+            let reason=match row.review_reason{Some("within_1cm_of_boundary")=>"Sınıra 1 cm veya daha yakın",Some("within_1cm_of_distance_threshold")=>"250/1000 m eşiğine 1 cm veya daha yakın",_=>"—"};
+            let _=write!(html,"<tr><td>{}<br><small>{}</small></td><td>{}</td><td>{}</td><td>{}</td><td>{}",escape(&row.name),row.index,coords,escape(&source),escape(&assigned),reason);
+            for c in &row.boundary_candidates{
+                let _=write!(html,"<br>{} / {} · {:.3} m",escape(&c.province),escape(&c.district),c.distance_m);
+            }
+            html.push_str("</td></tr>");
+        }
+        html.push_str("</tbody></table></div></details>");
+    }
+    html.push_str("</main></body></html>");
+    html
 }

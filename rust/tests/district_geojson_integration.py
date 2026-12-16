@@ -79,6 +79,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert all(c["distance_m"]<=0.01 for c in candidates)
     assert reviewed["rows"][1]["boundary_candidates"][0]["province"]=="İl A"
     assert reviewed["rows"][2]["boundary_candidates"]==[]
+    assert reviewed["rows"][0]["latitude"]==37.01 and reviewed["rows"][0]["longitude"]==37.1
+    assert result["rows"][-1]["latitude"] is None and result["rows"][-1]["longitude"] is None
     assert reviewed["rows"][0]["assignment"]["distance_m"]==0
     assert math.isclose(reviewed["rows"][1]["assignment"]["distance_m"],250,abs_tol=1e-6)
     assert before==[path.read_bytes() for path in paths]
@@ -93,6 +95,25 @@ with tempfile.TemporaryDirectory() as tmp:
     assert exported.read_bytes()==saved
     # Report cannot replace the source.
     assert subprocess.run(command,input=json.dumps({"request":req,"output":str(paths[2])}),encoding="utf-8",capture_output=True).returncode!=0
+    # Human-readable offline report, independent of the strict parity decision.
+    review_path=p/"review.html"
+    edge_data=json.loads(edge.read_text(encoding="utf-8"))
+    edge_data[0]["Yer"]='<script>alert("x")</script>'
+    edge.write_text(json.dumps(edge_data,ensure_ascii=False),encoding="utf-8")
+    edge_before=edge.read_bytes()
+    review_command=[str(binary),"district-review"]
+    review_payload=json.dumps({"request":{**req,"records":str(edge)},"output":str(review_path)})
+    review_summary=json.loads(subprocess.check_output(review_command,input=review_payload,encoding="utf-8"))
+    html=review_path.read_text(encoding="utf-8")
+    assert review_summary["comparison_counts"]==reviewed["comparison_counts"]
+    assert "Sınır / mesafe eşiği belirsiz (2)" in html
+    assert "İl A / Merkez" in html and "İl B / Merkez" in html
+    assert "37.0100000, 37.1000000" in html
+    assert "&lt;script&gt;" in html and "<script>" not in html
+    assert "default-src 'none'" in html
+    assert subprocess.run(review_command,input=review_payload,encoding="utf-8",capture_output=True).returncode!=0
+    assert review_path.read_text(encoding="utf-8")==html and edge.read_bytes()==edge_before
+    assert before==[path.read_bytes() for path in paths]
     # Exercise the same local comparison utility owners can run on their own data.
     # Legacy reader opens UTF-8, not BOM; use separate clean local copies.
     clean=p/"clean"

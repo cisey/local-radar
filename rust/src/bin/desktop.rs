@@ -427,11 +427,11 @@ mod windows_app{
             self.status="Yerel detaylar karşılaştırılıyor…".into();
             std::thread::spawn(move||{let _=tx.send(detail_import::export(req).map_err(|e|e.to_string()));});
         }
-        fn run_audit(&mut self){
+        fn run_audit(&mut self,html:bool){
             let (Some(boundaries),Some(records),Some(parent))=(&self.audit_boundaries,&self.audit_records,&self.parent)else{
                 self.status="Sınır klasörü, mekân JSON ve çıktı üst klasörünü seçin.".into();return;
             };
-            let output=unique_dir(parent).with_extension("district-report.json");
+            let output=unique_dir(parent).with_extension(if html{"district-review.html"}else{"district-report.json"});
             let req=match district_data::desktop_request(boundaries,records,self.audit_site.as_deref(),output){
                 Ok(req)=>req,
                 Err(e)=>{self.status=e.to_string();return;}
@@ -439,7 +439,7 @@ mod windows_app{
             let (tx,rx)=mpsc::channel();
             self.audit_pending=Some(rx);self.audit_last=None;
             self.status="Yerel ilçe sınırları inceleniyor…".into();
-            std::thread::spawn(move||{let _=tx.send(district_data::export(req).map_err(|e|e.to_string()));});
+            std::thread::spawn(move||{let result=if html{district_data::export_review(req)}else{district_data::export(req)};let _=tx.send(result.map_err(|e|e.to_string()));});
         }
         fn run_demo(&mut self){
             let Some(parent)=&self.parent else{self.status="Önce çıktı klasörü seçin.".into();return};
@@ -670,7 +670,10 @@ mod windows_app{
                                 file_label(ui,&self.audit_site);
                             });
                             ui.label("Rapor, seçilen çıktı üst klasörüne yeni dosya olarak yazılır.");
-                            if ui.button("İlçe denetimini çalıştır").clicked(){self.run_audit();}
+                            ui.horizontal_wrapped(|ui|{
+                                if ui.button("İnceleme raporu (HTML)").clicked(){self.run_audit(true);}
+                                if ui.button("Ham denetim raporu (JSON)").clicked(){self.run_audit(false);}
+                            });
                         });
                         if let Some(report)=&self.audit_last{
                             ui.label(format!("{} il · {} ilçe · {} kayıt",report.provinces,report.districts,report.records));
