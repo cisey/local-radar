@@ -37,4 +37,20 @@ with tempfile.TemporaryDirectory() as tmp:
     lock.write_text("busy")
     failure=subprocess.run([str(binary),"queue-run"],input=json.dumps(payload),encoding="utf-8",capture_output=True)
     assert failure.returncode!=0 and lock.exists()
-print("Offline queue resume and lock checks passed")
+    # Missing request file (not just missing raw data) must be recorded as a
+    # failed job, and the next offline import must still run.
+    later=copy.deepcopy(example)
+    later["output_dir"]=str(p/"later")
+    later_path=p/"later.json"
+    later_path.write_text(json.dumps({"raw_path":str(raw),"bundle":later}),encoding="utf-8")
+    payload={"jobs":[{"id":"missing","request":str(p/"absent-request.json")},{"id":"later","request":str(later_path)}],"state_file":str(p/"missing-state.json")}
+    result=run()
+    assert [e["status"] for e in result["entries"]]==["failed","done"],result
+    assert result["entries"][0]["message"]
+    assert (p/"later/places.json").is_file()
+    assert json.loads((p/"missing-state.json").read_text(encoding="utf-8"))==result
+    # Capture request read failures must stop the rest of the queue.
+    payload={"jobs":[{"id":"missing-native","kind":"native","request":str(p/"absent-native.json")},{"id":"later","request":str(later_path)}],"state_file":str(p/"missing-native-state.json")}
+    result=run()
+    assert [e["status"] for e in result["entries"]]==["failed"],result
+print("Offline queue resume, lock and missing-request regression checks passed")

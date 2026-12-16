@@ -55,11 +55,11 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 
 - İlçe raporunda kaynak il/ilçe ve hesaplanan il/ilçe karşılaştırmasını incele. Sınır dışında olanları kesin hata gibi kabul etme; kaynak il yoksa ilçe adı eşleşmesi tek başına il doğrulaması değildir. Koordinatın işletmeye aitliği ayrıca kontrol edilmeli.
 
-- Kuyruk zamanlaması: yalnız offline import işlerini seç, Türkiye saatiyle gelecek bir saat gir (gg.aa.yyyy SS:dd), planla. Uygulama açık kalırsa 5 dakikalık başlangıç penceresinde bir kez başlar. İptal/kapatma veya gecikme planı siler. İstek dosyası değişirse yeniden inceleme gerekir. Canlı işler zamanlanamaz. PC uyku durumunu değiştirmez.
+- Kuyruk zamanlaması: yalnız offline import işlerini seç, Türkiye saatiyle gelecek bir saat gir (gg.aa.yyyy SS:dd), planla. Uygulama açık kalırsa 5 dakikalık başlangıç penceresinde bir kez başlar. İptal/kapatma veya gecikme planı siler. İstek dosyası değişirse yeniden inceleme gerekir. Bu eski offline akışın yanında ayrı onaylı native zamanlama artık desteklenir; hibrit zamanlanamaz. PC uyku durumunu değiştirmez.
 
 - Kamuya açık gerçek Türkiye sınır testi ayrı GitHub Actions işidir; üretilmiş ilçe iç noktaları kullanır. Bu test başarılı olsa bile kullanıcının gerçek mekân dosyasıyla karşılaştırmanın yerini tutmaz.
 
-- Gerçek ADM CI 49742877085: 978/978 eşleşme, 0 fark. Yeni sınır çizgisi/ofset testi henüz sonuçlanmadı. Zamanlama dahil doğrulanmış Windows ZIP: https://github.com/cisey/local-radar/actions/runs/49742359133/artifacts/16971649866 .
+- Gerçek ADM CI 49742877085: 978/978 eşleşme, 0 fark. Sınır çizgisi/ofset testi 480 katı farkla başarısız; 480/480 belirsizlik olarak işaretlendi, katı eşitlik sağlanmadı. Zamanlama dahil doğrulanmış Windows ZIP: https://github.com/cisey/local-radar/actions/runs/49742359133/artifacts/16971649866 .
 
 - 1 cm sayısal sınır/eşik belirsizliği raporda ayrı inceleme kategorisidir. Ham ilçe ve mesafe korunur; otomatik ilçe değişikliği yapılmaz. Bu tolerans gerçek koordinat doğruluğu değildir.
 
@@ -71,7 +71,7 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 
 - Adaptif CLI: adaptive-seed komutu areas ve keywords ile kök arama listesi üretir. Native capture bu exact listeyi kullanmalı. Tamamlanmış yeni checkpoint sonrası adaptive-next komutu seed ve workspace ile öneri listesi verir. Eski veya kısmi checkpoint reddedilir. Otomatik tarama başlamaz; tek takip aşaması ayrı plan/onay gerektirir.
 
-- Native bölümünde adaptif kök planı hazırla, planı incele/onayla. İlk tarama bitince kayıtlı adaptive-session.json seçerek takip planı hazırla; yoğunluk raporu ayrı, plan varsa ikinci kez onayla. İki çıktı ayrı tutulur; otomatik birleşmez. Gerçek PC testi yapılmadı.
+- Native bölümünde adaptif kök planı hazırla, planı incele/onayla. İlk tarama bitince kayıtlı adaptive-session.json seçerek takip planı hazırla; yoğunluk raporu ayrı, plan varsa ikinci kez onayla. İki çıktı ayrı tutulur; ayrı çevrimdışı birleştirme düğmesi mevcuttur. Gerçek PC testi yapılmadı.
 
 - İki aşama da tamamlandıktan sonra adaptif oturum seçili iken birleştirme düğmesini kullan ve ikinci native-request.json dosyasını seç. Yeni çıktı klasöründe adaptive-coverage.json ve normal raporları incele. Kısmi veya farklı plan reddedilir. İki kaynak korunur.
 

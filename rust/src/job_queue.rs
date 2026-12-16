@@ -172,13 +172,13 @@ fn run_inner(req:Request,frozen:Option<Vec<Vec<u8>>>)->Result<State,Box<dyn std:
         let input=if let Some(snapshots)=&frozen{
             let bytes=&snapshots[index];
             if bounded_read(&job.request,bytes.len())?!=*bytes{return Err("reviewed queue request changed; stopped before job".into());}
-            std::str::from_utf8(bytes)?.to_owned()
-        }else{read(&job.request)?};
+            Ok(std::str::from_utf8(bytes)?.to_owned())
+        }else{read(&job.request).map_err(|e|->Box<dyn std::error::Error>{e.into()})};
         let i=pos.unwrap_or(state.entries.len());
         let entry=Entry{id:job.id,request:job.request,kind:job.kind,status:"running".into(),message:String::new(),output:None};
         if i==state.entries.len(){state.entries.push(entry);}else{state.entries[i]=entry;}
         save(&req.state_file,&state)?;
-        match execute(&input,job.kind,req.allow_live){
+        match input.and_then(|input|execute(&input,job.kind,req.allow_live)){
             Ok(path)=>{state.entries[i].status="done".into();state.entries[i].output=Some(path);}
             Err(error)=>{state.entries[i].status="failed".into();state.entries[i].message=error.to_string();}
         }

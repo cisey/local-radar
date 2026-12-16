@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "optional_telegram_completion",
+  "phase": "queue_read_regression_and_audit_handoff",
   "ported": [
     "fold",
     "tr_title",
@@ -124,7 +124,7 @@
     "telegram_queue_completion"
   ],
   "verification": {
-    "status": "pending_telegram_and_native_schedule_ci",
+    "status": "native_schedule_verified_telegram_and_queue_regression_pending",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -202,15 +202,15 @@
       }
     },
     "desktop_ci": {
-      "run": 49758333459,
-      "commit": "18e3031e605124cda8df44dc2e6da0c8eb3f1c33",
+      "run": 49759528483,
+      "commit": "626b5191d0ceb4684dbaf03338fd93753b77aa0a",
       "windows_build": "success",
       "offline_package_check": "success",
-      "artifact_id": 16979434054,
+      "artifact_id": 16978629619,
       "actual_pc_test": false
     },
     "latest_full_ci": {
-      "run": 49758333546,
+      "run": 49759528474,
       "linux": "success",
       "windows": "success"
     },
@@ -435,9 +435,15 @@
       "windows": "success",
       "desktop_run": 49757498948,
       "desktop": "success"
+    },
+    "native_schedule": {
+      "run": 49759528474,
+      "linux": "success",
+      "windows": "success",
+      "desktop": "success"
     }
   },
-  "note": "Telegram only explicit one-shot, aggregate notification, no paid broadcast, no live send tested. Real PC acceptance and strict boundary parity remain unresolved.",
+  "note": "Restores normal queue request read failure persistence, retains frozen plan rejection. Independent audit checklist prepared; no independent audit performed. PC gate and strict boundary failures remain.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,

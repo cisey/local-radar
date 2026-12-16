@@ -3,10 +3,10 @@
 **Main'e merge YASAK.** Kullanıcının gerçek Windows PC testi ve açık ayrı onayı olmadan ana dal, üretim yayını veya Lezzet Atlası güncellemesi yapılmaz.
 
 ## Doğrulanmış
-- Python/Rust temel veri, ham hazırlama, rapor, HTML/Excel/CSV/KML, manuel ve havuz karşılaştırmaları: [Windows/Linux CI 49758333546](https://github.com/cisey/local-radar/actions/runs/49758333546).
+- Python/Rust temel veri, ham hazırlama, rapor, HTML/Excel/CSV/KML, manuel ve havuz karşılaştırmaları: [Windows/Linux CI 49759528474](https://github.com/cisey/local-radar/actions/runs/49759528474).
 - Yerel WebDriver protokolü ve Chromium DOM örneği: [49734311364](https://github.com/cisey/local-radar/actions/runs/49734311364). Gerçek web taraması değil.
 - ADM1/ADM2: [gerçek Türkiye sınır testi](https://github.com/cisey/local-radar/actions/runs/49742877085), 81 il, 973 ilçe, 978/978 üretilmiş nokta eşit, 0 fark; geometri yükleme dahil Python 1,994 s / Rust 0,477 s. Gerçek işletme noktaları değil.
-- [Birleşik Windows ZIP](https://github.com/cisey/local-radar/actions/runs/49758333459/artifacts/16979434054), 18e3031, iki EXE. Clippy, derleme ve çevrimdışı paket kontrolü başarılı. Uyku engelleme dahil.
+- [Birleşik Windows ZIP](https://github.com/cisey/local-radar/actions/runs/49759528483/artifacts/16978629619), 626b519, iki EXE. Clippy, derleme ve çevrimdışı paket kontrolü başarılı. Native zamanlama dahil.
 - [Performans](https://github.com/cisey/local-radar/actions/runs/49733846671): 10.000 ham karttan 8.786 eşit kayıt; Windows 2,93x, Linux 4,29x. Ağ/GUI/export ölçülmedi.
 
 ## Kısmi veya doğrulama bekleyen
@@ -16,9 +16,11 @@
 | PGO | Linux CLI deneyi başarılı: sınıflandırma süresi −%13,6, hazırlama −%10,2, dosya boyutu −%7,9 | Windows CLI: sınıflandırma −%24,2, hazırlama −%8,9, EXE boyutu −%12,6; her iki platformda çıktılar eşit; normal paket değişmez |
 | Windows arayüz | Derleme, Clippy ve offline paket kontrolü başarılı; gerçek PC testi yok | [PC-TEST.md](windows/PC-TEST.md) |
 | Native tarama | Sınırlı sabit plan, yerel test; açık devam CI başarılı; kısmi veri kurtarma CI başarılı | İzinli küçük canlı deneme, hata/durdurma/devam kontrolü |
-| Gece taraması | Yerel ardışık kuyruk CI ve GUI başarılı; tek seferlik offline zamanlama CI ve GUI başarılı; kuyruk oluşturma/marker koruması CI başarılı | Gerçek PC'de devam ve hata senaryoları; isteğe bağlı uyku engelleme Windows derlemesi başarılı, donanım testi yok, native zamanlama/plan bayt koruması eklendi (CI bekliyor); hibrit zamanlama eksik; Telegram tek seferlik özet bildirimi eklendi (CI bekliyor) |
+| Gece taraması | Yerel ardışık kuyruk CI ve GUI başarılı; tek seferlik offline zamanlama CI ve GUI başarılı; kuyruk oluşturma/marker koruması CI başarılı | Gerçek PC'de devam ve hata senaryoları; isteğe bağlı uyku engelleme Windows derlemesi başarılı, donanım testi yok, native zamanlama/plan bayt koruması Windows/Linux ve GUI CI başarılı; eksik istek dosyası regresyonu düzeltildi (CI bekliyor); hibrit zamanlama eksik; Telegram tek seferlik özet bildirimi eklendi (CI bekliyor) |
 | Gerçek ilçe | Yerel GeoJSON okuyucu + yerel karşılaştırma aracı (sentetik CI başarılı), GUI rapor üretimi eklendi; kaynak il/ilçe karşılaştırması CI başarılı | 978/978 gerçek sınır üzerinde üretilmiş nokta eşit; 6811 kenar/ofset testi BAŞARISIZ (6331 eşit, 480 fark); 480/480 fark uyarıyla işaretlendi; katı eşitlik başarısız kalıyor; gerçek mekân verisi ve GEOS onarım/cache karşılaştırması eksik |
 | Adaptif ızgara ve detay | Çevrimdışı adaptif karar CI başarılı; çevrimdışı detay birleştirme/sayaç CI başarılı; masaüstü derlemesi başarılı; native detay CLI ve GUI eklendi; yerel protokol/Chromium detay DOM testleri başarılı; adaptif kök/takip plan motoru Windows/Linux CI başarılı; GUI hazırlama motoru CI başarılı; çevrimdışı birleştirme Windows/Linux ve Windows paket CI başarılı, otomatik canlı adaptif/gerçek PC testi eksik | Mevcut davranışın izinli örneklerde doğrulanması |
 | Yayın | Kapalı | Şema ve indeks yerel önizlemeleri; ayrı kullanıcı onayı olmadan push yok |
 
 PGO bir kabul şartı değildir. Performans avantajı kanıtlanmadıkça optimizasyonlu derleme normal dağıtıma girmez. Gerçek kullanım testleri yapılmadan tam eşitlik iddia edilmez. Yeni geliştirmeler ve CI sonuçları [README.md](README.md) ve migration_telemetry.json'da tutulur.
+
+Bağımsız denetim için [20 maddelik kontrol listesi](INDEPENDENT_AUDIT.md).

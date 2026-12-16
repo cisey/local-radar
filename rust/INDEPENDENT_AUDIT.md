@@ -1,0 +1,47 @@
+# Local Radar Rust — bağımsız denetim ve kabul kontrol listesi
+
+Ana dal referansı: 9e1060acb63f55b2192964ff9ca3899102e90881 (Python).
+Doğrulanmış native zamanlama kodu: 626b5191d0ceb4684dbaf03338fd93753b77aa0a.
+Denetimde rust-migration dalının gerçek HEAD değerini ayrıca kaydedin.
+
+## Kurallar
+- Main dalını değiştirmeyin. Kod değiştirmeden denetleyin; ücretli servis veya canlı toplu tarama yok.
+- Yeşil CI'yı tek başına işlevsel eşitlik kabul etmeyin. Testleri ve kaynak kodu inceleyin. Olumsuz testler, bağımsız örnekler ve mutasyonlar kullanın.
+- Her bulgu için dosya/satır, yeniden üretim, beklenen/gerçek davranış, önem derecesi, çözüm önerisi ve yapılmamış testleri yazın.
+- Gerçek PC, Google, Telegram ve güç yönetimi testleri yapılmış gibi gösterilmemeli.
+
+## Denetim matrisi
+| ID | Konu | Beklenen inceleme |
+|---|---|---|
+| LR-01 | Normalizasyon, sınıflandırma, puanlama | Python referansı; eşik ve Türkçe karakter sınırları |
+| LR-02 | Ham kart ayrıştırma | Eksik/yanlış puan, yorum, koordinat, kapanmış işletme |
+| LR-03 | Tekilleştirme | Aynı kimlik/farklı URL, isim çakışması, sıralama, kayıp |
+| LR-04 | Raporlar | JSON/CSV/XLSX/KML/HTML, Unicode, kaçış, kaynak koruma |
+| LR-05 | Havuz ve Atlas | İlk görülme, eski veri, şema v2/indeks, yayın kapısı |
+| LR-06 | İlçe geometrisi | Gerçek ADM verisi, delikler, sınır/eşik, GEOS onarımı, cache |
+| LR-07 | Native taşıyıcı | Yalnız yerel driver, yönlendirme/engel, süre ve kaynak sınırları |
+| LR-08 | Native checkpoint | Plan, kilit, STOP, 40 tur sınırı, kısmi kurtarma |
+| LR-09 | Detaylar | Kimlik, görünür DOM, boş alan, tarih, çelişki, kısmi kapsam |
+| LR-10 | Adaptif plan | Kök, her arama kanıtı, yoğunluk, bütçe, eski/kısmi dosya |
+| LR-11 | Adaptif birleştirme | Ayrı plan/çıktı, iki tamamlanmış checkpoint, çelişki |
+| LR-12 | Kuyruk | Eksik istek, hata/yeniden deneme, kilit, state ve marker çakışması |
+| LR-13 | Zamanlama | Onaylanan baytlar, iş başına kontrol, gecikme/iptal, dış dosya |
+| LR-14 | Masaüstü | Ayar, kapanma, hata, izinlerin kalıcı olmaması; gerçek Windows eksik |
+| LR-15 | Uyku | Guard ömrü, hata/panic, ekran, gerçek powercfg testi eksik |
+| LR-16 | Telegram | Sadece açık onay, token sızıntısı, TLS, 429/302, hata izolasyonu |
+| LR-17 | Performans | Ayrı veri seti, eşit çıktı, yükleme kapsamı, PGO ve normal paket |
+| LR-18 | Paket/bağımlılık | EXE, SHA256, kaynak commit, Cargo.lock, açık kaynak lisansı ve güvenlik |
+| LR-19 | Python tam eşitliği | Otomatik çok aşamalı adaptif, hibrit zamanlama, gece taraması ve diğer eksikler |
+| LR-20 | Kullanıcı kabulü | Gerçek PC ve gerçek izinli örnekler olmadan main merge yok |
+
+## Kanıtlar ve bilinen eksikler
+- [Native zamanlama Windows/Linux](https://github.com/cisey/local-radar/actions/runs/49759528474), [Windows paket](https://github.com/cisey/local-radar/actions/runs/49759528483/artifacts/16978629619).
+- [Adaptif birleştirme CI](https://github.com/cisey/local-radar/actions/runs/49757499020).
+- [Chromium sentetik DOM](https://github.com/cisey/local-radar/actions/runs/49753665795).
+- [Gerçek ADM iç noktaları](https://github.com/cisey/local-radar/actions/runs/49742877085): 978/978. [Katı kenar testi](https://github.com/cisey/local-radar/actions/runs/49743306777): 480 fark/6811, başarısız. [Belirsizlik denetimi](https://github.com/cisey/local-radar/actions/runs/49743880902): 480/480 işaretlendi, katı eşitlik hâlâ başarısız.
+- [Telegram ilk CI](https://github.com/cisey/local-radar/actions/runs/49760293748): bu liste hazırlanırken sonuç bekleniyor.
+- Otomatik çok aşamalı canlı adaptif tarama, hibrit zamanlama, gerçek Windows/Telegram/Google/güç yönetimi ve üretim Atlas verisi testi tamamlanmış değil.
+- Uyku engelleme sadece çalışan kuyrukta; beklerken yok. Zamanlama uygulama açıkken tek seferlik, yeniden başlatmada korunmaz.
+- [STATUS.md](STATUS.md) ve [PC-TEST.md](windows/PC-TEST.md) birlikte okunmalı.
+
+Çıktı önerisi: LOCAL_RADAR_RUST_BAGIMSIZ_DENETIM.md; bulgular LR-xx ile eşleştirilmiş, ayrıca yeni bulgular ve gerçek test logları.
