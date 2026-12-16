@@ -213,7 +213,14 @@ fn run_inner(req:Request,frozen:Option<Vec<FrozenJob>>)->Result<State,Box<dyn st
         let entry=Entry{id:job.id,request:job.request,kind:job.kind,status:"running".into(),message:String::new(),output:None};
         if i==state.entries.len(){state.entries.push(entry);}else{state.entries[i]=entry;}
         save(&req.state_file,&state)?;
-        match input.and_then(|input|execute(&input,job.kind,req.allow_live)){
+        match input.and_then(|input|{
+            if job.kind==Kind::Import{
+                if let Some(snapshots)=&frozen{
+                    return snapshots[index].import(&input);
+                }
+            }
+            execute(&input,job.kind,req.allow_live)
+        }){
             Ok(path)=>{state.entries[i].status="done".into();state.entries[i].output=Some(path);}
             Err(error)=>{state.entries[i].status="failed".into();state.entries[i].message=error.to_string();}
         }
@@ -233,7 +240,7 @@ pub struct FrozenQueue{
 struct FrozenInput{path:PathBuf,canonical:PathBuf,bytes:Vec<u8>}
 impl FrozenInput{
     fn new(path:&Path,remaining:&mut usize)->Result<Self,Box<dyn std::error::Error>>{
-        if !path.is_absolute()||!path.is_file(){return Err("scheduled fixture input must be an existing absolute file".into());}
+        if !path.is_absolute()||!path.is_file(){return Err("scheduled input must be an existing absolute file".into());}
         let canonical=path.canonicalize()?;
         let bytes=bounded_read(path,*remaining)?;
         *remaining-=bytes.len();
@@ -241,7 +248,7 @@ impl FrozenInput{
     }
     fn verify(&self)->Result<(),Box<dyn std::error::Error>>{
         if self.path.canonicalize()?!=self.canonical||bounded_read(&self.path,self.bytes.len())?!=self.bytes{
-            return Err("reviewed fixture dependency changed; review again".into());
+            return Err("reviewed input dependency changed; review again".into());
         }
         Ok(())
     }
@@ -252,6 +259,15 @@ impl FrozenJob{
         if bounded_read(path,self.bytes.len())?!=self.bytes{return Err("scheduled request file changed; review again".into());}
         for input in &self.inputs{input.verify()?;}
         Ok(())
+    }
+    fn import(&self,input:&str)->Result<PathBuf,Box<dyn std::error::Error>>{
+        let req:legacy_import::Request=serde_json::from_str(input.trim_start_matches('\u{feff}'))?;
+        let decode=|snapshot:&FrozenInput|->Result<Value,Box<dyn std::error::Error>>{
+            Ok(serde_json::from_str(std::str::from_utf8(&snapshot.bytes)?.trim_start_matches('\u{feff}'))?)
+        };
+        let raw=decode(self.inputs.first().ok_or("scheduled raw snapshot missing")?)?;
+        let manual=self.inputs.get(1).map(decode).transpose()?;
+        Ok(legacy_import::run_values(req,raw,manual)?.output_dir)
     }
 }
 fn bounded_read(path:&Path,remaining:usize)->Result<Vec<u8>,Box<dyn std::error::Error>>{
@@ -278,6 +294,7 @@ impl FrozenQueue{
     fn freeze(request:Request,native:bool)->Result<Self,Box<dyn std::error::Error>>{
         if request.jobs.is_empty()||request.jobs.len()>1000{return Err("invalid queue size".into());}
         let mut remaining=16*1024*1024;
+        let mut import_remaining=64*1024*1024;
         let mut jobs=Vec::new();
         let mut preview=Vec::new();
         let mut searches=0;
@@ -312,10 +329,19 @@ impl FrozenQueue{
                 preview.push(format!("Betik: {}",req.bridge_script.display()));
                 preview.push(format!("Ayar: {}",req.capture_config.display()));
                 preview.push(format!("Çalışma: {} · Çıktı: {}",req.workspace.display(),req.bundle.output_dir.display()));
-            }else if native{
-                let _:legacy_import::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
-                preview.push(format!("{} · offline · {}",job.id,job.request.display()));
-            }
+            }else if job.kind==Kind::Import{
+                let req:legacy_import::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
+                if !req.bundle.output_dir.is_absolute()||req.bundle.output_dir.exists(){
+                    return Err("scheduled import requires new absolute output path".into());
+                }
+                inputs.push(FrozenInput::new(&req.raw_path,&mut import_remaining)?);
+                preview.push(format!("{} · offline · {}",job.id,req.raw_path.display()));
+                if let Some(manual)=&req.manual_path{
+                    inputs.push(FrozenInput::new(manual,&mut import_remaining)?);
+                    preview.push(format!("Manuel: {}",manual.display()));
+                }
+                preview.push(format!("Çıktı: {}",req.bundle.output_dir.display()));
+            }else{return Err("unsupported scheduled job".into());}
             jobs.push(FrozenJob{bytes:data,inputs});
         }
         Ok(Self{request,jobs,preview})
