@@ -58,3 +58,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Kuyruk zamanlaması: yalnız offline import işlerini seç, Türkiye saatiyle gelecek bir saat gir (gg.aa.yyyy SS:dd), planla. Uygulama açık kalırsa 5 dakikalık başlangıç penceresinde bir kez başlar. İptal/kapatma veya gecikme planı siler. İstek dosyası değişirse yeniden inceleme gerekir. Canlı işler zamanlanamaz. PC uyku durumunu değiştirmez.
 
 - Kamuya açık gerçek Türkiye sınır testi ayrı GitHub Actions işidir; üretilmiş ilçe iç noktaları kullanır. Bu test başarılı olsa bile kullanıcının gerçek mekân dosyasıyla karşılaştırmanın yerini tutmaz.
+
+- Gerçek ADM CI 49742877085: 978/978 eşleşme, 0 fark. Yeni sınır çizgisi/ofset testi henüz sonuçlanmadı. Zamanlama dahil doğrulanmış Windows ZIP: https://github.com/cisey/local-radar/actions/runs/49742359133/artifacts/16971649866 .

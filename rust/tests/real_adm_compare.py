@@ -5,9 +5,6 @@ import hashlib
 import json
 import pathlib
 import sys
-from collections import Counter
-from shapely.geometry import shape
-from shapely.ops import transform
 
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT))
@@ -56,4 +53,37 @@ report["external_points"]=5
 report["legacy_province_count"]=len({p for p,_,_ in districts})
 (out/"comparison.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
 print(json.dumps({k:v for k,v in report.items() if k!="mismatches"},ensure_ascii=False))
-sys.exit(int(report["mismatch_count"]!=0))
+# Keep the original test and report. Challenge the nearest/containment logic
+# separately using a deterministic edge on each district's largest polygon.
+# Exact shared-boundary ties may legitimately choose different districts.
+# They are still reported as strict mismatches, not silently passed.
+edge_rows=[]
+for i,(province,name,g) in enumerate(districts):
+    polygon=max(g.geoms,key=lambda p:p.area) if g.geom_type=="MultiPolygon" else g
+    coords=list(polygon.exterior.coords)
+    a,b=max(zip(coords,coords[1:]),key=lambda pair:math.hypot(pair[1][0]-pair[0][0],pair[1][1]-pair[0][1]))
+    dx,dy=b[0]-a[0],b[1]-a[1]
+    length=math.hypot(dx,dy)
+    assert length>0,("degenerate district edge",i)
+    x,y=(a[0]+b[0])/2,(a[1]+b[1])/2
+    # Projected distances are meters in the original legacy projection.
+    # Do not claim an offset is inside the source district: the oracle decides.
+    for offset in (0,-0.5,0.5,-25,25,-250,250):
+        edge_rows.append({"Yer":f"edge-{i}:{offset}","İl":province,"İlçe":name,
+            "Enlem":(y+offset*dx/length)/sy,"Boylam":(x-offset*dy/length)/sx})
+assert len(edge_rows)==7*len(districts)
+edge_path=out/"generated-edge-points.json"
+edge_path.write_text(json.dumps(edge_rows,ensure_ascii=False),encoding="utf-8")
+edge_report=compare(binary,boundaries,edge_path,{})
+edge_report["source"]=report["source"]
+edge_report["scope"]="strict legacy comparison at district edges and offsets, including shared-boundary ties"
+edge_report["offsets_m"]=[0,-0.5,0.5,-25,25,-250,250]
+edge_report["mismatch_by_offset"]={str(offset):0 for offset in edge_report["offsets_m"]}
+for mismatch in edge_report["mismatches"]:
+    row=edge_rows[mismatch["index"]]
+    offset=row["Yer"].split(":")[-1]
+    edge_report["mismatch_by_offset"][offset]+=1
+    mismatch["point"]=row
+(out/"edge-comparison.json").write_text(json.dumps(edge_report,ensure_ascii=False,indent=2),encoding="utf-8")
+print(json.dumps({k:v for k,v in edge_report.items() if k!="mismatches"},ensure_ascii=False))
+sys.exit(int(report["mismatch_count"]!=0 or edge_report["mismatch_count"]!=0))
