@@ -48,6 +48,8 @@ def compare(binary, boundaries, records, site_names, *, compatibility=False):
     paths = [adm1, adm2, records]
     hashes = [digest(p) for p in paths]
     binary_hash = digest(binary.resolve())
+    oracle_paths = [pathlib.Path(__file__).resolve(), pathlib.Path(ilce_ata.__file__).resolve()]
+    oracle_hashes = [digest(p) for p in oracle_paths]
     data = json.loads(records.read_text(encoding="utf-8-sig"))
     rows = data if isinstance(data, list) else data["I"]
     if not isinstance(rows, list):
@@ -106,11 +108,13 @@ def compare(binary, boundaries, records, site_names, *, compatibility=False):
                 "boundary_candidates": output.get("boundary_candidates", []),
             })
     python_seconds = time.perf_counter() - start
-    if hashes != [digest(p) for p in paths] or binary_hash != digest(binary.resolve()):
+    if (hashes != [digest(p) for p in paths] or binary_hash != digest(binary.resolve())
+            or oracle_hashes != [digest(p) for p in oracle_paths]):
         raise RuntimeError("source file changed during audit")
     report = {"scope": "local ADM1/ADM2 + local records, no download, includes geometry load",
             "sha256": dict(zip(("adm1", "adm2", "records"), hashes)),
-            "binary_sha256": binary_hash, "rows": len(rows), "districts": len(districts), "matched": matched,
+            "binary_sha256": binary_hash, "oracle_source_sha256": dict(zip(("compare_script", "ilce_ata"), oracle_hashes)),
+            "rows": len(rows), "districts": len(districts), "matched": matched,
             "missing_or_invalid_coordinates": missing, "mismatch_count": len(mismatches),
             "mismatches": mismatches, "python_seconds": python_seconds,
             "rust_seconds": rust_seconds, "distance_tolerance_m": 0.01}
@@ -137,8 +141,12 @@ def main():
     args = parser.parse_args()
     if args.report.exists():
         parser.error("choose a new report path")
+    site_hash = digest(args.site_names) if args.site_names else None
     site = json.loads(args.site_names.read_text(encoding="utf-8-sig")) if args.site_names else {}
     result = compare(args.binary, args.boundaries, args.records, site, compatibility=args.compatibility)
+    if args.site_names and site_hash != digest(args.site_names):
+        raise RuntimeError("site names file changed during comparison")
+    result["site_names_file_sha256"] = site_hash
     with args.report.open("x", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
     print(json.dumps({k:v for k,v in result.items() if k not in ("mismatches", "compatibility")}, ensure_ascii=False))

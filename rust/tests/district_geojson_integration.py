@@ -144,6 +144,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert subprocess.run(wrapped_cmd,input=json.dumps(wrapped_req),encoding="utf-8",capture_output=True).returncode!=0
     assert wrapped.read_bytes()==saved
     assert json.loads(saved)["compatibility"]["decisions"]=={"rust_match":len(rows)}
+    import hashlib
+    evidence=json.loads(saved)
+    assert evidence["oracle_source_sha256"]=={
+        "compare_script":hashlib.sha256((ROOT/"rust/tests/district_compare_local.py").read_bytes()).hexdigest(),
+        "ilce_ata":hashlib.sha256((ROOT/"ilce_ata.py").read_bytes()).hexdigest(),
+    }
+    assert evidence["site_names_file_sha256"]==hashlib.sha256(site.read_bytes()).hexdigest()
     assert subprocess.run(compat_cmd,capture_output=True).returncode!=0
     # Explicit adversarial decisions: no unflagged or wrong-candidate override.
     sys.path.insert(0,str(ROOT/"rust/tests"))
