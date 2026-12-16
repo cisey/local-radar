@@ -225,6 +225,11 @@ fn run_inner(req:Request,frozen:Option<Vec<FrozenJob>>)->Result<State,Box<dyn st
                     return snapshots[index].import(&input);
                 }
             }
+            if job.kind==Kind::Capture{
+                if let Some(snapshot)=frozen.as_ref().map(|jobs|&jobs[index]){
+                    if snapshot.hybrid_limit.is_some(){return snapshot.hybrid(&input,req.allow_live);}
+                }
+            }
             execute(&input,job.kind,req.allow_live)
         }){
             Ok(path)=>{state.entries[i].status="done".into();state.entries[i].output=Some(path);}
@@ -275,13 +280,31 @@ impl FrozenDestination{
         Ok(())
     }
 }
-struct FrozenJob{bytes:Vec<u8>,inputs:Vec<FrozenInput>,destinations:Vec<FrozenDestination>}
+struct FrozenJob{bytes:Vec<u8>,inputs:Vec<FrozenInput>,destinations:Vec<FrozenDestination>,hybrid_limit:Option<usize>}
 impl FrozenJob{
     fn verify(&self,path:&Path)->Result<(),Box<dyn std::error::Error>>{
         if bounded_read(path,self.bytes.len())?!=self.bytes{return Err("scheduled request file changed; review again".into());}
         for input in &self.inputs{input.verify()?;}
         for destination in &self.destinations{destination.verify()?;}
         Ok(())
+    }
+    fn hybrid(&self,input:&str,allow_live:bool)->Result<PathBuf,Box<dyn std::error::Error>>{
+        if !allow_live{return Err("scheduled hybrid requires explicit live approval".into());}
+        let mut req:capture_bridge::Request=serde_json::from_str(input.trim_start_matches('\u{feff}'))?;
+        let limit=self.hybrid_limit.ok_or("missing hybrid budget")?;
+        // Run reviewed source and configuration bytes from a fresh private
+        // directory. The interpreter and installed packages remain trusted local software.
+        let stage=tempfile::tempdir()?;
+        let root=stage.path();
+        for (index,relative) in HYBRID_FILES.iter().enumerate(){
+            let path=root.join(relative);
+            std::fs::create_dir_all(path.parent().ok_or("missing snapshot parent")?)?;
+            std::fs::write(path,&self.inputs.get(index+1).ok_or("missing reviewed source")?.bytes)?;
+        }
+        req.bridge_script=root.join(HYBRID_FILES[0]);
+        req.capture_config=root.join("capture-config.json");
+        std::fs::write(&req.capture_config,&self.inputs.get(HYBRID_FILES.len()+1).ok_or("missing reviewed config")?.bytes)?;
+        Ok(capture_bridge::run_scheduled(req,limit)?.output_dir)
     }
     fn import(&self,input:&str)->Result<PathBuf,Box<dyn std::error::Error>>{
         let req:legacy_import::Request=serde_json::from_str(input.trim_start_matches('\u{feff}'))?;
@@ -297,15 +320,23 @@ fn bounded_read(path:&Path,remaining:usize)->Result<Vec<u8>,Box<dyn std::error::
     if bytes.len()>remaining{return Err("queue request snapshot limit exceeded".into());}
     Ok(bytes)
 }
+const HYBRID_FILES:&[&str]=&["rust/bridge/capture.py","local_radar/__init__.py","local_radar/classify.py","local_radar/config.py","local_radar/geo.py","local_radar/pipeline.py","local_radar/render.py","local_radar/scraper.py","local_radar/storage.py","local_radar/text.py"];
+fn hybrid_plan(config:&Value)->Result<Vec<native_capture::Search>,Box<dyn std::error::Error>>{
+    if config["fixed_grid"]!=true||config["split"]!=false{return Err("scheduled live Python requires fixed grid and no splitting".into());}
+    let areas=serde_json::from_value(config["areas"].clone())?;
+    let keywords:Vec<String>=serde_json::from_value(config["categories"].clone())?;
+    let unique:HashSet<_>=keywords.iter().collect();
+    if unique.len()!=keywords.len()||keywords.iter().any(|k|k.trim()!=k){return Err("scheduled keywords must be distinct and trimmed".into());}
+    native_capture::plan(native_capture::PlanRequest{areas,keywords,cell_km:config["cell_km"].as_f64().ok_or("missing cell width")?})
+}
 impl FrozenQueue{
     pub(crate) fn offline(mut request:Request)->Result<Self,Box<dyn std::error::Error>>{
         if request.jobs.is_empty()||request.jobs.iter().any(|j|j.kind!=Kind::Import){return Err("only offline import jobs can be scheduled".into());}
         request.allow_live=false;
         Self::freeze(request,false)
     }
-    /// Review native plans and explicitly selected offline Python fixtures.
-    /// Unattended live Python capture remains excluded: its imported code and
-    /// environment cannot be frozen by the request-file review alone.
+    /// Review native plans, offline fixtures and bounded fixed-grid hybrid plans.
+    /// Installed Python/browser dependencies are trusted local software, not a sandbox.
     pub fn review_native(mut request:Request)->Result<Self,Box<dyn std::error::Error>>{
         if !request.jobs.iter().any(|j|matches!(j.kind,Kind::Native|Kind::Capture)){return Err("review requires a native or fixture capture job".into());}
         request.allow_live=false;
@@ -328,6 +359,7 @@ impl FrozenQueue{
             remaining-=data.len();
             let mut inputs=Vec::new();
             let mut destinations=Vec::new();
+            let mut hybrid_limit=None;
             if native&&job.kind==Kind::Native{
                 let req:native_capture::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
                 let req=native_capture::validate_desktop_request(req)?;
@@ -341,8 +373,7 @@ impl FrozenQueue{
                 preview.extend(req.searches.iter().map(|s|s.url.clone()));
             }else if native&&job.kind==Kind::Capture{
                 let req:capture_bridge::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
-                if req.allow_live||req.resume||req.manual_path.is_some(){return Err("scheduled Python capture supports fresh offline fixtures only; live/resume/manual capture requires immediate review".into());}
-                let fixture=req.fixture.as_ref().ok_or("scheduled Python capture requires an offline fixture")?;
+                if req.resume||req.manual_path.is_some()||req.allow_live==req.fixture.is_some(){return Err("scheduled Python capture requires fresh exclusive live/fixture mode without external manual file".into());}
                 if !req.workspace.is_absolute()||req.workspace.exists()||!req.bundle.output_dir.is_absolute()||req.bundle.output_dir.exists()||
                     req.log_path.as_ref().is_some_and(|p|!p.is_absolute()||p.exists()){
                     return Err("scheduled fixture requires new absolute workspace, output and optional log paths".into());
@@ -350,12 +381,26 @@ impl FrozenQueue{
                 destinations.push(FrozenDestination::new(&req.workspace)?);
                 destinations.push(FrozenDestination::new(&req.bundle.output_dir)?);
                 if let Some(path)=&req.log_path{destinations.push(FrozenDestination::new(path)?);}
-                for path in [&req.python,&req.bridge_script,&req.capture_config,fixture]{
-                    inputs.push(FrozenInput::new(path,&mut remaining)?);
+                if let Some(fixture)=&req.fixture{
+                    for path in [&req.python,&req.bridge_script,&req.capture_config,fixture]{
+                        inputs.push(FrozenInput::new(path,&mut remaining)?);
+                    }
+                    preview.push(format!("{} · çevrimdışı Python fixture · {}",job.id,fixture.display()));
+                }else{
+                    let root=req.bridge_script.parent().and_then(Path::parent).and_then(Path::parent).ok_or("missing hybrid source root")?;
+                    if root.join(HYBRID_FILES[0]).canonicalize()?!=req.bridge_script.canonicalize()?{return Err("select the Local Radar bridge source".into());}
+                    inputs.push(FrozenInput::new(&req.python,&mut remaining)?);
+                    for relative in HYBRID_FILES{inputs.push(FrozenInput::new(&root.join(relative),&mut remaining)?);}
+                    let config=FrozenInput::new(&req.capture_config,&mut remaining)?;
+                    let plan=hybrid_plan(&config.json()?)?;
+                    if plan.is_empty(){return Err("empty hybrid plan".into());}
+                    searches+=plan.len();
+                    if searches>100{return Err("scheduled native/hybrid queue limited to 100 searches in total".into());}
+                    hybrid_limit=Some(plan.len());
+                    inputs.push(config);
+                    preview.push(format!("{} · CANLI Python · sabit grid · {} arama · kaynak snapshot",job.id,plan.len()));
+                    preview.extend(plan.into_iter().map(|s|s.url));
                 }
-                // The fixture branch of the existing helper does not import
-                // the live scanner. This review is still for trusted local code.
-                preview.push(format!("{} · çevrimdışı Python fixture · {}",job.id,fixture.display()));
                 preview.push(format!("Python: {}",req.python.display()));
                 preview.push(format!("Betik: {}",req.bridge_script.display()));
                 preview.push(format!("Ayar: {}",req.capture_config.display()));
@@ -379,7 +424,7 @@ impl FrozenQueue{
                 }
                 preview.push(format!("Çıktı: {}",req.bundle.output_dir.display()));
             }else{return Err("unsupported scheduled job".into());}
-            jobs.push(FrozenJob{bytes:data,inputs,destinations});
+            jobs.push(FrozenJob{bytes:data,inputs,destinations,hybrid_limit});
         }
         let queue=Self{request,jobs,preview};
         queue.protect_destinations()?;

@@ -49,15 +49,26 @@ pub fn request_stop(workspace:&Path)->Result<(),Box<dyn std::error::Error>>{
 /// Run the isolated capture helper without a shell. A successful capture is
 /// the only input to the Rust export. Failed/stopped capture is not published.
 pub fn run(req:Request)->Result<bundle::Summary,Box<dyn std::error::Error>>{
+    run_inner(req,None)
+}
+/// Only the reviewed queue can supply this bound. The Python helper checks it
+/// independently before opening a browser and at every search.
+pub(crate) fn run_scheduled(req:Request,limit:usize)->Result<bundle::Summary,Box<dyn std::error::Error>>{
+    if !req.allow_live||req.fixture.is_some()||req.resume||limit==0||limit>100{return Err("invalid scheduled hybrid request".into());}
+    run_inner(req,Some(limit))
+}
+fn run_inner(req:Request,limit:Option<usize>)->Result<bundle::Summary,Box<dyn std::error::Error>>{
     if req.fixture.is_some()==req.allow_live{
         return Err("select exactly one mode: fixture or explicitly authorized live capture".into());
     }
     if req.bundle.output_dir.exists(){return Err("output directory already exists".into());}
     let mut child=Command::new(&req.python);
+    if limit.is_some(){child.args(["-I","-B","-X","utf8"]);}
     child.arg(&req.bridge_script).arg("--config").arg(&req.capture_config).arg("--workspace").arg(&req.workspace);
     if let Some(fixture)=&req.fixture{child.arg("--fixture").arg(fixture);}
     else{child.arg("--live");}
     if req.resume{child.arg("--resume");}
+    if let Some(n)=limit{child.arg("--scheduled-max-searches").arg(n.to_string());}
     let stderr=if let Some(path)=&req.log_path{
         Stdio::from(std::fs::OpenOptions::new().write(true).create_new(true).open(path)?)
     }else{Stdio::inherit()};

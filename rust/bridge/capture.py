@@ -46,8 +46,35 @@ def validate_cards(cards):
     return cards
 
 
-def capture(config, workspace):
+def scheduled_count(config, limit):
+    """Offline preflight; no browser imports or network calls."""
+    from local_radar.geo import arama_sayisi_tahmini
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("invalid scheduled search limit")
+    if config.get("fixed_grid") is not True or config.get("split") is not False:
+        raise ValueError("scheduled hybrid requires fixed grid without splitting")
+    areas, categories, width = config["areas"], config["categories"], config["cell_km"]
+    if not isinstance(areas, list) or not 1 <= len(areas) <= 20:
+        raise ValueError("invalid scheduled areas")
+    for a in areas:
+        if not isinstance(a, list) or len(a) != 4 or any(type(v) not in (int, float) or not math.isfinite(v) for v in a[:3]):
+            raise ValueError("invalid scheduled area")
+        if abs(a[0]) > 85 or abs(a[1]) > 180 or not 0 < a[2] <= 50:
+            raise ValueError("scheduled area outside bound")
+    if not isinstance(categories, list) or not 1 <= len(categories) <= 20 or any(not isinstance(k, str) or not k or k.strip() != k or len(k.encode('utf-8')) > 200 for k in categories) or len(set(categories)) != len(categories):
+        raise ValueError("invalid scheduled keywords")
+    if type(width) not in (int, float) or not 0.2 <= width <= 20:
+        raise ValueError("invalid scheduled cell width")
+    count = arama_sayisi_tahmini(areas, len(categories), width)
+    if count != limit:
+        raise ValueError(f"reviewed search count {limit} differs from Python plan {count}")
+    return count
+
+
+def capture(config, workspace, scheduled_limit=None):
     from local_radar import scraper, config as settings
+    if scheduled_limit is not None:
+        scheduled_count(config, scheduled_limit)
 
     areas = config["areas"]
     if not isinstance(areas, list) or not areas:
@@ -70,18 +97,25 @@ def capture(config, workspace):
     settings.LOG = lambda *args, **kwargs: print(*args, file=sys.stderr, flush=True, **kwargs)
     stop = workspace / "STOP"
     failed = []
+    attempted = 0
+    succeeded = 0
     original = scraper.arama_yap
 
     def stopping():
         return stop.exists() or bool(failed)
 
     def guarded(page, url, cell, should_stop):
+        nonlocal attempted, succeeded
         try:
             if stopping() or scraper.engel_var_mi(page):
                 raise RuntimeError("capture stopped or access challenge detected")
+            if scheduled_limit is not None and attempted >= scheduled_limit:
+                raise RuntimeError("scheduled search budget exceeded")
+            attempted += 1
             result = original(page, url, cell, should_stop)
             if scraper.engel_var_mi(page):
                 raise RuntimeError("access challenge detected; stop and review")
+            succeeded += 1
             return result
         except Exception as exc:
             failed.append(str(exc))
@@ -104,6 +138,9 @@ def capture(config, workspace):
         if stopping():
             atomic_json(workspace / "partial.json", cards)
             raise RuntimeError("capture stopped; partial cards and resume data retained")
+        if scheduled_limit is not None and succeeded != scheduled_limit:
+            atomic_json(workspace / "partial.json", cards)
+            raise RuntimeError("scheduled capture did not complete every reviewed search")
         return validate_cards(cards)
     finally:
         scraper.arama_yap = original
@@ -117,6 +154,7 @@ def main():
     mode.add_argument("--fixture", type=pathlib.Path)
     mode.add_argument("--live", action="store_true")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--scheduled-max-searches", type=int)
     args = parser.parse_args()
     config_path = args.config.resolve(strict=True)
     workspace = args.workspace.resolve()
@@ -126,6 +164,10 @@ def main():
     config_data = read_json(config_path)
     if not isinstance(config_data, dict):
         raise ValueError("capture config must be an object")
+    if args.scheduled_max_searches is not None:
+        if not args.live or args.resume:
+            raise ValueError("scheduled capture requires fresh live mode")
+        scheduled_count(config_data, args.scheduled_max_searches)
     digest = hashlib.sha256(config_path.read_bytes()).hexdigest()
     signature = {"config_sha256": digest, "mode": "fixture" if fixture else "live"}
     if fixture:
@@ -151,7 +193,7 @@ def main():
             cards = validate_cards(read_json(fixture))
         else:
             config_data["_resume"] = args.resume
-            cards = capture(config_data, workspace)
+            cards = capture(config_data, workspace, args.scheduled_max_searches)
         atomic_json(workspace / "capture.json", cards)
     finally:
         os.chdir(original_cwd)

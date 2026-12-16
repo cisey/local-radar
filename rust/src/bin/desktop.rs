@@ -756,15 +756,15 @@ mod windows_app{
                                 ui.label("Ekran kapanabilir. Zamanlama beklerken uyku engellenmez; elle uyku/kapağı kapatma engellenmez.");
                                 if ui.button("Kuyruğu başlat / devam et").clicked(){self.start_queue();}
                                 ui.label("Tek seferlik zamanlama (Türkiye saati, gg.aa.yyyy SS:dd)");
-                                ui.label("Python köprüsü için yalnız çevrimdışı fixture zamanlanabilir; canlı Python taraması ve devam henüz desteklenmez.");
+                                ui.label("Python: çevrimdışı fixture veya sınırlı sabit grid canlı plan (toplam en fazla 100 arama). Devam ve manuel kayıt zamanlanamaz.");
                                 ui.text_edit_singleline(&mut self.schedule_time);
                                 if ui.button("Çevrimdışı kuyruğu planla").clicked(){self.schedule_queue();}
-                                if ui.button("Native / çevrimdışı Python fixture planını incele").clicked(){self.review_native_schedule();}
+                                if ui.button("Native / Python kuyruk planını incele").clicked(){self.review_native_schedule();}
                                 if let Some(review)=&self.queue_review{
                                     egui::ScrollArea::vertical().max_height(180.0).show(ui,|ui|{
                                         for line in review.preview(){ui.label(line);}
                                     });
-                                    ui.checkbox(&mut self.queue_schedule_approved,"Yukarıdaki aramaları ve güvenilir yerel fixture betiklerini belirtilen saatte çalıştırmayı onaylıyorum.");
+                                    ui.checkbox(&mut self.queue_schedule_approved,"Listelenen aramaları (CANLI dahil) ve güvenilir yerel Python kaynaklarını belirtilen saatte çalıştırmayı onaylıyorum.");
                                     if ui.add_enabled(self.queue_schedule_approved,egui::Button::new("Onaylanan kuyruğu planla")).clicked(){self.schedule_native_queue();}
                                 }
                             }
