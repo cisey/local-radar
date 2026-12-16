@@ -63,7 +63,7 @@
     "classification_benchmark"
   ],
   "verification": {
-    "status": "pending_popular_extract_benchmark_ci",
+    "status": "pending_full_ci_after_lint_fix",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -122,9 +122,37 @@
       "run": 49659187335,
       "linux": "success",
       "windows": "success"
+    },
+    "benchmark_classify": {
+      "run": 49659864667,
+      "scope": "in-process classification only",
+      "samples": 20000,
+      "repeats": 5,
+      "matching_outputs_per_platform": 20000,
+      "linux": {
+        "python_median_ms": 466.958021,
+        "rust_median_ms": 57.395581,
+        "speedup": 8.13578350221789
+      },
+      "windows": {
+        "python_median_ms": 459.5866,
+        "rust_median_ms": 68.2174,
+        "speedup": 6.737087605214593
+      }
+    },
+    "desktop_ci": {
+      "run": 49659864559,
+      "windows_build": "success",
+      "artifact_id": 16937027384,
+      "actual_pc_test": false
+    },
+    "latest_full_ci": {
+      "run": 49659864517,
+      "linux": "clippy_items_after_test_module",
+      "windows": "clippy_items_after_test_module"
     }
   },
-  "note": "Benchmark is limited to classification; no measured speedup yet. GUI/live scan and full night workflow pending.",
+  "note": "Classification performance measured, full application speed not measured. GUI/live scan and full night workflow pending.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,
