@@ -73,4 +73,17 @@ assert safe["p"]=="0,0" and safe["y"]==0 and safe["u"]==1
 assert safe["l"]=="" and safe["e"] is None and safe["b"] is None
 assert call("popular-html",{"guide":{"I":[{"n":str(i),"p":"9,8","y":1000,"l":"https://example.invalid","S":"Kafe & Kahve"} for i in range(6)]},"filename":"guide.html","date":today}) is None
 
+# LR-25: missing, empty and explicit unrated observations cannot beat rated ones.
+for rating in [None,"",9.8]:
+    bad={**valid,"Puan":rating,"Yorum Sayısı":99999}
+    for pair in [[bad,valid],[valid,bad]]:
+        result=call("guide-data",{"records":pair,"today":today})["I"]
+        assert len(result)==1 and result[0]["p"]=="4,7" and result[0]["y"]==20
+    alone=call("guide-data",{"records":[bad],"today":today})["I"]
+    assert len(alone)==1 and alone[0]["u"]==1
+# Rated observation wins even if its review count is zero.
+rated={**valid,"Yorum Sayısı":0}
+bad={**valid,"Puan":None,"Yorum Sayısı":99999}
+assert call("guide-data",{"records":[bad,rated],"today":today})["I"][0]["p"]=="4,7"
+
 print(f"{count} guide/pool/district parity cases passed")

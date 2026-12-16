@@ -66,31 +66,39 @@ pub fn yer_kimligi(link: &str) -> Option<&str> {
 /// Unidentified entries and ties preserve the original order.
 /// Supports normalized nonnegative integer review counts and missing/null fields.
 pub fn tekrarsiz(records: Vec<Value>, review_key: &str, link_key: &str) -> Result<Vec<Value>, &'static str> {
+    dedup_inner(records,review_key,link_key,None)
+}
+pub(crate) fn dedup_rated(records:Vec<Value>,review_key:&str,link_key:&str,rating_key:&str,flag_key:&str)->Result<Vec<Value>,&'static str>{
+    dedup_inner(records,review_key,link_key,Some((rating_key,flag_key)))
+}
+fn dedup_inner(records:Vec<Value>,review_key:&str,link_key:&str,rating:Option<(&str,&str)>)->Result<Vec<Value>,&'static str>{
     let mut positions = HashMap::<String, usize>::new();
     let mut output: Vec<Value> = Vec::new();
-    let mut counts: Vec<u64> = Vec::new();
+    let mut counts: Vec<(bool,u64)> = Vec::new();
     for record in records {
         if !record.is_object() { return Err("record must be an object"); }
         let reviews = match record.get(review_key) {
             None | Some(Value::Null) => 0,
             Some(value) => value.as_u64().ok_or("review count must be a nonnegative integer")?,
         };
+        let rated=rating.is_none_or(|(k,f)|crate::guide::compact_rating(&record[k]).is_some()&&record[f].as_bool()!=Some(true)&&record[f].as_u64().unwrap_or(0)==0);
+        let priority=(rated,reviews);
         let link = match record.get(link_key) {
             None | Some(Value::Null) => "",
             Some(value) => value.as_str().ok_or("link must be a string")?,
         };
         if let Some(id) = yer_kimligi(link) {
             if let Some(&i) = positions.get(id) {
-                if reviews > counts[i] {
+                if priority > counts[i] {
                     output[i] = record;
-                    counts[i] = reviews;
+                    counts[i] = priority;
                 }
                 continue;
             }
             positions.insert(id.to_owned(), output.len());
         }
         output.push(record);
-        counts.push(reviews);
+        counts.push(priority);
     }
     Ok(output)
 }

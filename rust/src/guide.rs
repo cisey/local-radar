@@ -1,5 +1,5 @@
 //! Existing Local Radar guide data and HTML template, without network or publishing.
-use crate::{places::{balik_mi,tekrarsiz,yemek_alt,yemek_disi_mi},storage::escape};
+use crate::{places::{balik_mi,yemek_alt,yemek_disi_mi},storage::escape};
 use crate::civil_date::Date;
 use serde::{Deserialize,Serialize};
 use serde_json::{json,Map,Value};
@@ -43,7 +43,7 @@ pub(crate) fn compact_rating(v:&Value)->Option<f64>{
 /// deduplication. Do not let invalid high counts displace a valid observation.
 pub(crate) fn normalize_compact(r:&mut Value){
     if !r.is_object(){return;}
-    let bad_rating=r.get("p").is_some_and(|v|compact_rating(v).is_none());
+    let bad_rating=compact_rating(&r["p"]).is_none();
     let bad_reviews=r.get("y").is_some_and(|v|!v.is_null()&&v.as_u64().is_none());
     if bad_rating||bad_reviews{
         r["p"]=json!("0,0");r["y"]=json!(0);r["u"]=json!(1);r["s"]=Value::Null;
@@ -66,7 +66,7 @@ pub fn clean(mut guide:Guide)->Result<Guide,&'static str>{
         }
         if update&&r["A"]=="Yemek"&&r["S"]!=FISH&&balik_mi(text(r,"n"),text(r,"t")){r["S"]=json!(FISH);}
     }
-    guide.items=tekrarsiz(guide.items,"y","l")?;
+    guide.items=crate::places::dedup_rated(guide.items,"y","l","p","u")?;
     if update&&guide.items.iter().any(|r|r["S"]==FISH){
         if let Some(a)=guide.order.get_mut("Yemek").and_then(Value::as_array_mut){
             if !a.iter().any(|v|v==FISH){
@@ -82,8 +82,14 @@ pub fn prepare(req:Request)->Result<Guide,&'static str>{
     let today=Date::parse(&req.today).map_err(|_|"invalid today")?;
     let mut items=Vec::new();
     let(mut butcher,mut fish)=(false,false);
-    let records=req.records.into_iter().map(|r|crate::storage::safe_record(&r).into_owned()).collect();
-    for r in tekrarsiz(records,"Yorum Sayısı","Harita Linki")?{
+    let records=req.records.into_iter().map(|r|{
+        let mut r=crate::storage::safe_record(&r).into_owned();
+        if r.is_object()&&(compact_rating(&r["Puan"]).is_none()||r["_puansiz"].as_bool()==Some(true))&&r["Yorum Sayısı"].as_u64().is_some_and(|n|n>0){
+            r["_puansiz"]=json!(true);r["Yorum Sayısı"]=json!(0);r["Puan"]=json!(0.0);r["Güvenilir Skor"]=json!(0.0);
+        }
+        r
+    }).collect();
+    for r in crate::places::dedup_rated(records,"Yorum Sayısı","Harita Linki","Puan","_puansiz")?{
         let r=&r;
         let section=text(r,"Bölüm");
         let food=FOOD.contains(&section);

@@ -13,15 +13,16 @@ static SUFFIX: OnceLock<Regex> = OnceLock::new();
 /// Read star labels and review counts in legacy priority order.
 pub fn puan_oy(stars:&str, text:&str)->Option<(f64,u64)>{
     let patterns=RATINGS.get_or_init(||[
-        Regex::new(r"(?i)(\d)[,.](\d)\s*(?:yıldız|stars?)\s*([\d.,]+)").unwrap(),
-        Regex::new(r"(?i)(\d)[,.](\d)\s*\(\s*([\d.,]+)\s*\)").unwrap(),
-        Regex::new(r"(?i)(\d)[,.](\d)\D{0,20}?([\d.,]+)\s*(?:yorum|reviews?)").unwrap(),
+        Regex::new(r"(?i)(?:^|[^\p{N}.,+\-])([+\-]?[0-9]+[,.][0-9])\s*(?:yıldız|stars?)\s*([\d.,]+)").unwrap(),
+        Regex::new(r"(?i)(?:^|[^\p{N}.,+\-])([+\-]?[0-9]+[,.][0-9])\s*\(\s*([\d.,]+)\s*\)").unwrap(),
+        Regex::new(r"(?i)(?:^|[^\p{N}.,+\-])([+\-]?[0-9]+[,.][0-9])[^\p{N}.,+\-]\D{0,19}?([\d.,]+)\s*(?:yorum|reviews?)").unwrap(),
     ]);
     let combined=format!("{stars} {text}");
     for (regex,source) in patterns.iter().zip([stars,text,combined.as_str()]){
         if let Some(m)=regex.captures(source){
-            let rating=format!("{}.{}",&m[1],&m[2]).parse::<f64>();
-            let count=m[3].replace(['.',','],"").parse::<u64>();
+            if m[1].starts_with('-'){return None;}
+            let rating=m[1].replace(',',".").parse::<f64>();
+            let count=m[2].replace(['.',','],"").parse::<u64>();
             if let (Ok(r),Ok(n))=(rating,count){return (0.0..=5.0).contains(&r).then_some((r,n));}
         }
     }
@@ -84,6 +85,11 @@ mod tests{
         assert_eq!(puan_oy("","yok"),None);
         assert_eq!(puan_oy("9,8 yıldız 123",""),None);
         assert_eq!(puan_oy("5,1 yıldız 123",""),None);
+        for (rating,expected) in [("0,0",Some((0.0,123))),("4,8",Some((4.8,123))),("5,0",Some((5.0,123))),("14,8",None),("-4,8",None),("-0,0",None),("4,88",None),("4,8.9",None)]{
+            assert_eq!(puan_oy(&format!("{rating} yıldız 123"),""),expected);
+            assert_eq!(puan_oy("",&format!("{rating} (123)")),expected);
+            assert_eq!(puan_oy("",&format!("{rating} · 123 yorum")),expected);
+        }
         assert_eq!(bilgi_ayikla("Kebapçı · Atatürk Cd. 12 · ₺100 · Açık"),("Kebapçı".into(),"Atatürk Cd. 12".into(),"₺100".into()));
     }
 }

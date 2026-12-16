@@ -58,7 +58,7 @@ fn merge_record(target:&mut Value,source:&Value,default_district:Option<&str>){
         if let Some((lat,lon))=pair(source){target["e"]=json!(lat);target["b"]=json!(lon);}
         else{normalize_coordinates(target);}
     }
-    if !truth(&source["u"])&&crate::guide::compact_rating(&source["p"]).is_some()&&(truth(&target["u"])||source["y"].as_u64().unwrap_or(0)>target["y"].as_u64().unwrap_or(0)){
+    if !truth(&source["u"])&&crate::guide::compact_rating(&source["p"]).is_some()&&(truth(&target["u"])||crate::guide::compact_rating(&target["p"]).is_none()||source["y"].as_u64().unwrap_or(0)>target["y"].as_u64().unwrap_or(0)){
         for k in ["p","y","s","u","t","f","a","w","A","S"]{
             if let Some(v)=source.get(k){
                 if (!v.is_null()&&v!="")||["y","u","w","s"].contains(&k){target[k]=v.clone();}
