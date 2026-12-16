@@ -225,10 +225,11 @@ pub fn resume(mut req:Request)->Result<bundle::Summary,Error>{
 fn load_checkpoint(path:&Path,searches:&[Search])->Result<Checkpoint,Error>{
     let state:Checkpoint=serde_json::from_str(&std::fs::read_to_string(path)?)?;
     let ids:std::collections::HashSet<_>=searches.iter().map(|s|&s.id).collect();
-    if state.version!=1||state.searches!=searches||state.completed.iter().any(|s|!ids.contains(s))||state.completed.iter().collect::<std::collections::HashSet<_>>().len()!=state.completed.len(){return Err("resume plan mismatch".into());}
+    let completed:std::collections::HashSet<_>=state.completed.iter().collect();
+    if state.version!=1||state.searches!=searches||ids.len()!=searches.len()||completed.iter().any(|s|!ids.contains(*s))||completed.len()!=state.completed.len(){return Err("resume plan mismatch".into());}
     validate_saved_cards(&state)?;
     for (id,links) in &state.observations{
-        if !state.completed.contains(id)||links.is_empty()||links.iter().collect::<std::collections::HashSet<_>>().len()!=links.len()||links.iter().any(|link|!state.cards.contains_key(link)){return Err("invalid search observations".into());}
+        if !completed.contains(id)||links.is_empty()||links.iter().collect::<std::collections::HashSet<_>>().len()!=links.len()||links.iter().any(|link|!state.cards.contains_key(link)){return Err("invalid search observations".into());}
     }
     Ok(state)
 }
@@ -284,7 +285,8 @@ pub fn recover(req:RecoveryRequest)->Result<RecoverySummary,Error>{
     let state=load_checkpoint(&original.workspace.join("native-resume.json"),&original.searches)?;
     if state.cards.is_empty(){return Err("no completed cards to recover".into());}
     let summary=RecoverySummary{output:req.output.clone(),completed:state.completed.len(),total:state.searches.len(),cards:state.cards.len(),coverage_complete:state.completed.len()==state.searches.len()};
-    let missing:Vec<_>=state.searches.iter().filter(|s|!state.completed.contains(&s.id)).map(|s|s.id.as_str()).collect();
+    let completed:std::collections::HashSet<_>=state.completed.iter().collect();
+    let missing:Vec<_>=state.searches.iter().filter(|s|!completed.contains(&s.id)).map(|s|s.id.as_str()).collect();
     let manifest=json!({"scope":"committed searches only; not a verified complete inventory","completed":summary.completed,"total":summary.total,"cards":summary.cards,"coverage_complete":summary.coverage_complete,"missing_search_ids":missing});
     let rows=state.cards.into_iter().map(|(_,v)|v).collect::<Vec<_>>();
     let raw=serde_json::to_vec_pretty(&rows)?;

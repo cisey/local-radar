@@ -275,23 +275,32 @@ impl FrozenInput{
         Ok(())
     }
 }
+fn require_unused(path:&Path)->Result<(),Box<dyn std::error::Error>>{
+    match std::fs::symlink_metadata(path){
+        Ok(_)=>Err("scheduled destination already exists".into()),
+        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>Ok(()),
+        Err(e)=>Err(e.into()),
+    }
+}
 struct FrozenDestination{path:PathBuf,canonical:PathBuf}
 impl FrozenDestination{
     fn new(path:&Path)->Result<Self,Box<dyn std::error::Error>>{
-        if !path.is_absolute()||std::fs::symlink_metadata(path).is_ok(){return Err("scheduled destination must be an unused absolute path".into());}
+        if !path.is_absolute(){return Err("scheduled destination must be absolute".into());}
+        require_unused(path)?;
         Ok(Self{path:path.to_owned(),canonical:path_identity(path)?})
     }
     fn verify(&self)->Result<(),Box<dyn std::error::Error>>{
-        if std::fs::symlink_metadata(&self.path).is_ok()||path_identity(&self.path)?!=self.canonical{
+        require_unused(&self.path)?;
+        if path_identity(&self.path)?!=self.canonical{
             return Err("scheduled destination changed; review again".into());
         }
         Ok(())
     }
 }
-struct FrozenJob{bytes:Vec<u8>,inputs:Vec<FrozenInput>,destinations:Vec<FrozenDestination>,hybrid_limit:Option<usize>}
+struct FrozenJob{canonical:PathBuf,bytes:Vec<u8>,inputs:Vec<FrozenInput>,destinations:Vec<FrozenDestination>,hybrid_limit:Option<usize>}
 impl FrozenJob{
     fn verify(&self,path:&Path)->Result<(),Box<dyn std::error::Error>>{
-        if bounded_read(path,self.bytes.len())?!=self.bytes{return Err("scheduled request file changed; review again".into());}
+        if path.canonicalize()?!=self.canonical||bounded_read(path,self.bytes.len())?!=self.bytes{return Err("scheduled request file changed; review again".into());}
         for input in &self.inputs{input.verify()?;}
         for destination in &self.destinations{destination.verify()?;}
         Ok(())
@@ -324,6 +333,7 @@ impl FrozenJob{
 fn bounded_read(path:&Path,remaining:usize)->Result<Vec<u8>,Box<dyn std::error::Error>>{
     use std::io::Read;
     let mut bytes=Vec::new();
+    if !path.is_file(){return Err("scheduled input must be a regular file".into());}
     let file=std::fs::File::open(path)?;
     if !file.metadata()?.is_file(){return Err("scheduled input must be a regular file".into());}
     file.take(remaining as u64+1).read_to_end(&mut bytes)?;
@@ -367,6 +377,7 @@ impl FrozenQueue{
         }
         protect_queue_paths(&request)?;
         for job in &request.jobs{
+            let canonical=job.request.canonicalize()?;
             let data=bounded_read(&job.request,remaining)?;
             remaining-=data.len();
             let mut inputs=Vec::new();
@@ -434,7 +445,7 @@ impl FrozenQueue{
                 }
                 preview.push(format!("Çıktı: {}",req.bundle.output_dir.display()));
             }else{return Err("unsupported scheduled job".into());}
-            jobs.push(FrozenJob{bytes:data,inputs,destinations,hybrid_limit});
+            jobs.push(FrozenJob{canonical,bytes:data,inputs,destinations,hybrid_limit});
         }
         preview.insert(0,format!("Toplam planlanan canlı arama: {searches}"));
         let queue=Self{request,jobs,preview};
@@ -444,7 +455,7 @@ impl FrozenQueue{
     fn protect_destinations(&self)->Result<(),Box<dyn std::error::Error>>{
         protect_queue_paths(&self.request)?;
         let mut protected=Vec::new();
-        for job in &self.request.jobs{protected.push(job.request.canonicalize()?);}
+        for job in &self.jobs{protected.push(job.canonical.clone());}
         for job in &self.jobs{protected.extend(job.inputs.iter().map(|input|input.canonical.clone()));}
         let mut queue_paths=vec![path_identity(&self.request.state_file)?,path_identity(&sidecar(&self.request.state_file,".lock"))?];
         if let Some(stop)=&self.request.stop_file{queue_paths.push(path_identity(stop)?);}
