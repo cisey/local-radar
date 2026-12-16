@@ -59,7 +59,7 @@ pub fn tile_hucre(tile: Tile) -> Cell {
     (lat,(w+e)/2.0,40075.0*lat.to_radians().cos()/2.0_f64.powi(tile.0)/2.0,tile.0+1)
 }
 
-fn intersects(tile: Tile, areas: &[Area]) -> bool {
+pub(crate) fn intersects(tile: Tile, areas: &[Area]) -> bool {
     let (s,w,n,e)=tile_sinir(tile);
     areas.iter().any(|&(lat,lon,r,_)| {
         let dy=0.0_f64.max(s-lat).max(lat-n)*111.0;
