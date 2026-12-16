@@ -454,7 +454,8 @@ mod windows_app{
         ui.label(path.as_ref().map(|p|p.display().to_string()).unwrap_or_else(||"Seçilmedi".into()));
     }
     impl eframe::App for App{
-        fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){
+        fn ui(&mut self,root:&mut egui::Ui,_frame:&mut eframe::Frame){
+            let ctx=root.ctx().clone();
             self.check();
             if ctx.input(|i|i.viewport().close_requested()){
                 self.queue_schedule=None;self.queue_review=None;self.queue_schedule_approved=false;self.queue_keep_awake=false;self.queue_telegram=false;
@@ -469,7 +470,7 @@ mod windows_app{
             }
             if !ctx.input(|i|i.viewport().close_requested()){self.poll_schedule();}
             if self.busy()||self.driver_check.is_some(){ctx.request_repaint_after(Duration::from_millis(100));}
-            egui::CentralPanel::default().show(ctx,|ui|{
+            egui::CentralPanel::default().show_inside(root,|ui|{
                 egui::ScrollArea::vertical().show(ui,|ui|{
                     ui.heading("Local Radar · Rust");
                     ui.label("Deneysel masaüstü · çevrimdışı ve isteğe bağlı hibrit tarama");
