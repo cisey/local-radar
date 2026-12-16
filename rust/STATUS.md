@@ -40,3 +40,7 @@ Adaptif chain CLI: 1–5 tamamlanmış aşama, sonraki planın çevrimdışı ü
 Tracked lock Windows/Linux CI 49763730836 başarılı. RustSec hedef bağımlılık grafikleri eklendi; strict başarısızlığı değişmedi.
 
 İlk chain derlemesi 49765051660 Map API hatası nedeniyle başarısız; 9b76bc4 düzeltildi, test bekliyor. Windows bağımlılık ağacında chrono ve ttf-parser görülüyor, diğer üç uyarı görülmüyor; katı denetim başarısız.
+
+- CI 49765875984 Windows/Linux başarısız: adaptive_stage_integration.py yanlış kimlik negatif fixture'ı ortak listeyi değiştiriyor (KeyError: wrong). 06cfa57 fixture izolasyonu, çıktı yokluğu ve bozuk checkpoint reddi eklendi; mevcut beklentiler korunuyor. CI 49773465600 henüz sonuçlanmadı.
+- d208f96: tamamlanmış en fazla beş aşamadan sonraki planı çevrimdışı hazırlayan masaüstü backend'i; ayrı çıktı, kaynak korunması, yanlış/tekrar klasör reddi. 668366b: Windows arayüzü sıralı dört ek klasör seçimi ve sonraki plan düğmesi. CI 49773651231 bekliyor; gerçek PC testi yok. Otomatik canlı yürütme ve beş aşamalı toplu çıktı birleştirme henüz yok.
+- c8461d2 Windows paket CI 49765875908 başarılı; aynı commit'te migration ve strict RustSec başarısız. Bu sonuçlar yeni GUI kodunu doğrulamaz.
