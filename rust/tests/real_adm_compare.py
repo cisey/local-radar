@@ -92,13 +92,25 @@ audit=json.loads(subprocess.check_output([str(binary),"district-audit"],
     input=json.dumps({"adm1":str(boundaries/"ADM1.geojson"),"adm2":str(boundaries/"ADM2.geojson"),"records":str(edge_path)}),
     encoding="utf-8",timeout=1800))
 unflagged=[]
+oracle_candidate_missing=[]
 for m in edge_report["mismatches"]:
     row=audit["rows"][m["index"]]
     if row["comparison"]!="boundary_uncertain_review":
         unflagged.append(m)
+    expected=m["python"]
+    candidates=row["boundary_candidates"]
+    if expected is None or not any(
+        c["province"]==expected["province"] and c["district"]==expected["district"]
+        and math.isclose(c["distance_m"],expected["distance_m"],rel_tol=0.0,abs_tol=0.01)
+        for c in candidates
+    ):
+        oracle_candidate_missing.append({"mismatch":m,"candidates":candidates})
 review={"strict_mismatch_count":edge_report["mismatch_count"],"flagged_mismatches":edge_report["mismatch_count"]-len(unflagged),
-        "unflagged_mismatches":unflagged,"all_review_count":audit["comparison_counts"].get("boundary_uncertain_review",0)}
+        "unflagged_mismatches":unflagged,"all_review_count":audit["comparison_counts"].get("boundary_uncertain_review",0),
+        "oracle_candidate_found":edge_report["mismatch_count"]-len(oracle_candidate_missing),
+        "oracle_candidate_missing_count":len(oracle_candidate_missing),
+        "oracle_candidate_missing":oracle_candidate_missing}
 (out/"edge-review.json").write_text(json.dumps(review,ensure_ascii=False,indent=2),encoding="utf-8")
-print(json.dumps(review,ensure_ascii=False))
+print(json.dumps({k:v for k,v in review.items() if k!="oracle_candidate_missing"},ensure_ascii=False))
 # Never reinterpret a strict legacy mismatch as a successful parity test.
-sys.exit(int(report["mismatch_count"]!=0 or edge_report["mismatch_count"]!=0 or bool(unflagged)))
+sys.exit(int(report["mismatch_count"]!=0 or edge_report["mismatch_count"]!=0 or bool(unflagged) or bool(oracle_candidate_missing)))
