@@ -133,5 +133,20 @@ assert summary["records"]==len(edge_rows)
 assert summary["comparison_counts"]==audit["comparison_counts"]
 assert html_path.is_file() and html_path.stat().st_size>0
 print(json.dumps({"html_review_records":summary["records"],"html_review_boundary_count":review["all_review_count"]}))
+# Exercise the exact desktop/CLI subprocess wrapper with a real nonzero
+# strict result. A successful wrapper publishes evidence, not parity approval.
+wrapped=out/"edge-compatibility-wrapped.json"
+wrapped_req={"python":sys.executable,"source":str(ROOT),"binary":str(binary.resolve()),"boundaries":str(boundaries.resolve()),"records":str(edge_path.resolve()),"output":str(wrapped.resolve())}
+wrapped_summary=json.loads(subprocess.check_output([str(binary),"district-compat"],input=json.dumps(wrapped_req),encoding="utf-8",timeout=1800))
+assert wrapped_summary["records"]==len(edge_rows)
+assert wrapped_summary["strict_mismatches"]==edge_report["mismatch_count"]
+assert wrapped_summary["legacy_boundary_resolution"]==compat["decisions"].get("legacy_boundary_resolution",0)
+assert wrapped_summary["rust_match"]==compat["decisions"].get("rust_match",0)
+assert wrapped_summary["unresolved"]==0
+wrapped_report=json.loads(wrapped.read_text(encoding="utf-8"))
+assert wrapped_report["compatibility"]["rows"]==compat["rows"]
+assert wrapped_report["sha256"]==edge_report["sha256"]
+assert wrapped_report["binary_sha256"]==edge_report["binary_sha256"]
+print(json.dumps({"wrapped_compatibility_summary":wrapped_summary},ensure_ascii=False))
 # Never reinterpret a strict legacy mismatch as a successful parity test.
 sys.exit(int(report["mismatch_count"]!=0 or edge_report["mismatch_count"]!=0 or bool(unflagged) or bool(oracle_candidate_missing)))
