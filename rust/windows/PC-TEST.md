@@ -45,3 +45,6 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Native durdurma sonrası orijinal native-request.json dosyasını Yarım kalan native tarama isteği seç düğmesiyle yükle. Aynı planı ve ilerlemeyi kontrol et. Açık onayla devam et; tamamlanmış aramalar atlanır, aktif kilit varsa işlem reddedilir. Gerçek tarama yalnız izinli kullanımda test edilir.
 
 - Native tarama tamamlanmadan durursa orijinal istek dosyasıyla Tamamlanan kartları çevrimdışı kurtar seçeneğini deneyin. Yeni raw.json ve coverage.json üretilir; eksik arama ID'leri kontrol edilir. Kısmi veriyi tam ilçe sonucu gibi değerlendirmeyin. Kaynak checkpoint değişmemeli.
+
+## Doğrulanmış paket
+8b222ac Windows ZIP: https://github.com/cisey/local-radar/actions/runs/49737889332/artifacts/16971087728 . CI paket kontrolü başarılı, fakat GUI ve canlı tarama gerçek kullanıcı bilgisayarında henüz denenmedi. Bu pakette son native-recover özelliği yoktur. PGO ayrı deneydir ve bu EXE'lere uygulanmadı.

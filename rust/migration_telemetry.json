@@ -103,7 +103,7 @@
     "native_offline_recovery"
   ],
   "verification": {
-    "status": "pending_native_recovery_ci",
+    "status": "windows_pgo_and_desktop_package_verified_pending_recovery_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -181,13 +181,15 @@
       }
     },
     "desktop_ci": {
-      "run": 49734311212,
+      "run": 49737889332,
+      "commit": "8b222ac2c57f224edff04ccbb2e109db9648198f",
       "windows_build": "success",
-      "artifact_id": 16969902417,
+      "offline_package_check": "success",
+      "artifact_id": 16971087728,
       "actual_pc_test": false
     },
     "latest_full_ci": {
-      "run": 49736896872,
+      "run": 49738011819,
       "linux": "success",
       "windows": "success"
     },
@@ -253,7 +255,26 @@
         "speedup": 1.1140119634118488,
         "output_equal": true
       },
-      "windows": "not_tested",
+      "windows": {
+        "run": 49738011918,
+        "commit": "f250f114aa3779e52204f1129ae72e191b57dec2",
+        "platform": "Windows x86_64 CLI",
+        "baseline_bytes": 7104000,
+        "optimized_bytes": 6206976,
+        "classify": {
+          "baseline_ms": 40.48235,
+          "optimized_ms": 30.68655,
+          "speedup": 1.3192212875021792,
+          "output_equal": true
+        },
+        "prepare": {
+          "baseline_ms": 119.4698,
+          "optimized_ms": 108.8363,
+          "speedup": 1.0977017778075882,
+          "output_equal": true
+        },
+        "distributed": false
+      },
       "distributed": false
     },
     "local_adm_compare_ci": {
@@ -282,9 +303,14 @@
       "run": 49737364794,
       "linux": "success",
       "windows": "success"
+    },
+    "native_resume_ci": {
+      "run": 49737889369,
+      "linux": "success",
+      "windows": "success"
     }
   },
-  "note": "Coverage is committed search coverage, not actual venue completeness. Real browser, owner PC, remaining legacy parity pending.",
+  "note": "Both PGO experiments passed, normal package unoptimized. Desktop package offline verification passed at 8b222ac; recovery CI pending. Real PC/browser and full parity remain mandatory.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,
