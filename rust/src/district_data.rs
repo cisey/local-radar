@@ -66,18 +66,19 @@ impl Index{
         Self{districts,bounds}
     }
     /// Bounding-box lower bound prunes expensive segment comparisons.
-    /// Deterministic ties use source order, not GEOS STRtree order.
+    /// Strict interior precedes boundary contact; remaining ties use source order.
     fn nearest(&self,p:Point)->Option<(&District,f64)>{
         if !district::valid(p){return None;}
         let mut candidates:Vec<_>=self.bounds.iter().enumerate().map(|(i,b)|(i,b.lower(p))).collect();
         candidates.sort_by(|a,b|a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
-        let mut best:Option<(usize,f64)>=None;
+        let mut best:Option<(usize,f64,bool)>=None;
         for (i,lower) in candidates{
-            if best.is_some_and(|(_,d)|lower>d+1e-7){break;}
+            if best.is_some_and(|(_,d,_)|lower>d+1e-7){break;}
             let distance=self.districts[i].polygons.iter().map(|poly|district::polygon_distance(p,poly)).fold(f64::INFINITY,f64::min);
-            if best.is_none_or(|(old,d)|distance<d||(distance==d&&i<old)){best=Some((i,distance));}
+            let interior=distance==0.0&&self.districts[i].polygons.iter().any(|poly|district::strictly_contains(p,poly));
+            if best.is_none_or(|(old,d,old_inside)|distance<d||(distance==d&&(interior&&!old_inside||(interior==old_inside&&i<old)))){best=Some((i,distance,interior));}
         }
-        best.map(|(i,d)|(&self.districts[i],d))
+        best.map(|(i,d,_)|(&self.districts[i],d))
     }
 }
 fn crosses(r:&[Point],lat:f64,out:&mut Vec<f64>){
