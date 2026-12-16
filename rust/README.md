@@ -219,3 +219,11 @@ CI 49733050883 ve 49732957791 iki platformda başarılı (native protokol ve kuy
 ### Zamanlanmış çevrimdışı Python fixture
 
 Ayrı inceleme/onay ile native, import ve yerel fixture capture işleri aynı kuyrukta planlanabilir. Fixture için Python EXE, köprü betiği, ayar ve fixture dosyası toplam snapshot bütçesi içinde kontrol edilir. Başlangıçta ve ilgili iş öncesinde değişiklik reddedilir. Güvenilir yerel Python ve betik seçilmelidir; tam çalışma ortamı izolasyonu değildir. Canlı Python/resume/manuel capture zamanlanamaz. Yeni testler CI bekliyor.
+
+## İlçe sınırı uyumluluk raporu (isteğe bağlı, yerel)
+
+Masaüstünde **6. Yerel ilçe denetimi** altında ADM1/ADM2 klasörü, mekân JSON, çıktı üst klasörü, güvenilir yerel Python ve rust-migration kaynak klasörünü seçin. Python ortamında Shapely kurulu olmalıdır; GUI ve CLI EXE aynı klasörde bulunmalıdır. **Rust / Python GEOS uyumluluk raporu** yalnız yerel dosyaları karşılaştırır. Kaynak mekânları ve yayınlanan Atlas'ı değiştirmez.
+
+Saf Rust karşılaştırmasında gerçek Türkiye sınırlarından üretilen 6811 örnekte 480 fark görülmüştür. Ayrı uyumluluk raporunda GEOS 3.14.1 ile 480/480 fark doğrulanmış adaylardan çözülmüştür; 6331 doğrudan eşleşme, 0 çözümsüz (49805255721). Strict test kırmızı kalır. Bu sınır örnekleri gerçek işletme verisi değildir.
+
+Yeni GUI/CLI wrapper ayrı CI ve gerçek PC kabul testine tabidir. Son durum: [STATUS](STATUS.md), [kabul denetimi](ACCEPTANCE_AUDIT.md), [PC testi](windows/PC-TEST.md).
