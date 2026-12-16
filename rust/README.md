@@ -242,3 +242,5 @@ Denetçi 74e2fbf için CLI koşullu kabul, Windows paket ret, main ret verdi. LR
 ## Çıktı klasörü tamamlanma kontrolü
 
 PowerShell: `'"C:/LocalRadar/sonuc"' | .\local-radar.exe bundle-check`. JSON string olarak mevcut çıktı klasörünü verin. Komut kaynakları değiştirmeden tamamlanma işareti, manifest, zorunlu dosyalar ve JSON kayıt sayısını kontrol eder. İçerik doğruluğu veya canlı tarama kabulü değildir. Hata kodu sıfır değilse paketi tamamlanmış kabul etmeyin.
+
+Güncel, tek sayfalık [Windows kabul kontrolü](windows/PC-ACCEPTANCE-CURRENT.md); tarihsel PC-TEST.md ile karıştırmayın.
