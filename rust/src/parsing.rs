@@ -22,7 +22,7 @@ pub fn puan_oy(stars:&str, text:&str)->Option<(f64,u64)>{
         if let Some(m)=regex.captures(source){
             let rating=format!("{}.{}",&m[1],&m[2]).parse::<f64>();
             let count=m[3].replace(['.',','],"").parse::<u64>();
-            if let (Ok(r),Ok(n))=(rating,count){return Some((r,n));}
+            if let (Ok(r),Ok(n))=(rating,count){return (0.0..=5.0).contains(&r).then_some((r,n));}
         }
     }
     None
@@ -82,6 +82,8 @@ mod tests{
         assert_eq!(puan_oy("4,7 yıldız 1.234",""),Some((4.7,1234)));
         assert_eq!(puan_oy("","4.5 (200)"),Some((4.5,200)));
         assert_eq!(puan_oy("","yok"),None);
+        assert_eq!(puan_oy("9,8 yıldız 123",""),None);
+        assert_eq!(puan_oy("5,1 yıldız 123",""),None);
         assert_eq!(bilgi_ayikla("Kebapçı · Atatürk Cd. 12 · ₺100 · Açık"),("Kebapçı".into(),"Atatürk Cd. 12".into(),"₺100".into()));
     }
 }

@@ -55,26 +55,27 @@ pub fn prepare(req:Request)->Result<Guide,&'static str>{
     let mut items=Vec::new();
     let(mut butcher,mut fish)=(false,false);
     for r in tekrarsiz(req.records,"Yorum Sayısı","Harita Linki")?{
-        let section=text(&r,"Bölüm");
+        let safe=crate::storage::safe_record(&r);let r=safe.as_ref();
+        let section=text(r,"Bölüm");
         let food=FOOD.contains(&section);
-        let kind=text(&r,"Tür");
+        let kind=text(r,"Tür");
         if food&&yemek_disi_mi(kind){continue;}
-        let alt=yemek_alt(text(&r,"Yer"),kind,section);
+        let alt=yemek_alt(text(r,"Yer"),kind,section);
         let (mut main,mut sub)=if req.food_only{
             let Some(alt)=alt else{continue};
             ("Yemek",alt)
         }else{
             if section=="Alışveriş"&&alt.is_none()&&!req.shopping{continue;}
             (if food{"Yemek"}else if ["Gezilecek yerler","Alışveriş"].contains(&section){section}else{"Diğer"},
-             if food{section}else{text(&r,"Grup")})
+             if food{section}else{text(r,"Grup")})
         };
         if !req.food_only { if let Some(alt @ ("Kasap"|"Balık & Deniz Ürünleri"))=alt { main="Yemek";sub=alt; } }
         butcher |= sub=="Kasap";fish |= sub==FISH;
         let rating=match &r["Puan"]{Value::String(s)=>s.clone(),v=>v.to_string()}.replace('.',",");
         items.push(json!({"n":r["Yer"],"p":rating,"y":r["Yorum Sayısı"],"u":u8::from(r["_puansiz"].as_bool().unwrap_or(false)),
-          "s":r["Güvenilir Skor"],"t":get(&r,"Tür",json!("")),"a":get(&r,"Adres",json!("")),"f":get(&r,"Fiyat",json!("")),
-          "m":get(&r,"Mahalle",json!("Bilinmiyor")),"c":get(&r,"İlçe",json!("")),"l":r["Harita Linki"],"e":r["Enlem"],"b":r["Boylam"],
-          "w":u8::from(recent(text(&r,"İlk Görülme"),today)),"A":main,"S":sub}));
+          "s":r["Güvenilir Skor"],"t":get(r,"Tür",json!("")),"a":get(r,"Adres",json!("")),"f":get(r,"Fiyat",json!("")),
+          "m":get(r,"Mahalle",json!("Bilinmiyor")),"c":get(r,"İlçe",json!("")),"l":r["Harita Linki"],"e":r["Enlem"],"b":r["Boylam"],
+          "w":u8::from(recent(text(r,"İlk Görülme"),today)),"A":main,"S":sub}));
     }
     let mut order=Map::new();
     if req.food_only{order.insert("Yemek".into(),json!(FOOD_ALT));}

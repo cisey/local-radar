@@ -8,7 +8,12 @@ static COORDINATES: OnceLock<Regex> = OnceLock::new();
 pub fn koordinat(link: &str) -> Option<(f64, f64)> {
     let regex = COORDINATES.get_or_init(|| Regex::new(r"!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)").expect("valid coordinate pattern"));
     let capture = regex.captures(link)?;
-    Some((capture.get(1)?.as_str().parse().ok()?, capture.get(2)?.as_str().parse().ok()?))
+    let point=(capture.get(1)?.as_str().parse().ok()?, capture.get(2)?.as_str().parse().ok()?);
+    valid_coordinates(point).then_some(point)
+}
+
+pub fn valid_coordinates((lat,lon):(f64,f64))->bool{
+    lat.is_finite()&&lon.is_finite()&&(-90.0..=90.0).contains(&lat)&&(-180.0..=180.0).contains(&lon)
 }
 
 /// Great-circle distance in kilometres using the legacy 6371 km radius.
@@ -38,6 +43,8 @@ mod tests {
     fn coordinates() {
         assert_eq!(koordinat("!3d37.01!4d37.79"), Some((37.01, 37.79)));
         assert_eq!(koordinat("@37.01,37.79,15z"), None);
+        assert_eq!(koordinat("!3d91.00!4d181.00"),None);
+        assert_eq!(koordinat("!3d-90.00!4d180.00"),Some((-90.0,180.0)));
     }
     #[test]
     fn distance() {

@@ -19,6 +19,7 @@ pub fn xlsx_bytes(records:&[Value])->Result<Vec<u8>,XlsxError>{
         sheet.set_column_width(i as u16,widths[i])?;
     }
     for (i,r) in records.iter().enumerate(){
+        let safe=crate::storage::safe_record(r);let r=safe.as_ref();
         let row=(i+1) as u32;
         let unrated=r["_puansiz"].as_bool().unwrap_or(false);
         for (col,&key) in POOL_FIELDS.iter().enumerate(){

@@ -35,6 +35,7 @@ const FOOD:&[&str]=&["Kebap & Et","Restoran","Hızlı Atıştırmalık","Tatlı 
 const DEFAULT_GROUPS:&[&str]=&["Kebap & Et","Restoran","Hızlı Atıştırmalık","Tatlı & Pastane","Kafe & Kahvaltı","Gezilecek yerler","Eğlence ve Sanat","Camiler","Konaklama","Market, Fırın, Kasap","Giyim, Teknoloji, Mağaza","Sağlık ve Bakım","Düğün ve Organizasyon","Çiçekçi","Ulaşım ve Araç","Banka ve ATM","Kargo ve Posta","Evcil Hayvan","Diğer hizmetler"];
 
 fn key(r:&Record)->String{
+    if let Some(id)=r.extra.get("Harita Linki").and_then(Value::as_str).and_then(crate::places::yer_kimligi){return format!("id|{id}");}
     let name=fold(&r.name);
     let lat=r.extra.get("Enlem").and_then(Value::as_f64);
     let lon=r.extra.get("Boylam").and_then(Value::as_f64);

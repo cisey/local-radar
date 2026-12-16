@@ -34,6 +34,9 @@ pub fn merge(req:MergeRequest)->Result<MergeResult,&'static str>{
         groups.insert(r["Grup"].as_str().map(str::to_owned));
         let first=if let Some(old)=pool.get(&link).filter(|v|truthy(v)){
             updated+=1;
+            for field in ["Telefon","Web","Adres2","Detay Tarihi"]{
+                if !truthy(&r[field])&&truthy(&old[field]){r[field]=old[field].clone();}
+            }
             if truthy(&old["İlçe"]){r["İlçe"]=old["İlçe"].clone();}
             old.get("İlk Görülme").cloned().unwrap_or_else(||Value::String(req.today.clone()))
         }else{new+=1;Value::String(req.today.clone())};
@@ -59,4 +62,14 @@ mod tests{
         assert_eq!(result.updated,1);assert_eq!(result.pool["A"]["İlçe"],"Old");
         assert_eq!(result.pool["A"]["İlk Görülme"],"01.01.2026");
     }
+    #[test]
+    fn missing_new_details_do_not_erase_old_observations(){
+        let req:MergeRequest=serde_json::from_value(json!({"pool":{"A":{"Harita Linki":"A","Telefon":"123","Web":"https://example.org","Adres2":"Old","Detay Tarihi":"01.01.2026"}},"records":[{"Harita Linki":"A","Telefon":"","Web":null}],"district":"Nizip","today":"16.12.2026"})).unwrap();
+        let out=merge(req).unwrap();
+        assert_eq!(out.pool["A"]["Telefon"],"123");
+        assert_eq!(out.pool["A"]["Web"],"https://example.org");
+        assert_eq!(out.pool["A"]["Adres2"],"Old");
+        assert_eq!(out.pool["A"]["Detay Tarihi"],"01.01.2026");
+    }
+
 }

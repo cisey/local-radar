@@ -4,7 +4,7 @@ use serde_json::{Value,Map,json};
 use std::collections::HashSet;
 
 fn text<'a>(v:&'a Value,k:&str)->&'a str{v[k].as_str().unwrap_or("")}
-fn rating(v:&Value)->f64{v.as_f64().or_else(||v.as_str()?.trim().parse().ok()).filter(|x|x.is_finite()).unwrap_or(0.0)}
+fn rating(v:&Value)->Option<f64>{v.as_f64().or_else(||v.as_str()?.trim().parse().ok()).filter(|x|(0.0..=5.0).contains(x))}
 fn reviews(v:&Value)->u64{v.as_u64().or_else(||v.as_str()?.trim().parse().ok()).unwrap_or(0)}
 fn quote_plus(s:&str)->String{
     let mut out=String::new();
@@ -28,7 +28,9 @@ pub fn convert(items:&[Value],district:&str,min_reviews:u64,district_filter:bool
         let normalized=local.trim().to_lowercase();
         if district_filter&&!normalized.is_empty()&&normalized!=target{continue;}
         let local=if local.is_empty(){district}else{local};
-        let (puan,oy)=(rating(&v["puan"]),reviews(&v["yorum"]));
+        let observed=rating(&v["puan"]);
+        let invalid_rating=observed.is_none()&&!v["puan"].is_null()&&v["puan"].as_str()!=Some("");
+        let (puan,oy)=(observed.unwrap_or(0.0),if invalid_rating{0}else{reviews(&v["yorum"])});
         let kind=text(v,"tur");
         let (section,group)=if !text(v,"bolum").is_empty()&&!text(v,"grup").is_empty(){
             (text(v,"bolum"),text(v,"grup"))
@@ -39,6 +41,7 @@ pub fn convert(items:&[Value],district:&str,min_reviews:u64,district_filter:bool
         if lat.is_null()&&!text(v,"link").is_empty(){
             if let Some((a,b))=koordinat(&link){lat=json!(a);lon=json!(b);}
         }
+        if crate::storage::coordinate_pair(&lat,&lon).is_none(){lat=Value::Null;lon=Value::Null;}
         let neighborhood=text(v,"mahalle");
         let mut extra=Map::new();
         for (k,val) in [
@@ -48,7 +51,7 @@ pub fn convert(items:&[Value],district:&str,min_reviews:u64,district_filter:bool
             ("kaynak",json!("manuel"))
         ]{extra.insert(k.to_owned(),val);}
         out.push(Record{name:name.to_owned(),section:section.to_owned(),group:group.to_owned(),rating:puan,reviews:oy,
-            score:guvenilir_skor(puan,oy,min_reviews,false),unrated:false,extra});
+            score:guvenilir_skor(puan,oy,min_reviews,invalid_rating),unrated:invalid_rating,extra});
     }
     out
 }
