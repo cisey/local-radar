@@ -1,0 +1,45 @@
+{
+  "endpoint": "http://127.0.0.1:9515/",
+  "browser": "MicrosoftEdge",
+  "workspace": "C:\\LocalRadarTest\\native-capture",
+  "searches": [
+    {
+      "id": "one",
+      "url": "https://www.google.com/maps/search/restoran/@37.0108,37.7952,15z?hl=tr"
+    }
+  ],
+  "allow_live": false,
+  "resume": false,
+  "bundle": {
+    "output_dir": "C:\\LocalRadarTest\\native-output",
+    "title": "Nizip — Çevrimdışı deneme",
+    "today": "16.12.2026",
+    "food_only": true,
+    "request": {
+      "district": "Nizip",
+      "areas": [
+        [
+          37.01,
+          37.79,
+          5,
+          null
+        ]
+      ],
+      "sections": [
+        "Kebap & Et",
+        "Restoran",
+        "Kafe & Kahvaltı",
+        "Diğer"
+      ],
+      "min_rating": 4,
+      "min_reviews": 10,
+      "thresholds": {
+        "Kebap & Et": {
+          "puan": 4,
+          "oy": 10,
+          "puansiz": false
+        }
+      }
+    }
+  }
+}

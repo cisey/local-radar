@@ -3,7 +3,7 @@
 #[cfg(windows)]
 mod windows_app{
     use eframe::egui;
-    use local_radar::{bundle,capture_bridge,desktop_request::{self,Input,SECTIONS},legacy_import};
+    use local_radar::{bundle,capture_bridge,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture};
     use std::{path::{Path,PathBuf},sync::mpsc::{self,Receiver,TryRecvError},time::{SystemTime,UNIX_EPOCH,Duration}};
     type ResultMessage=Result<bundle::Summary,String>;
 
@@ -25,11 +25,12 @@ mod windows_app{
         pending:Option<Receiver<ResultMessage>>,last:Option<bundle::Summary>,
         live_request:Option<capture_bridge::Request>,live_approved:bool,
         capture_workspace:Option<PathBuf>,capture_log:Option<PathBuf>,
+        native_request:Option<native_capture::Request>,native_approved:bool,native_active:bool,
         python:Option<PathBuf>,source:Option<PathBuf>,keywords:String,fixed_grid:bool,cell_width:String,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into()}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into()}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -42,7 +43,7 @@ mod windows_app{
                 food_only:self.food_only,sections:SECTIONS.iter().zip(self.selected).filter(|(_,on)|*on).map(|(s,_)|s.to_string()).collect(),today:date()})
         }
         fn start(&mut self,job:impl FnOnce()->ResultMessage+Send+'static){
-            let (tx,rx)=mpsc::channel();self.pending=Some(rx);self.last=None;self.capture_workspace=None;self.capture_log=None;self.status="İşleniyor… Lütfen uygulamayı kapatmayın.".into();
+            let (tx,rx)=mpsc::channel();self.pending=Some(rx);self.last=None;self.capture_workspace=None;self.capture_log=None;self.native_active=false;self.status="İşleniyor… Lütfen uygulamayı kapatmayın.".into();
             std::thread::spawn(move||{let _=tx.send(job());});
         }
         fn check(&mut self){
@@ -85,9 +86,27 @@ mod windows_app{
             self.capture_workspace=Some(workspace);
             self.capture_log=Some(log);
         }
+        fn load_native(&mut self,path:&Path){
+            self.native_request=None;
+            self.native_approved=false;
+            match native_capture::load_desktop_request(path){
+                Ok(req)=>{self.status="Native istek yüklendi. Sürücü ve planı kontrol edin.".into();self.native_request=Some(req);}
+                Err(e)=>self.status=format!("Native istek hatası: {e}"),
+            }
+        }
+        fn start_native(&mut self){
+            if !self.native_approved{return;}
+            let Some(req)=self.native_request.take()else{return};
+            self.native_approved=false;
+            let workspace=req.workspace.clone();
+            self.start(move||native_capture::run(req).map_err(|e|e.to_string()));
+            self.capture_workspace=Some(workspace);
+            self.native_active=true;
+        }
         fn request_stop(&mut self){
             let Some(workspace)=&self.capture_workspace else{return};
-            match capture_bridge::request_stop(workspace){
+            let result=if self.native_active{native_capture::request_stop(workspace)}else{capture_bridge::request_stop(workspace)};
+            match result{
                 Ok(())=>self.status="Durdurma istendi. Ara kayıt tamamlanırken pencereyi açık tutun.".into(),
                 Err(e)=>self.status=format!("Durdurma işareti henüz yazılamadı: {e}"),
             }
@@ -193,6 +212,22 @@ mod windows_app{
                                 if let Err(e)=open_local(log){self.status=format!("Günlük açılamadı: {e}");}
                             }
                         }
+                    });
+                    ui.collapsing("5. Native Rust tarama (deneysel)",|ui|{
+                        ui.add_enabled_ui(self.pending.is_none(),|ui|{
+                            ui.label("Yerel Edge/Chrome WebDriver ayrıca başlatılmalıdır. Python gerekmez. Yalnız kendi hazırladığınız istek dosyasını seçin.");
+                            if ui.button("Native istek seç").clicked(){
+                                if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_native(&path);}
+                            }
+                            if let Some(req)=&self.native_request{
+                                ui.label(format!("{} · {} arama · {}",req.browser,req.searches.len(),req.endpoint));
+                                ui.label(format!("Ara kayıt: {}",req.workspace.display()));
+                                ui.label(format!("Çıktı: {}",req.bundle.output_dir.display()));
+                                ui.checkbox(&mut self.native_approved,"Arama planını kontrol ettim ve başlatmayı onaylıyorum.");
+                                if ui.add_enabled(self.native_approved,egui::Button::new("Native taramayı başlat")).clicked(){self.start_native();}
+                            }
+                        });
+                        if self.pending.is_some()&&self.native_active&&ui.button("Native taramayı durdur").clicked(){self.request_stop();}
                     });
                     ui.separator();
                     if self.pending.is_some(){ui.spinner();}

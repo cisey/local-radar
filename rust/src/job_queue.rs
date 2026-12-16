@@ -1,12 +1,12 @@
 //! Restartable local batch processing; capture is explicit, no publishing.
-use crate::{capture_bridge,legacy_import,storage};
+use crate::{capture_bridge,legacy_import,native_capture,storage};
 use serde::{Deserialize,Serialize};
 use serde_json::Value;
 use std::{collections::HashSet,path::{Path,PathBuf}};
 
 #[derive(Debug,Default,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
-pub enum Kind{#[default] Import,Capture}
+pub enum Kind{#[default] Import,Capture,Native}
 #[derive(Debug,Deserialize)]
 pub struct Job{pub id:String,pub request:PathBuf,#[serde(default)] pub kind:Kind}
 #[derive(Debug,Deserialize)]
@@ -34,6 +34,11 @@ fn execute(path:&Path,kind:Kind,allow_live:bool)->Result<PathBuf,Box<dyn std::er
     let value:Value=serde_json::from_str(&input)?;
     match kind{
         Kind::Import=>Ok(legacy_import::run(serde_json::from_value(value)?)?.output_dir),
+        Kind::Native=>{
+            let req:native_capture::Request=serde_json::from_value(value)?;
+            if !allow_live{return Err("native capture requires queue allow_live=true".into());}
+            Ok(native_capture::run(req)?.output_dir)
+        }
         Kind::Capture=>{
             let req:capture_bridge::Request=serde_json::from_value(value)?;
             if req.allow_live&&!allow_live{return Err("live capture requires queue allow_live=true".into());}
@@ -69,7 +74,7 @@ pub fn run(req:Request)->Result<State,Box<dyn std::error::Error>>{
             let e=&state.entries[i];
             if e.status=="done"{continue;}
             if !req.retry_failed{
-                if job.kind==Kind::Capture{break;}
+                if job.kind!=Kind::Import{break;}
                 continue;
             }
         }
@@ -84,7 +89,7 @@ pub fn run(req:Request)->Result<State,Box<dyn std::error::Error>>{
         save(&req.state_file,&state)?;
         // Stop on any capture failure, including a browser access challenge.
         // Imports retain legacy continue-on-error behavior.
-        if job.kind==Kind::Capture&&state.entries[i].status=="failed"{break;}
+        if job.kind!=Kind::Import&&state.entries[i].status=="failed"{break;}
     }
     Ok(state)
 }
