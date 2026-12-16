@@ -53,4 +53,12 @@ with tempfile.TemporaryDirectory() as tmp:
     payload={"jobs":[{"id":"missing-native","kind":"native","request":str(p/"absent-native.json")},{"id":"later","request":str(later_path)}],"state_file":str(p/"missing-native-state.json")}
     result=run()
     assert [e["status"] for e in result["entries"]]==["failed"],result
-print("Offline queue resume, lock and missing-request regression checks passed")
+    # A CLI caller cannot overwrite its own input via state or sidecar aliases.
+    original=later_path.read_bytes()
+    for state_path,stop_path in [(later_path,None),(p/"safe-state.json",later_path),(p/"safe-state.json",p/"safe-state.json"),(p/"safe-state.json",p/"safe-state.json.lock")]:
+        request={"jobs":[{"id":"alias","request":str(later_path)}],"state_file":str(state_path),"stop_file":str(stop_path) if stop_path else None}
+        failure=subprocess.run([str(binary),"queue-run"],input=json.dumps(request),encoding="utf-8",capture_output=True)
+        assert failure.returncode!=0
+        assert later_path.read_bytes()==original
+    assert not (p/"safe-state.json").exists()
+print("Offline queue resume, lock, missing-request and path collision checks passed")

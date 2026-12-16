@@ -103,7 +103,9 @@ pub fn load_desktop(path:&Path)->Result<Request,Box<dyn std::error::Error>>{
 pub fn clear_pause(req:&Request)->Result<(),Box<dyn std::error::Error>>{
     let marker=sidecar(&req.state_file,".stop");
     if req.stop_file.as_ref()!=Some(&marker){return Err("unexpected pause marker".into());}
+    protect_queue_paths(req)?;
     let _lock=Lock::acquire(sidecar(&req.state_file,".lock"))?;
+    protect_queue_paths(req)?;
     let meta=std::fs::symlink_metadata(&marker)?;
     if !meta.file_type().is_file()||meta.len()!=0{return Err("pause marker is not an empty regular file".into());}
     if req.jobs.iter().any(|j|j.request.canonicalize().is_ok_and(|p|marker.canonicalize().is_ok_and(|m|p==m))){
@@ -119,6 +121,33 @@ pub fn request_pause(path:&Path)->Result<(),Box<dyn std::error::Error>>{
         Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>Ok(()),
         Err(e)=>Err(e.into()),
     }
+}
+/// Check state/marker/lock destinations again immediately before execution.
+/// Canonicalize the existing parent even when the destination does not exist.
+fn path_identity(path:&Path)->Result<PathBuf,Box<dyn std::error::Error>>{
+    if path.exists(){return Ok(path.canonicalize()?);}
+    let parent=path.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
+    Ok(parent.canonicalize()?.join(path.file_name().ok_or("missing file name")?))
+}
+fn protect_queue_paths(req:&Request)->Result<(),Box<dyn std::error::Error>>{
+    let state=path_identity(&req.state_file)?;
+    let lock=path_identity(&sidecar(&req.state_file,".lock"))?;
+    let stop=req.stop_file.as_ref().map(|p|path_identity(p)).transpose()?;
+    if state==lock||stop.as_ref().is_some_and(|p|*p==state||*p==lock){return Err("queue state/lock/stop path collision".into());}
+    for job in &req.jobs{
+        let input=path_identity(&job.request)?;
+        if input==state||input==lock||stop.as_ref()==Some(&input){return Err("queue state or sidecar aliases job request".into());}
+    }
+    // Refuse symlink or directory destinations; no arbitrary sidecar deletion.
+    for path in std::iter::once(req.state_file.clone()).chain(std::iter::once(sidecar(&req.state_file,".lock"))).chain(req.stop_file.clone()){
+        match std::fs::symlink_metadata(path){
+            Ok(meta) if !meta.file_type().is_file()=>return Err("queue state or marker is not a regular file".into()),
+            Ok(_)=>{},
+            Err(e) if e.kind()==std::io::ErrorKind::NotFound=>{},
+            Err(e)=>return Err(e.into()),
+        }
+    }
+    Ok(())
 }
 fn execute(input:&str,kind:Kind,allow_live:bool)->Result<PathBuf,Box<dyn std::error::Error>>{
     let value:Value=serde_json::from_str(input.trim_start_matches('\u{feff}'))?;
@@ -145,9 +174,11 @@ fn run_inner(req:Request,frozen:Option<Vec<Vec<u8>>>)->Result<State,Box<dyn std:
     if req.jobs.iter().any(|j|j.id.trim().is_empty()||!ids.insert(j.id.clone())){return Err("job IDs must be nonempty and unique".into());}
     let parent=req.state_file.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
     std::fs::create_dir_all(parent)?;
+    protect_queue_paths(&req)?;
     let mut lock_name=req.state_file.as_os_str().to_os_string();lock_name.push(".lock");
     let lock_path=PathBuf::from(lock_name);
     let _lock=Lock::acquire(lock_path)?;
+    protect_queue_paths(&req)?;
     let mut state=read_state(&req.state_file)?;
     let mut seen=HashSet::new();
     if state.entries.iter().any(|e|!seen.insert(e.id.clone())){return Err("duplicate IDs in saved state".into());}

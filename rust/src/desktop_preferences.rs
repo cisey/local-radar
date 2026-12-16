@@ -47,9 +47,67 @@ pub fn save(path:&Path,prefs:&Preferences)->Result<(),Error>{
     crate::storage::atomic_write(path,&serde_json::to_vec_pretty(prefs)?)?;
     Ok(())
 }
+/// Compare exact original bytes while holding a cooperative, exclusive writer lock.
+/// None means the file did not exist at load time, not that it failed to parse.
+pub fn save_checked(path:&Path,expected:Option<&[u8]>,prefs:&Preferences)->Result<Vec<u8>,Error>{
+    let parent=path.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let mut name=path.as_os_str().to_os_string();name.push(".lock");
+    let lock=PathBuf::from(name);
+    let file=std::fs::OpenOptions::new().write(true).create_new(true).open(&lock)?;
+    struct Guard(PathBuf);
+    impl Drop for Guard{fn drop(&mut self){let _=std::fs::remove_file(&self.0);}}
+    let _guard=Guard(lock);
+    drop(file);
+    let current=match std::fs::symlink_metadata(path){
+        Ok(meta) if meta.file_type().is_file()=>Some(std::fs::read(path)?),
+        Ok(_)=>return Err("preferences path is not a regular file".into()),
+        Err(e) if e.kind()==std::io::ErrorKind::NotFound=>None,
+        Err(e)=>return Err(e.into()),
+    };
+    if current.as_deref()!=expected{return Err("preferences changed since load; reload before saving".into());}
+    if prefs.version!=1{return Err("unsupported preferences version".into());}
+    let data=serde_json::to_vec_pretty(prefs)?;
+    if current.is_some(){crate::storage::atomic_write(path,&data)?;}
+    else{
+        use std::io::Write;
+        let mut temp=tempfile::NamedTempFile::new_in(parent)?;
+        temp.write_all(&data)?;temp.as_file().sync_all()?;
+        temp.persist_noclobber(path).map_err(|e|e.error)?;
+    }
+    Ok(data)
+}
+pub fn load_snapshot(path:&Path)->Result<(Preferences,Vec<u8>),Error>{
+    let meta=std::fs::symlink_metadata(path)?;
+    if !meta.file_type().is_file(){return Err("preferences path is not a regular file".into());}
+    let bytes=std::fs::read(path)?;
+    let data=std::str::from_utf8(&bytes)?;
+    let prefs:Preferences=serde_json::from_str(data.strip_prefix('\u{feff}').unwrap_or(data))?;
+    if prefs.version!=1{return Err("unsupported preferences version".into());}
+    Ok((prefs,bytes))
+}
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn checked_save_rejects_external_changes_and_lock(){
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("profile.json");
+        let original=Preferences::default();
+        let first=save_checked(&path,None,&original).unwrap();
+        let changed=Preferences{district:"Geyve".into(),..original.clone()};
+        assert!(save_checked(&path,None,&changed).is_err());
+        let lock=dir.path().join("profile.json.lock");std::fs::write(&lock,b"").unwrap();
+        assert!(save_checked(&path,Some(&first),&changed).is_err());assert!(lock.exists());
+        std::fs::remove_file(&lock).unwrap();
+        let second=save_checked(&path,Some(&first),&changed).unwrap();
+        assert_ne!(first,second);
+        assert!(save_checked(&path,Some(&first),&original).is_err());
+        assert_eq!(load_snapshot(&path).unwrap(),(changed,second.clone()));
+        std::fs::remove_file(&path).unwrap();
+        assert!(save_checked(&path,Some(&second),&original).is_err());
+        assert!(!path.exists());assert!(!lock.exists());
+    }
     #[test]
     fn round_trip(){
         let dir=tempfile::tempdir().unwrap();

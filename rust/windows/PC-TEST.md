@@ -80,3 +80,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Native zamanlama: kuyruk seç, native plan önizlemesini aç, tüm URL'leri kontrol et, saati gir ve ayrı onayla. Plan dosyası değişirse başlamamalı. Uygulama açık ve PC uyanık kalmalı. Hibrit, resume ve manuel dosyalı native işleri reddedilir. Gerçek PC testi yapılmadı.
 
 - Telegram: kendi botunuzla sohbeti başlatın, token ve sayısal chat ID'yi yalnız yerel süreç ortamında LOCAL_RADAR_TELEGRAM_TOKEN / LOCAL_RADAR_TELEGRAM_CHAT_ID olarak tanımlayın. Uygulamayı aynı ortamdan açın. Önce kısa offline kuyrukta tek seferlik Telegram seçeneğini açın; yalnız sayılar gelmeli. Yanlış/eksik kimlikte kuyruk sonucu korunmalı, hata ayrı gösterilmeli. Tokenı GitHub'a veya sohbete koymayın. Gerçek gönderim denenmedi.
+
+- Ayar testi: iki uygulamada aynı ayarı açın; biri kaydedince diğerinin kaydı reddedilmeli. Dışarıdan ayar dosyasını silin/değiştirin; kapanış iptal edilmeli ve hata gösterilmeli. Yeniden yükleme veya kaydetmeden açıkça kapatma seçeneklerini doğrulayın.

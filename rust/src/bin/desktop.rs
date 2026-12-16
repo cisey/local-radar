@@ -32,7 +32,7 @@ mod windows_app{
         audit_boundaries:Option<PathBuf>,audit_records:Option<PathBuf>,audit_site:Option<PathBuf>,
         audit_pending:Option<Receiver<Result<district_data::ExportSummary,String>>>,audit_last:Option<district_data::ExportSummary>,
         python:Option<PathBuf>,source:Option<PathBuf>,keywords:String,fixed_grid:bool,cell_width:String,
-        profile_path:Option<PathBuf>,profile_loaded:Option<desktop_preferences::Preferences>,
+        profile_path:Option<PathBuf>,profile_loaded:Option<desktop_preferences::Preferences>,profile_bytes:Option<Vec<u8>>,profile_close_error:Option<String>,discard_on_close:bool,
         queue_request:Option<job_queue::Request>,queue_pending:Option<Receiver<QueueMessage>>,
         queue_state:Option<PathBuf>,queue_stop:Option<PathBuf>,queue_live:bool,queue_retry:bool,
         queue_schedule:Option<queue_schedule::Schedule>,schedule_time:String,queue_create_kind:job_queue::Kind,
@@ -45,7 +45,7 @@ mod windows_app{
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,queue_keep_awake:false,queue_review:None,queue_schedule_approved:false,queue_telegram:false,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None,adaptive_session:None,adaptive_report:None}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_resume_mode:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,profile_bytes:None,profile_close_error:None,discard_on_close:false,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false,queue_schedule:None,schedule_time:String::new(),queue_create_kind:job_queue::Kind::Import,queue_keep_awake:false,queue_review:None,queue_schedule_approved:false,queue_telegram:false,detail_records:None,detail_source:None,detail_pending:None,detail_last:None,detail_links:String::new(),detail_live_approval:None,detail_capture_pending:None,detail_workspace:None,adaptive_session:None,adaptive_report:None}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -54,8 +54,8 @@ mod windows_app{
             let mut app=Self{profile_path:std::env::var_os("LOCALAPPDATA").map(|p|PathBuf::from(p).join("LocalRadarRust").join("preferences.json")),..Default::default()};
             if let Some(path)=app.profile_path.clone(){
                 if path.exists(){
-                    match desktop_preferences::load(&path){
-                        Ok(p)=>{app.apply_preferences(&p);app.profile_loaded=Some(p);}
+                    match desktop_preferences::load_snapshot(&path){
+                        Ok((p,bytes))=>{app.apply_preferences(&p);app.profile_loaded=Some(p);app.profile_bytes=Some(bytes);}
                         Err(e)=>{app.status=format!("Ayarlar okunamadı, mevcut dosya korunuyor: {e}");}
                     }
                 }else{app.profile_loaded=Some(app.preferences());}
@@ -90,17 +90,14 @@ mod windows_app{
             self.audit_records=p.audit_records.clone();
             self.audit_site=p.audit_site.clone();
             self.detail_records=p.detail_records.clone();self.detail_source=p.detail_source.clone();self.detail_live_approval=None;
-            self.live_request=None;self.native_request=None;self.live_approved=false;self.native_approved=false;self.native_resume_mode=false;self.queue_request=None;self.queue_live=false;self.queue_retry=false;self.queue_keep_awake=false;self.queue_telegram=false;self.queue_review=None;self.queue_schedule_approved=false;
+            self.live_request=None;self.native_request=None;self.live_approved=false;self.native_approved=false;self.native_resume_mode=false;self.queue_request=None;self.queue_state=None;self.queue_stop=None;self.queue_live=false;self.queue_retry=false;self.queue_keep_awake=false;self.queue_telegram=false;self.queue_review=None;self.queue_schedule_approved=false;
         }
         fn save_preferences(&mut self)->Result<(),String>{
             let path=self.profile_path.as_ref().ok_or("LOCALAPPDATA bulunamadı.")?;
             if self.profile_loaded.is_none(){return Err("Mevcut ayar dosyası okunamadı; üzerine yazılmayacak. Dosyayı yedekleyip yeniden başlatın.".into());}
             let prefs=self.preferences();
-            if path.exists()&&desktop_preferences::load(path).map_err(|e|e.to_string())?!=*self.profile_loaded.as_ref().unwrap(){
-                return Err("Ayarlar başka bir işlemde değişti; üzerine yazılmayacak.".into());
-            }
-            desktop_preferences::save(path,&prefs).map_err(|e|e.to_string())?;
-            self.profile_loaded=Some(prefs);
+            let bytes=desktop_preferences::save_checked(path,self.profile_bytes.as_deref(),&prefs).map_err(|e|e.to_string())?;
+            self.profile_loaded=Some(prefs);self.profile_bytes=Some(bytes);self.profile_close_error=None;
             Ok(())
         }
         fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()||self.queue_pending.is_some()||self.detail_pending.is_some()||self.queue_schedule.is_some()||self.detail_capture_pending.is_some()}
@@ -448,8 +445,11 @@ mod windows_app{
                 self.queue_schedule=None;self.queue_review=None;self.queue_schedule_approved=false;self.queue_keep_awake=false;self.queue_telegram=false;
                 if self.busy(){
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-                }else if self.profile_loaded.as_ref().is_some_and(|p|*p!=self.preferences()){
-                    if let Err(e)=self.save_preferences(){eprintln!("preferences: {e}");}
+                }else if !self.discard_on_close&&self.profile_loaded.as_ref().is_none_or(|p|*p!=self.preferences()){
+                    if let Err(e)=self.save_preferences(){
+                        self.profile_close_error=Some(e.clone());self.status=format!("Ayarlar kaydedilemedi: {e}");
+                        ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                    }
                 }
             }
             if !ctx.input(|i|i.viewport().close_requested()){self.poll_schedule();}
@@ -459,14 +459,19 @@ mod windows_app{
                     ui.heading("Local Radar · Rust");
                     ui.label("Deneysel masaüstü · çevrimdışı ve isteğe bağlı hibrit tarama");
                     ui.separator();
+                    if let Some(error)=self.profile_close_error.clone(){
+                        ui.colored_label(egui::Color32::LIGHT_RED,format!("Kapatma iptal edildi; ayarlar korunamadı: {error}"));
+                        if ui.button("Kaydetmeyi tekrar dene").clicked(){self.status=match self.save_preferences(){Ok(())=>"Ayarlar kaydedildi; pencereyi kapatabilirsiniz.".into(),Err(e)=>{self.profile_close_error=Some(e.clone());e}};}
+                        if ui.button("Kaydetmeden kapat (değişiklikleri bırak)").clicked(){self.discard_on_close=true;ctx.send_viewport_cmd(egui::ViewportCommand::Close);}
+                    }
                     ui.add_enabled_ui(!self.busy(),|ui|{
                         ui.horizontal(|ui|{
                             if ui.button("Ayarları kaydet").clicked(){
                                 self.status=match self.save_preferences(){Ok(())=>"Ayarlar kaydedildi.".into(),Err(e)=>e};
                             }
                             if ui.button("Kayıtlı ayarları yükle").clicked(){
-                                match self.profile_path.as_ref().ok_or_else(||"Ayar dosyası yolu yok.".into()).and_then(|p|desktop_preferences::load(p).map_err(|e|e.to_string())){
-                                    Ok(p)=>{self.apply_preferences(&p);self.profile_loaded=Some(p);self.status="Ayarlar yüklendi. Tarama onayları sıfırlandı.".into();}
+                                match self.profile_path.as_ref().ok_or_else(||"Ayar dosyası yolu yok.".into()).and_then(|p|desktop_preferences::load_snapshot(p).map_err(|e|e.to_string())){
+                                    Ok((p,bytes))=>{self.apply_preferences(&p);self.profile_loaded=Some(p);self.profile_bytes=Some(bytes);self.profile_close_error=None;self.status="Ayarlar yüklendi. Tarama onayları sıfırlandı.".into();}
                                     Err(e)=>self.status=e,
                                 }
                             }
