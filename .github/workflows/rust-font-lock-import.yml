@@ -1,0 +1,63 @@
+name: Import verified font candidate
+on:
+  push:
+    branches: [rust-migration]
+    paths: ['.github/workflows/rust-font-lock-import.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Download the exact successful candidate lock
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: cisey/local-radar
+          run-id: 49783312097
+          name: font-stack-candidate-evidence
+          path: /tmp/font-candidate
+      - name: Validate and apply only the audited lock and API adaptation
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/rust-migration
+          git merge-base --is-ancestor ca637223dcae8e63933bc664b1fe005f88d3ca98 HEAD
+          test "$(git hash-object rust/Cargo.lock)" = 69c48f86e381d8805b788818049e4a699070990d
+          echo 'e1c9963fe2cc65304f311289e4a50af220b82c5fc493fdf63bc62eb7ea63bb21  /tmp/font-candidate/Cargo.lock' | sha256sum -c -
+          test "$(git hash-object /tmp/font-candidate/Cargo.lock)" = 243281477f99bacf5cd43914bd59df414f2e218e
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report=json.loads(Path("/tmp/font-candidate/audit.json").read_text(encoding="utf-8"))
+          assert report["vulnerabilities"]["count"]==0 and not any(report["warnings"].values())
+          p=Path("rust/Cargo.toml")
+          s=p.read_text(encoding="utf-8")
+          old='eframe = { version = "0.31.1"'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'eframe = { version = "=0.34.1"'),encoding="utf-8")
+          p=Path("rust/src/bin/desktop.rs")
+          s=p.read_text(encoding="utf-8")
+          old='fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){'
+          assert s.count(old)==1
+          s=s.replace(old,'fn ui(&mut self,root:&mut egui::Ui,_frame:&mut eframe::Frame){\n            let ctx=root.ctx().clone();')
+          old='egui::CentralPanel::default().show(ctx,|ui|{'
+          assert s.count(old)==1
+          s=s.replace(old,'egui::CentralPanel::default().show_inside(root,|ui|{')
+          p.write_text(s,encoding="utf-8")
+          PY
+          cp /tmp/font-candidate/Cargo.lock rust/Cargo.lock
+          git diff --check
+          git diff --stat
+          git diff -- rust/src/bin/desktop.rs
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add rust/Cargo.lock rust/Cargo.toml rust/src/bin/desktop.rs
+          git commit -m "Adopt audited eframe 0.34.1 lock and UTF-8 UI API adaptation"
+          git push origin HEAD:refs/heads/rust-migration
