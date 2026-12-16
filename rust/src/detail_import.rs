@@ -1,6 +1,6 @@
 //! Merge explicitly supplied, previously collected detail fields offline.
 //! Exact canonical link only, no name-based guesses, network or publishing.
-use chrono::NaiveDate;
+use crate::civil_date::Date;
 use serde::{Deserialize,Serialize};
 use serde_json::{json,Value};
 use std::{collections::{BTreeMap,HashMap,HashSet},io::Write,path::{Path,PathBuf}};
@@ -33,8 +33,8 @@ pub struct Report{
     pub decisions:Vec<Decision>,
     pub updated:usize,
 }
-fn date(s:&str)->Result<NaiveDate,Error>{
-    Ok(NaiveDate::parse_from_str(s,"%d.%m.%Y")?)
+fn date(s:&str)->Result<Date,Error>{
+    Ok(Date::parse(s)?)
 }
 fn key(link:&str)->Option<&str>{
     let key=link.trim().split('?').next()?;

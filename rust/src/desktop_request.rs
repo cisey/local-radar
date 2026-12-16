@@ -34,7 +34,7 @@ fn bundle_value(input:&Input)->Result<serde_json::Value,Box<dyn std::error::Erro
        ||!input.radius.is_finite()||input.radius<=0.0||input.radius>500.0{return Err("Geçerli koordinat ve 0–500 km yarıçap girin.".into());}
     if !(0.0..=5.0).contains(&input.min_rating){return Err("Puan 0–5 arasında olmalı.".into());}
     if input.sections.is_empty()||input.sections.iter().any(|s|!SECTIONS.contains(&s.as_str())){return Err("En az bir geçerli kategori seçin.".into());}
-    chrono::NaiveDate::parse_from_str(&input.today,"%d.%m.%Y")?;
+    crate::civil_date::Date::parse(&input.today)?;
     let groups=["Kebap & Et","Restoran","Hızlı Atıştırmalık","Tatlı & Pastane","Kafe & Kahvaltı","Gezilecek yerler","Gezi ve doğa","Eğlence ve Sanat","Camiler","Konaklama","Market, Fırın, Kasap","Giyim, Teknoloji, Mağaza","Sağlık ve Bakım","Düğün ve Organizasyon","Çiçekçi","Ulaşım ve Araç","Banka ve ATM","Kargo ve Posta","Evcil Hayvan","Diğer hizmetler"];
     let thresholds:serde_json::Map<String,serde_json::Value>=groups.iter().map(|g|((*g).to_owned(),json!({"puan":input.min_rating,"oy":input.min_reviews,"puansiz":input.min_rating==0.0&&input.min_reviews==0}))).collect();
     Ok(json!({

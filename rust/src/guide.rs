@@ -1,6 +1,6 @@
 //! Existing Local Radar guide data and HTML template, without network or publishing.
 use crate::{places::{balik_mi,tekrarsiz,yemek_alt,yemek_disi_mi},storage::escape};
-use chrono::NaiveDate;
+use crate::civil_date::Date;
 use serde::{Deserialize,Serialize};
 use serde_json::{json,Map,Value};
 
@@ -10,8 +10,8 @@ const FISH:&str="Balık & Deniz Ürünleri";
 const TEMPLATE:&str=include_str!("../../templates/rehber.html");
 fn text<'a>(r:&'a Value,k:&str)->&'a str{r[k].as_str().unwrap_or("")}
 fn get(r:&Value,k:&str,default:Value)->Value{r.get(k).cloned().unwrap_or(default)}
-fn recent(date:&str,today:NaiveDate)->bool{
-    NaiveDate::parse_from_str(date,"%d.%m.%Y").is_ok_and(|d|(today-d).num_days()<=30)
+fn recent(date:&str,today:Date)->bool{
+    Date::parse(date).is_ok_and(|d|today.days_since(d)<=30)
 }
 #[derive(Debug,Deserialize)]
 pub struct Request{
@@ -51,7 +51,7 @@ pub fn clean(mut guide:Guide)->Result<Guide,&'static str>{
 
 /// Convert normalized records into the exact O/I structure used by the HTML guide.
 pub fn prepare(req:Request)->Result<Guide,&'static str>{
-    let today=NaiveDate::parse_from_str(&req.today,"%d.%m.%Y").map_err(|_|"invalid today")?;
+    let today=Date::parse(&req.today).map_err(|_|"invalid today")?;
     let mut items=Vec::new();
     let(mut butcher,mut fish)=(false,false);
     for r in tekrarsiz(req.records,"Yorum Sayısı","Harita Linki")?{

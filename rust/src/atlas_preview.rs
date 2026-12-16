@@ -107,7 +107,7 @@ fn resolve(meta:&Value,whole:&[Value],extra:&[Value],wi:&HashMap<String,usize>,e
 }
 /// Produce one candidate province JSON; caller must review it separately.
 pub fn merge(req:Request)->Result<Value,Error>{
-    chrono::NaiveDate::parse_from_str(&req.today,"%d.%m.%Y")?;
+    crate::civil_date::Date::parse(&req.today)?;
     if req.province.trim().is_empty()||req.slug.is_empty()||!req.slug.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-'||b==b'_'){return Err("invalid province or slug".into());}
     if req.whole.iter().chain(&req.districts).any(|u|!filename(&u.dosya)){return Err("invalid guide filename".into());}
     if req.districts.iter().any(|u|u.ilce.as_deref().is_none_or(str::is_empty)){return Err("district name required".into());}

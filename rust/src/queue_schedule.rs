@@ -1,38 +1,37 @@
 //! One-shot, in-process scheduling of reviewed queues.
 use crate::job_queue::{FrozenQueue,Request};
-use chrono::{DateTime,Duration,FixedOffset,NaiveDateTime,Utc};
+use std::time::{Duration,SystemTime};
 type Error=Box<dyn std::error::Error>;
 
 #[derive(Debug,PartialEq,Eq)]
 pub enum Timing{Waiting,Due,Expired}
 pub struct Schedule{
-    pub target:DateTime<Utc>,
+    pub target:SystemTime,
     queue:FrozenQueue,
 }
 impl Schedule{
-    pub fn new(request:Request,text:&str,now:DateTime<Utc>)->Result<Self,Error>{
+    pub fn new(request:Request,text:&str,now:SystemTime)->Result<Self,Error>{
         Self::from_frozen(FrozenQueue::offline(request)?,text,now)
     }
     /// A separate explicit authorization is required after inspecting the preview.
-    pub fn new_native(mut queue:FrozenQueue,approved:bool,retry:bool,text:&str,now:DateTime<Utc>)->Result<Self,Error>{
+    pub fn new_native(mut queue:FrozenQueue,approved:bool,retry:bool,text:&str,now:SystemTime)->Result<Self,Error>{
         if !approved||queue.preview().is_empty(){return Err("capture schedule requires explicit review approval".into());}
         queue.authorize_native(retry);
         Self::from_frozen(queue,text,now)
     }
-    fn from_frozen(queue:FrozenQueue,text:&str,now:DateTime<Utc>)->Result<Self,Error>{
-        let local=NaiveDateTime::parse_from_str(text.trim(),"%d.%m.%Y %H:%M")?;
-        let target=local.and_local_timezone(FixedOffset::east_opt(3*3600).ok_or("invalid offset")?).single().ok_or("invalid time")?.with_timezone(&Utc);
-        if target<=now||target-now>Duration::days(7){return Err("schedule must be in the next seven days".into());}
+    fn from_frozen(queue:FrozenQueue,text:&str,now:SystemTime)->Result<Self,Error>{
+        let target=crate::civil_date::turkey_schedule(text)?;
+        if target<=now||target.duration_since(now)?>Duration::from_secs(7*86400){return Err("schedule must be in the next seven days".into());}
         queue.verify()?;
         Ok(Self{target,queue})
     }
-    pub fn timing(&self,now:DateTime<Utc>)->Timing{
+    pub fn timing(&self,now:SystemTime)->Timing{
         if now<self.target{Timing::Waiting}
-        else if now-self.target>Duration::minutes(5){Timing::Expired}
+        else if now.duration_since(self.target).is_ok_and(|elapsed|elapsed>Duration::from_secs(300)){Timing::Expired}
         else{Timing::Due}
     }
     /// Consumes the schedule; no repeat, no automatic retry, no stored approval.
-    pub fn into_frozen(self,now:DateTime<Utc>)->Result<FrozenQueue,Error>{
+    pub fn into_frozen(self,now:SystemTime)->Result<FrozenQueue,Error>{
         if self.timing(now)!=Timing::Due{return Err("schedule not due or expired".into());}
         self.queue.verify()?;
         Ok(self.queue)
@@ -42,8 +41,8 @@ impl Schedule{
 mod tests{
     use super::*;
     use crate::job_queue::{Job,Kind};
-    fn now()->DateTime<Utc>{
-        DateTime::parse_from_rfc3339("2026-12-16T20:00:00Z").unwrap().with_timezone(&Utc)
+    fn now()->SystemTime{
+        crate::civil_date::turkey_schedule("16.12.2026 23:00").unwrap()
     }
     #[test]
     fn one_shot_window_and_offline_only(){
@@ -54,17 +53,17 @@ mod tests{
         let target="17.12.2026 00:00";
         let scheduled=Schedule::new(request.clone(),target,now()).unwrap();
         assert_eq!(scheduled.timing(now()),Timing::Waiting);
-        assert_eq!(scheduled.timing(now()+Duration::hours(1)),Timing::Due);
-        assert_eq!(scheduled.timing(now()+Duration::hours(1)+Duration::minutes(6)),Timing::Expired);
-        let approved=scheduled.into_frozen(now()+Duration::hours(1)).unwrap();
+        assert_eq!(scheduled.timing(now()+Duration::from_secs(3600)),Timing::Due);
+        assert_eq!(scheduled.timing(now()+Duration::from_secs(3600)+Duration::from_secs(360)),Timing::Expired);
+        let approved=scheduled.into_frozen(now()+Duration::from_secs(3600)).unwrap();
         assert!(!approved.request().allow_live);
         assert!(!approved.request().state_file.exists());
         let changed=Schedule::new(request.clone(),target,now()).unwrap();
         std::fs::write(&file,b"[]").unwrap();
-        assert!(changed.into_frozen(now()+Duration::hours(1)).is_err());
+        assert!(changed.into_frozen(now()+Duration::from_secs(3600)).is_err());
         let paused=Schedule::new(request.clone(),target,now()).unwrap();
         std::fs::write(request.stop_file.as_ref().unwrap(),b"").unwrap();
-        assert!(paused.into_frozen(now()+Duration::hours(1)).is_err());
+        assert!(paused.into_frozen(now()+Duration::from_secs(3600)).is_err());
         std::fs::remove_file(request.stop_file.as_ref().unwrap()).unwrap();
         assert!(Schedule::new(request.clone(),"16.12.2026 22:59",now()).is_err());
         assert!(Schedule::new(request.clone(),"25.12.2026 00:00",now()).is_err());
@@ -87,7 +86,7 @@ mod tests{
         assert!(Schedule::new_native(review,false,false,target,now()).is_err());
         let review=FrozenQueue::review_native(request.clone()).unwrap();
         let approved=Schedule::new_native(review,true,false,target,now()).unwrap();
-        let frozen=approved.into_frozen(now()+Duration::hours(1)).unwrap();
+        let frozen=approved.into_frozen(now()+Duration::from_secs(3600)).unwrap();
         assert!(frozen.request().allow_live);
         std::fs::write(&file,b"{}").unwrap();
         assert!(frozen.run().is_err());
@@ -110,7 +109,7 @@ mod tests{
         std::fs::write(&file,&bytes).unwrap();
         let request=Request{jobs:vec![Job{id:"fixture".into(),request:file.clone(),kind:Kind::Capture}],state_file:dir.path().join("state.json"),retry_failed:false,allow_live:true,stop_file:None};
         let target="17.12.2026 00:00";
-        let due=now()+Duration::hours(1);
+        let due=now()+Duration::from_secs(3600);
         assert!(Schedule::new(request.clone(),target,now()).is_err());
         let review=FrozenQueue::review_native(request.clone()).unwrap();
         assert!(!review.request().allow_live);
@@ -165,7 +164,7 @@ mod tests{
         let request=Request{jobs:vec![Job{id:"fixture".into(),request:file,kind:Kind::Capture}],state_file:dir.path().join("state.json"),retry_failed:false,allow_live:false,stop_file:None};
         let review=FrozenQueue::review_native(request.clone()).unwrap();
         let scheduled=Schedule::new_native(review,true,false,"17.12.2026 00:00",now()).unwrap();
-        let state=scheduled.into_frozen(now()+Duration::hours(1)).unwrap().run().unwrap();
+        let state=scheduled.into_frozen(now()+Duration::from_secs(3600)).unwrap().run().unwrap();
         assert_eq!(state.entries.len(),1);
         assert_eq!(state.entries[0].status,"done","{}",state.entries[0].message);
         let summary:serde_json::Value=serde_json::from_slice(&std::fs::read(dir.path().join("out/summary.json")).unwrap()).unwrap();

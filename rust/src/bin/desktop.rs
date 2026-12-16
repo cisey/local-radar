@@ -9,7 +9,7 @@ mod windows_app{
     type QueueMessage=(Result<job_queue::State,String>,Option<Result<(),&'static str>>);
 
     fn date()->String{
-        (chrono::DateTime::<chrono::Utc>::from(SystemTime::now())+chrono::Duration::hours(3)).format("%d.%m.%Y").to_string()
+        local_radar::civil_date::turkey_date(SystemTime::now()).unwrap_or_default()
     }
     fn unique_dir(parent:&Path)->PathBuf{
         let stamp=SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
@@ -375,7 +375,7 @@ mod windows_app{
         fn schedule_native_queue(&mut self){
             let Some(review)=self.queue_review.take()else{return;};
             let approved=std::mem::take(&mut self.queue_schedule_approved);
-            match queue_schedule::Schedule::new_native(review,approved,self.queue_retry,&self.schedule_time,chrono::DateTime::<chrono::Utc>::from(SystemTime::now())){
+            match queue_schedule::Schedule::new_native(review,approved,self.queue_retry,&self.schedule_time,SystemTime::now()){
                 Ok(s)=>{self.queue_schedule=Some(s);self.queue_live=false;self.queue_retry=false;self.status="Onaylı kuyruk planlandı. Uygulama açık kalmalı.".into();}
                 Err(e)=>self.status=format!("Zamanlama hatası: {e}"),
             }
@@ -383,13 +383,13 @@ mod windows_app{
         fn schedule_queue(&mut self){
             let Some(mut req)=self.queue_request.clone()else{return;};
             req.retry_failed=self.queue_retry;req.allow_live=false;
-            match queue_schedule::Schedule::new(req,&self.schedule_time,chrono::DateTime::<chrono::Utc>::from(SystemTime::now())){
+            match queue_schedule::Schedule::new(req,&self.schedule_time,SystemTime::now()){
                 Ok(s)=>{self.queue_schedule=Some(s);self.queue_live=false;self.queue_retry=false;self.status="Çevrimdışı kuyruk planlandı. Uygulama açık kalmalı.".into();}
                 Err(e)=>self.status=format!("Zamanlama hatası: {e}"),
             }
         }
         fn poll_schedule(&mut self){
-            let now=chrono::DateTime::<chrono::Utc>::from(SystemTime::now());
+            let now=SystemTime::now();
             let Some(s)=&self.queue_schedule else{return;};
             match s.timing(now){
                 queue_schedule::Timing::Waiting=>{},
