@@ -1,0 +1,16 @@
+{
+  "areas": [
+    [
+      37.0108,
+      37.7952,
+      2,
+      15
+    ]
+  ],
+  "categories": [
+    "restoran"
+  ],
+  "split": false,
+  "fixed_grid": false,
+  "cell_km": 1
+}

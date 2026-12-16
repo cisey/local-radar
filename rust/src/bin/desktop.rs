@@ -3,7 +3,7 @@
 #[cfg(windows)]
 mod windows_app{
     use eframe::egui;
-    use local_radar::{bundle,desktop_request::{self,Input,SECTIONS},legacy_import};
+    use local_radar::{bundle,capture_bridge,desktop_request::{self,Input,SECTIONS},legacy_import};
     use std::{path::{Path,PathBuf},sync::mpsc::{self,Receiver,TryRecvError},time::{SystemTime,UNIX_EPOCH,Duration}};
     type ResultMessage=Result<bundle::Summary,String>;
 
@@ -23,10 +23,12 @@ mod windows_app{
         district:String,lat:String,lon:String,radius:String,min_rating:String,min_reviews:String,
         selected:[bool;8],food_only:bool,status:String,
         pending:Option<Receiver<ResultMessage>>,last:Option<bundle::Summary>,
+        live_request:Option<capture_bridge::Request>,live_approved:bool,
+        capture_workspace:Option<PathBuf>,capture_log:Option<PathBuf>,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -39,7 +41,7 @@ mod windows_app{
                 food_only:self.food_only,sections:SECTIONS.iter().zip(self.selected).filter(|(_,on)|*on).map(|(s,_)|s.to_string()).collect(),today:date()})
         }
         fn start(&mut self,job:impl FnOnce()->ResultMessage+Send+'static){
-            let (tx,rx)=mpsc::channel();self.pending=Some(rx);self.last=None;self.status="İşleniyor… Lütfen uygulamayı kapatmayın.".into();
+            let (tx,rx)=mpsc::channel();self.pending=Some(rx);self.last=None;self.capture_workspace=None;self.capture_log=None;self.status="İşleniyor… Lütfen uygulamayı kapatmayın.".into();
             std::thread::spawn(move||{let _=tx.send(job());});
         }
         fn check(&mut self){
@@ -49,6 +51,32 @@ mod windows_app{
                 Ok(Err(error))=>{self.status=format!("Hata: {error}");self.pending=None;}
                 Err(TryRecvError::Disconnected)=>{self.status="İşlem beklenmedik şekilde durdu.".into();self.pending=None;}
                 Err(TryRecvError::Empty)=>{}
+            }
+        }
+        fn load_capture(&mut self,path:&Path){
+            self.live_approved=false;
+            self.live_request=None;
+            match capture_bridge::load_desktop_request(path){
+                Ok(req)=>{self.status="Tarama isteği yüklendi. Alanları kontrol edip onaylayın.".into();self.live_request=Some(req);}
+                Err(e)=>self.status=format!("Tarama isteği okunamadı: {e}"),
+            }
+        }
+        fn start_capture(&mut self){
+            if !self.live_approved{return;}
+            let Some(mut req)=self.live_request.take() else{return};
+            self.live_approved=false;
+            let workspace=req.workspace.clone();
+            let log=req.log_path.clone().unwrap_or_else(||workspace.with_extension(format!("{}.capture.log",SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos())));
+            req.log_path=Some(log.clone());
+            self.start(move||capture_bridge::run(req).map_err(|e|e.to_string()));
+            self.capture_workspace=Some(workspace);
+            self.capture_log=Some(log);
+        }
+        fn request_stop(&mut self){
+            let Some(workspace)=&self.capture_workspace else{return};
+            match capture_bridge::request_stop(workspace){
+                Ok(())=>self.status="Durdurma istendi. Ara kayıt tamamlanırken pencereyi açık tutun.".into(),
+                Err(e)=>self.status=format!("Durdurma işareti henüz yazılamadı: {e}"),
             }
         }
         fn run_demo(&mut self){
@@ -66,11 +94,14 @@ mod windows_app{
     impl eframe::App for App{
         fn update(&mut self,ctx:&egui::Context,_frame:&mut eframe::Frame){
             self.check();
+            if self.pending.is_some() && ctx.input(|i|i.viewport().close_requested()) {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
             if self.pending.is_some(){ctx.request_repaint_after(Duration::from_millis(100));}
             egui::CentralPanel::default().show(ctx,|ui|{
                 egui::ScrollArea::vertical().show(ui,|ui|{
                     ui.heading("Local Radar · Rust");
-                    ui.label("Deneysel çevrimdışı masaüstü sürümü");
+                    ui.label("Deneysel masaüstü · çevrimdışı ve isteğe bağlı hibrit tarama");
                     ui.separator();
                     ui.add_enabled_ui(self.pending.is_none(),|ui|{
                         ui.heading("1. Dosyalar");
@@ -112,6 +143,31 @@ mod windows_app{
                         });
                     });
                     ui.separator();
+                    ui.collapsing("4. Hibrit canlı tarama (Python/Playwright gerekli)",|ui|{
+                        ui.add_enabled_ui(self.pending.is_none(),|ui|{
+                            ui.label("Kendi bilgisayarınızda hazırladığınız canlı tarama istek dosyasını seçin. Kaynak Python tarayıcı katmanı kullanılır.");
+                            if ui.button("Canlı tarama isteği seç").clicked(){
+                                if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_capture(&path);}
+                            }
+                            if let Some(req)=&self.live_request{
+                                ui.label(format!("Tarama ayarları: {}",req.capture_config.display()));
+                                ui.label(format!("Ara kayıt: {}",req.workspace.display()));
+                                ui.label(format!("Çıktı: {}",req.bundle.output_dir.display()));
+                                ui.label(format!("İlçe: {} · {} alan",req.bundle.request.district,req.bundle.request.areas.len()));
+                                if req.resume{ui.label("Yarım kalan taramaya devam etme isteği.");}
+                                ui.checkbox(&mut self.live_approved,"Ayarları kontrol ettim, canlı taramayı başlatmayı onaylıyorum.");
+                                if ui.add_enabled(self.live_approved,egui::Button::new("Hibrit taramayı başlat")).clicked(){self.start_capture();}
+                            }
+                        });
+                        if self.pending.is_some()&&self.capture_workspace.is_some()&&ui.button("Taramayı durdur").clicked(){self.request_stop();}
+                        if let Some(log)=&self.capture_log{
+                            ui.label(log.display().to_string());
+                            if log.is_file()&&ui.button("Tarama günlüğünü aç").clicked(){
+                                if let Err(e)=open_local(log){self.status=format!("Günlük açılamadı: {e}");}
+                            }
+                        }
+                    });
+                    ui.separator();
                     if self.pending.is_some(){ui.spinner();}
                     ui.label(&self.status);
                     if let Some(summary)=&self.last{
@@ -123,10 +179,14 @@ mod windows_app{
                                 if ui.button(label).clicked(){if let Err(e)=open_local(&path){error=Some(e);}}
                             }
                         });
+                        let popular=folder.join("popular.html");
+                        if popular.is_file()&&ui.button("Neler yenir?").clicked(){
+                            if let Err(e)=open_local(&popular){error=Some(e);}
+                        }
                         if let Some(e)=error{self.status=format!("Dosya açılamadı: {e}");}
                     }
                     ui.add_space(12.0);
-                    ui.label("Bu sürüm canlı tarama yapmaz. Kaynak dosyaları değiştirmez ve GitHub'a yayın yapmaz.");
+                    ui.label("Canlı tarama isteğe bağlı hibrit özelliktir. Kaynak dosyaları değiştirmez ve GitHub'a yayın yapmaz.");
                 });
             });
         }

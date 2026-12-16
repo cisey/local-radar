@@ -22,11 +22,14 @@ with tempfile.TemporaryDirectory() as tmp:
            "capture_config": str(settings), "workspace": str(p / "capture"), "fixture": str(fixture),
            "bundle": bundle}
     args = [str(binary), "capture-bundle"]
+    req["log_path"] = str(p / "capture.log")
     before = fixture.read_bytes()
     result = json.loads(subprocess.check_output(args, input=json.dumps(req), encoding="utf-8"))
     assert result["records"] == 2
     assert (p / "capture/capture.json").is_file()
     assert fixture.read_bytes() == before
+    assert (p / "capture.log").is_file()
+    req.pop("log_path")
     req["bundle"]["output_dir"] = str(p / "out-2")
     failure = subprocess.run(args, input=json.dumps(req), encoding="utf-8", capture_output=True)
     assert failure.returncode != 0 and not (p / "out-2").exists()
