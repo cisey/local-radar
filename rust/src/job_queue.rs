@@ -563,4 +563,47 @@ mod tests{
         assert_eq!(std::fs::read(import).unwrap(),import_bytes);
     }
 
+    #[test]
+    fn hybrid_review_binds_sources_and_budget_without_browser(){
+        let dir=tempfile::tempdir().unwrap();
+        let p=dir.path();
+        let source=p.join("source");
+        let actual=Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        for relative in HYBRID_FILES{
+            let path=source.join(relative);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::copy(actual.join(relative),path).unwrap();
+        }
+        let python=p.join("python.exe");
+        std::fs::write(&python,b"not executed").unwrap();
+        let config=p.join("config.json");
+        let valid=json!({"areas":[[37.01,37.79,0.1,null]],"categories":["kafe"],"fixed_grid":true,"split":false,"cell_km":2.0});
+        let config_bytes=serde_json::to_vec(&valid).unwrap();
+        std::fs::write(&config,&config_bytes).unwrap();
+        let mut bundle:Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
+        bundle["output_dir"]=json!(p.join("out"));
+        let job=p.join("job.json");
+        std::fs::write(&job,serde_json::to_vec(&json!({"python":python,"bridge_script":source.join(HYBRID_FILES[0]),"capture_config":config,"workspace":p.join("capture"),"allow_live":true,"bundle":bundle})).unwrap()).unwrap();
+        let req=Request{jobs:vec![Job{id:"hybrid".into(),request:job,kind:Kind::Capture}],state_file:p.join("state.json"),retry_failed:false,allow_live:true,stop_file:None};
+        let review=FrozenQueue::review_native(req.clone()).unwrap();
+        assert!(!review.request().allow_live);
+        assert!(review.preview().iter().any(|line|line.contains("CANLI Python")));
+        assert_eq!(review.jobs[0].hybrid_limit,Some(hybrid_plan(&valid).unwrap().len()));
+        assert!(review.jobs[0].hybrid(std::str::from_utf8(&review.jobs[0].bytes).unwrap(),false).is_err());
+        let changed=source.join("local_radar/scraper.py");
+        let original=std::fs::read(&changed).unwrap();
+        std::fs::write(&changed,b"changed").unwrap();
+        assert!(review.verify().is_err());
+        std::fs::write(&changed,original).unwrap();
+        for (key,value) in [("split",json!(true)),("fixed_grid",json!(false)),("categories",json!(["kafe","kafe"])),("cell_km",json!(0.01)),("areas",json!([[37.01,37.79,500,null]]))]{
+            let mut invalid=valid.clone();
+            invalid[key]=value;
+            std::fs::write(&config,serde_json::to_vec(&invalid).unwrap()).unwrap();
+            assert!(FrozenQueue::review_native(req.clone()).is_err(),"{key}");
+        }
+        std::fs::write(&config,&config_bytes).unwrap();
+        assert!(review.verify().is_ok());
+        assert!(!p.join("capture").exists()&&!p.join("state.json").exists()&&!p.join("out").exists());
+    }
+
 }
