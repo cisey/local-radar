@@ -84,3 +84,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Ayar testi: iki uygulamada aynı ayarı açın; biri kaydedince diğerinin kaydı reddedilmeli. Dışarıdan ayar dosyasını silin/değiştirin; kapanış iptal edilmeli ve hata gösterilmeli. Yeniden yükleme veya kaydetmeden açıkça kapatma seçeneklerini doğrulayın.
 
 - İleri adaptif CLI: adaptive-chain --file istek.json, alanlar/kelimeler içeren seed ve sıralı tamamlanmış workspaces listesi. Yeni planı incele, ayrı native istek olarak onayla. En fazla beş aşama; GUI şimdilik iki aşama. Canlı test yapılmadı.
+
+- Yeni çok aşamalı GUI (668366b): kök oturumu seçip kök dışındaki tamamlanmış native ara kayıt klasörlerini gerçek çalışma sırasıyla ekleyin (en fazla dört). Zincirin sonraki planını hazırlayın. Yanlış sıra, tekrar, eksik checkpoint reddedilmeli; önceki dosyalar değişmemeli. Karar raporunu açın; sınır veya aday yoksa native istek oluşmamalı. Yeni plan varsa ayrı onay gerekmeli, klasör listesi değişince eski onay silinmeli. Birleştirme hâlâ yalnız iki aşamalı. Windows/Linux CI ve gerçek kullanıcı PC testi henüz doğrulanmadı.
