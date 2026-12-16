@@ -1,0 +1,47 @@
+name: Rust dependency security
+on:
+  push:
+    branches: [rust-migration]
+    paths: ['rust/Cargo.lock', 'rust/Cargo.toml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Use tracked lock or verify original resolution
+        shell: bash
+        run: |
+          set -euo pipefail
+          if test -f rust/Cargo.lock; then
+            git ls-files --error-unmatch rust/Cargo.lock
+          else
+            echo 'Temporary bootstrap: lock not yet tracked; auditing exact CI artifact via separate import.'
+            exit 1
+          fi
+          cargo metadata --locked --manifest-path rust/Cargo.toml --format-version 1 --no-deps > /tmp/local-radar-metadata.json
+          mkdir -p rust-security
+          sha256sum rust/Cargo.lock > rust-security/lock-sha256.txt
+          cp rust/Cargo.lock rust-security/
+          rustc --version > rust-security/toolchain.txt
+      - name: Install RustSec cargo-audit
+        run: cargo install cargo-audit --locked --version 0.23.0
+      - name: Audit locked dependency graph (warnings are failures)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo audit --version >> rust-security/toolchain.txt
+          cargo audit --file rust/Cargo.lock --deny warnings --json > rust-security/audit.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust-security-${{ github.sha }}
+          path: rust-security/
+          if-no-files-found: warn
+          retention-days: 30

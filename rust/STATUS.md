@@ -26,3 +26,5 @@ PGO bir kabul şartı değildir. Performans avantajı kanıtlanmadıkça optimiz
 Bağımsız denetim için [20 maddelik kontrol listesi](INDEPENDENT_AUDIT.md).
 
 Cargo.lock / bağımlılık ağacı paket kanıtı ve --locked CI eklendi (CI bekliyor); lock henüz depoya sabitlenmedi, güvenlik denetimi yapılmadı.
+
+Linux lock artefaktı 16982045765 indirildi, SHA256 doğrulandı (390 paket). Tek seferlik lock import ve RustSec kontrolü eklendi; lock commit ve güvenlik sonucu bekleniyor.
