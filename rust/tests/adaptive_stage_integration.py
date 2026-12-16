@@ -15,7 +15,9 @@ assert len(plan["tasks"])==len(plan["searches"]) and len(plan["tasks"])>1
 assert len({x["id"] for x in plan["searches"]})==len(plan["searches"])
 fail("adaptive-seed",{**seed,"keywords":["restoran"," Restoran "]})
 with tempfile.TemporaryDirectory() as tmp:
-    p=pathlib.Path(tmp)
+    base=pathlib.Path(tmp)
+    p=base/"seed-capture"
+    p.mkdir()
     checkpoint=p/"native-resume.json"
     state={"version":1,"searches":plan["searches"],"completed":[s["id"] for s in plan["searches"]],"cards":{},"observations":{}}
     for i,t in enumerate(plan["tasks"]):
@@ -36,6 +38,46 @@ with tempfile.TemporaryDirectory() as tmp:
     assert all(d["review"]["observed"]==1 and not d["review"]["recommended_children"] for d in out["decisions"][1:])
     assert checkpoint.read_bytes()==before
     assert not (p/".native.lock").exists()
+    # Explicit synthetic completed follow-up. Original filters are reused.
+    sample=json.loads((pathlib.Path(__file__).resolve().parents[1]/"examples/offline_request.json").read_text(encoding="utf-8"))
+    sample["output_dir"]=str(base/"first-output")
+    sample["request"].pop("cards",None)
+    first={"endpoint":"http://127.0.0.1:1/","browser":"chrome","workspace":str(p),"searches":plan["searches"],"bundle":sample}
+    session=base/"adaptive-session.json"
+    session.write_text(json.dumps({"seed":seed,"workspace":str(p)}),encoding="utf-8")
+    (base/"native-request.json").write_text(json.dumps(first),encoding="utf-8")
+    child=base/"follow-capture"
+    child.mkdir()
+    child_request=base/"follow-request.json"
+    follow={**first,"workspace":str(child),"searches":out["searches"]}
+    child_request.write_text(json.dumps(follow),encoding="utf-8")
+    duplicate=next(iter(state["cards"]))
+    new_link="https://www.google.com/maps/place/New/data=!3d37.010000!4d37.790000"
+    child_cards={duplicate:{**state["cards"][duplicate],"ad":"Changed synthetic"},new_link:{"link":new_link,"ad":"Synthetic new","metin":"","yildiz":""}}
+    child_state={"version":1,"searches":out["searches"],"completed":[s["id"] for s in out["searches"]],"cards":child_cards,"observations":{s["id"]:[duplicate,new_link] for s in out["searches"]}}
+    child_checkpoint=child/"native-resume.json"
+    child_checkpoint.write_text(json.dumps(child_state),encoding="utf-8")
+    merge={"session":str(session),"followup_request":str(child_request),"output":str(base/"merged")}
+    child_before=child_checkpoint.read_bytes()
+    summary=call("adaptive-merge",merge)
+    coverage=json.loads((base/"merged/adaptive-coverage.json").read_text(encoding="utf-8"))
+    assert "adaptive-coverage.json" in summary["files"]
+    assert coverage["seed_cards"]==len(state["cards"])
+    assert coverage["followup_cards"]==2 and coverage["exact_link_duplicates"]==1
+    assert coverage["unique_raw_cards"]==len(state["cards"])+1
+    assert coverage["conflicting_duplicate_links"]==[duplicate]
+    assert coverage["both_plans_completed"] and not coverage["exhaustive_inventory"]
+    assert checkpoint.read_bytes()==before and child_checkpoint.read_bytes()==child_before
+    fail("adaptive-merge",merge)
+    fail("adaptive-merge",{**merge,"output":str(p/"inside")})
+    child_state["completed"]=[]
+    child_checkpoint.write_text(json.dumps(child_state),encoding="utf-8")
+    fail("adaptive-merge",{**merge,"output":str(base/"partial")})
+    assert not (base/"partial").exists()
+    child_checkpoint.write_bytes(child_before)
+    follow["searches"][0]["id"]="wrong"
+    child_request.write_text(json.dumps(follow),encoding="utf-8")
+    fail("adaptive-merge",{**merge,"output":str(base/"wrong")})
     state.pop("observations")
     checkpoint.write_text(json.dumps(state),encoding="utf-8")
     fail("adaptive-next",req)
