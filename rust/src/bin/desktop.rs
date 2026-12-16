@@ -653,8 +653,12 @@ mod windows_app{
                                 ui.label(format!("Ara kayıt: {}",req.workspace.display()));
                                 ui.label(format!("Çıktı: {}",req.bundle.output_dir.display()));
                                 ui.collapsing("Planlanan aramalar",|ui|{
-                                    egui::ScrollArea::vertical().max_height(160.0).show(ui,|ui|{
-                                        for search in &req.searches{ui.label(&search.url);}
+                                    let height=ui.text_style_height(&egui::TextStyle::Body);
+                                    egui::ScrollArea::vertical().max_height(160.0).show_rows(ui,height,req.searches.len(),|ui,range|{
+                                        for i in range{
+                                            let url=&req.searches[i].url;
+                                            ui.add(egui::Label::new(url).truncate()).on_hover_text(url);
+                                        }
                                     });
                                 });
                                 ui.checkbox(&mut self.native_approved,"Arama planını kontrol ettim ve başlatmayı onaylıyorum.");
@@ -778,8 +782,14 @@ mod windows_app{
                                 if ui.button("Çevrimdışı kuyruğu planla").clicked(){self.schedule_queue();}
                                 if ui.button("Native / Python kuyruk planını incele").clicked(){self.review_native_schedule();}
                                 if let Some(review)=&self.queue_review{
-                                    egui::ScrollArea::vertical().max_height(180.0).show(ui,|ui|{
-                                        for line in review.preview(){ui.label(line);}
+                                    let preview=review.preview();
+                                    if let Some(total)=preview.first(){ui.label(total);}
+                                    let height=ui.text_style_height(&egui::TextStyle::Body);
+                                    egui::ScrollArea::vertical().max_height(180.0).show_rows(ui,height,preview.len().saturating_sub(1),|ui,range|{
+                                        for i in range{
+                                            let line=&preview[i+1];
+                                            ui.add(egui::Label::new(line).truncate()).on_hover_text(line);
+                                        }
                                     });
                                     ui.checkbox(&mut self.queue_schedule_approved,"Listelenen aramaları (CANLI dahil) ve güvenilir yerel Python kaynaklarını belirtilen saatte çalıştırmayı onaylıyorum.");
                                     if ui.add_enabled(self.queue_schedule_approved,egui::Button::new("Onaylanan kuyruğu planla")).clicked(){self.schedule_native_queue();}
