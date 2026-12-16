@@ -8,6 +8,8 @@ on:
       - 'rust/tests/district_compare_local.py'
       - 'rust/src/district.rs'
       - 'rust/src/district_data.rs'
+      - 'rust/src/offline_cli.rs'
+      - 'rust/src/main.rs'
       - 'rust/Cargo.lock'
   workflow_dispatch:
 permissions:

@@ -112,5 +112,14 @@ review={"strict_mismatch_count":edge_report["mismatch_count"],"flagged_mismatche
         "oracle_candidate_missing":oracle_candidate_missing}
 (out/"edge-review.json").write_text(json.dumps(review,ensure_ascii=False,indent=2),encoding="utf-8")
 print(json.dumps({k:v for k,v in review.items() if k!="oracle_candidate_missing"},ensure_ascii=False))
+# Render the same real-boundary sample as a separate human-readable artifact.
+html_path=out/"edge-review.html"
+summary=json.loads(subprocess.check_output([str(binary),"district-review"],
+    input=json.dumps({"request":{"adm1":str(boundaries/"ADM1.geojson"),"adm2":str(boundaries/"ADM2.geojson"),"records":str(edge_path)},"output":str(html_path)}),
+    encoding="utf-8",timeout=1800))
+assert summary["records"]==len(edge_rows)
+assert summary["comparison_counts"]==audit["comparison_counts"]
+assert html_path.is_file() and html_path.stat().st_size>0
+print(json.dumps({"html_review_records":summary["records"],"html_review_boundary_count":review["all_review_count"]}))
 # Never reinterpret a strict legacy mismatch as a successful parity test.
 sys.exit(int(report["mismatch_count"]!=0 or edge_report["mismatch_count"]!=0 or bool(unflagged) or bool(oracle_candidate_missing)))
