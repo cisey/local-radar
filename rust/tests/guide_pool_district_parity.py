@@ -60,4 +60,17 @@ for food,shopping in [(True,True),(False,True),(False,False)]:
     data=html.split("const V=",1)[1]
     assert json.JSONDecoder().raw_decode(data)[0]==expected
     assert "</script>" not in data[:data.index(",O=V.O")]
+
+# Separate safety regressions; not legacy parity claims.
+valid={**records[0],"Puan":4.7,"Yorum Sayısı":20}
+invalid={**valid,"Puan":9.8,"Yorum Sayısı":99999}
+cleaned=call("guide-data",{"records":[invalid,valid],"today":today})
+assert len(cleaned["I"])==1 and cleaned["I"][0]["p"]=="4,7" and cleaned["I"][0]["y"]==20
+payload={"O":{"Yemek":["Kafe & Kahve"]},"I":[{"n":"Test","p":"<img src=x onerror=alert(1)>","y":"<svg>","l":"javascript:alert(1)","e":91.0,"b":181.0}]}
+html=call("guide-html",{"guide":payload,"title":"Test","date":today})
+safe=json.JSONDecoder().raw_decode(html.split("const V=",1)[1])[0]["I"][0]
+assert safe["p"]=="0,0" and safe["y"]==0 and safe["u"]==1
+assert safe["l"]=="" and safe["e"] is None and safe["b"] is None
+assert call("popular-html",{"guide":{"I":[{"n":str(i),"p":"9,8","y":1000,"l":"https://example.invalid","S":"Kafe & Kahve"} for i in range(6)]},"filename":"guide.html","date":today}) is None
+
 print(f"{count} guide/pool/district parity cases passed")

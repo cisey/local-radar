@@ -53,4 +53,17 @@ with tempfile.TemporaryDirectory() as tmp:
     wrong={**req,"existing":{**prior,"schema_version":1}}
     failure=subprocess.run([str(binary),"atlas-preview"],input=json.dumps(wrong),encoding="utf-8",capture_output=True)
     assert failure.returncode!=0
+
+# Safety behavior intentionally differs from permissive legacy merges.
+def preview(whole,districts):
+    return json.loads(subprocess.check_output([str(binary),"atlas-preview"],input=json.dumps({**req,"whole":whole,"districts":districts}),encoding="utf-8"))
+good=place("A","a",20)
+bad={**good,"p":"9,8","y":99999,"e":91.0,"b":181.0}
+other={**place("B","b",10),"e":37.2,"b":None}
+partial={**other,"e":None,"b":37.8}
+result=preview(update("Gaziantep-Tum-Ilceler.html",[good,other]),[update("Nizip.html",[bad,partial],"Nizip")])
+assert result["I"][0]["p"]=="4,5" and result["I"][0]["y"]==20
+assert result["I"][1]["e"] is None and result["I"][1]["b"] is None
+assert result["rehberler"]["Gaziantep-Tum-Ilceler.html"]["koord_sayisi"]==1
+
 print("Four incremental schema-v2 previews and index match pinned Python reference")

@@ -39,4 +39,7 @@ with tempfile.TemporaryDirectory() as d:
     before=(out/"places.json").read_bytes()
     failure=subprocess.run(args,input=data,encoding="utf-8",capture_output=True)
     assert failure.returncode!=0 and (out/"places.json").read_bytes()==before
+    # Completion marker must be fully parseable and list only installed files.
+    assert json.loads((out/"summary.json").read_text(encoding="utf-8"))==summary
+
 print("Offline bundle / Excel / overwrite protection passed")
