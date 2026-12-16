@@ -42,6 +42,9 @@ jobs:
             'local_radar/__init__.py','local_radar/classify.py','local_radar/config.py','local_radar/geo.py','local_radar/pipeline.py',
             'local_radar/render.py','local_radar/scraper.py','local_radar/storage.py','local_radar/text.py')
           $sourceLines = foreach ($file in ($sourceFiles | Sort-Object)) {
+            $tracked = (git rev-parse "HEAD:$file").Trim()
+            $working = (git hash-object --no-filters -- $file).Trim()
+            if ($LASTEXITCODE -ne 0 -or $tracked -ne $working) { throw "Packaged source is not byte-identical to Git blob: $file" }
             $target = Join-Path 'desktop-package/python-source' $file
             New-Item -ItemType Directory -Force (Split-Path -Parent $target) | Out-Null
             Copy-Item -LiteralPath $file -Destination $target

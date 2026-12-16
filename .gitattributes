@@ -1,3 +1,18 @@
 
 # Keep the committed dependency lock byte-identical across platforms.
 rust/Cargo.lock text eol=lf
+
+# The optional Windows Python source bundle must contain exact committed bytes.
+ilce_ata.py text eol=lf
+requirements.txt text eol=lf
+rust/bridge/capture.py text eol=lf
+rust/tests/district_compare_local.py text eol=lf
+local_radar/__init__.py text eol=lf
+local_radar/classify.py text eol=lf
+local_radar/config.py text eol=lf
+local_radar/geo.py text eol=lf
+local_radar/pipeline.py text eol=lf
+local_radar/render.py text eol=lf
+local_radar/scraper.py text eol=lf
+local_radar/storage.py text eol=lf
+local_radar/text.py text eol=lf
