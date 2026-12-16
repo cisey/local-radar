@@ -241,6 +241,11 @@ mod windows_app{
                 Err(e)=>self.status=format!("Adaptif takip hatası: {e}"),
             }
         }
+        fn merge_adaptive_chain(&mut self){
+            let (Some(session),Some(parent))=(&self.adaptive_session,&self.parent)else{self.status="Adaptif oturum ve çıktı klasörü seçin.".into();return;};
+            let req=desktop_request::AdaptiveChainMergeRequest{session:session.clone(),followups:self.adaptive_followups.clone(),output:unique_dir(parent)};
+            self.start(move||desktop_request::merge_adaptive_chain(req).map_err(|e|e.to_string()));
+        }
         fn prepare_adaptive_chain(&mut self){
             let (Some(session),Some(parent))=(&self.adaptive_session,&self.parent)else{self.status="Adaptif oturum ve çıktı klasörü seçin.".into();return;};
             self.native_request=None;self.native_approved=false;self.native_resume_mode=false;self.adaptive_report=None;
@@ -608,7 +613,8 @@ mod windows_app{
                                     }
                                 });
                                 if ui.add_enabled(self.adaptive_session.is_some(),egui::Button::new("Zincirin sonraki planını hazırla")).clicked(){self.prepare_adaptive_chain();}
-                                if ui.button("İki tamamlanmış adaptif aşamayı birleştir").clicked(){self.merge_adaptive();}
+                                if ui.add_enabled(self.adaptive_session.is_some(),egui::Button::new("Seçilen tamamlanmış aşamaları birleştir")).clicked(){self.merge_adaptive_chain();}
+                                if ui.button("İki tamamlanmış adaptif aşamayı birleştir (eski)").clicked(){self.merge_adaptive();}
                                 if let Some(path)=&self.adaptive_report{
                                     if ui.button("Yoğunluk karar raporunu aç").clicked(){if let Err(e)=open_local(path){self.status=e;}}
                                 }
