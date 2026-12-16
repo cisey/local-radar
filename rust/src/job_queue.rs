@@ -197,6 +197,30 @@ mod tests{
     use super::*;
     use serde_json::json;
     #[test]
+    fn create_queue_is_read_only_until_explicit_run(){
+        let dir=tempfile::tempdir().unwrap();
+        let raw=dir.path().join("raw.json");
+        std::fs::write(&raw,b"[]").unwrap();
+        let mut bundle:Value=serde_json::from_str(include_str!("../examples/offline_request.json")).unwrap();
+        bundle["output_dir"]=json!(dir.path().join("bundle-out"));
+        let a=dir.path().join("a.json");let b=dir.path().join("b.json");
+        let bytes=serde_json::to_vec(&json!({"raw_path":raw,"bundle":bundle})).unwrap();
+        std::fs::write(&a,&bytes).unwrap();std::fs::write(&b,&bytes).unwrap();
+        let folder=dir.path().join("new");
+        let path=create_desktop(&folder,&[b.clone(),a.clone()],Kind::Import).unwrap();
+        let req=load_desktop(&path).unwrap();
+        assert_eq!(req.jobs.len(),2);
+        assert_eq!(req.jobs[0].request,b.canonicalize().unwrap());
+        assert_eq!(req.jobs[1].request,a.canonicalize().unwrap());
+        assert_eq!(req.jobs[0].id,"job-0001");
+        assert!(!req.allow_live&&!req.retry_failed);
+        assert!(!req.state_file.exists());assert!(!dir.path().join("bundle-out").exists());
+        assert!(create_desktop(&folder,&[a.clone()],Kind::Import).is_err());
+        assert!(create_desktop(&dir.path().join("duplicate"),&[a.clone(),a.clone()],Kind::Import).is_err());
+        assert_eq!(std::fs::read(a).unwrap(),bytes);
+        assert_eq!(std::fs::read(b).unwrap(),bytes);
+    }
+    #[test]
     fn create_rejects_invalid_request_without_creating_folder(){
         let dir=tempfile::tempdir().unwrap();
         let bad=dir.path().join("bad.json");std::fs::write(&bad,b"{}").unwrap();
