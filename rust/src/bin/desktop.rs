@@ -3,7 +3,7 @@
 #[cfg(windows)]
 mod windows_app{
     use eframe::egui;
-    use local_radar::{bundle,capture_bridge,district_data,desktop_preferences,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture};
+    use local_radar::{bundle,capture_bridge,district_data,desktop_preferences,desktop_request::{self,Input,SECTIONS},legacy_import,native_capture,job_queue};
     use std::{path::{Path,PathBuf},sync::mpsc::{self,Receiver,TryRecvError},time::{SystemTime,UNIX_EPOCH,Duration}};
     type ResultMessage=Result<bundle::Summary,String>;
 
@@ -32,10 +32,12 @@ mod windows_app{
         audit_pending:Option<Receiver<Result<district_data::ExportSummary,String>>>,audit_last:Option<district_data::ExportSummary>,
         python:Option<PathBuf>,source:Option<PathBuf>,keywords:String,fixed_grid:bool,cell_width:String,
         profile_path:Option<PathBuf>,profile_loaded:Option<desktop_preferences::Preferences>,
+        queue_request:Option<job_queue::Request>,queue_pending:Option<Receiver<Result<job_queue::State,String>>>,
+        queue_state:Option<PathBuf>,queue_stop:Option<PathBuf>,queue_live:bool,queue_retry:bool,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),driver_check:None,audit_boundaries:None,audit_records:None,audit_site:None,audit_pending:None,audit_last:None,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into(),profile_path:None,profile_loaded:None,queue_request:None,queue_pending:None,queue_state:None,queue_stop:None,queue_live:false,queue_retry:false}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -93,7 +95,7 @@ mod windows_app{
             self.profile_loaded=Some(prefs);
             Ok(())
         }
-        fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()}
+        fn busy(&self)->bool{self.pending.is_some()||self.audit_pending.is_some()||self.queue_pending.is_some()}
         fn input(&self)->Result<Input,String>{
             Ok(Input{raw:self.raw.clone().unwrap_or_default(),manual:self.manual.clone(),
                 output:unique_dir(self.parent.as_deref().ok_or("Çıktı klasörü seçin.")?),
@@ -106,6 +108,14 @@ mod windows_app{
             std::thread::spawn(move||{let _=tx.send(job());});
         }
         fn check(&mut self){
+            if let Some(rx)=&self.queue_pending{
+                match rx.try_recv(){
+                    Ok(Ok(state))=>{self.status=format!("Kuyruk durdu veya tamamlandı: {} tamamlanan, {} hatalı.",state.entries.iter().filter(|e|e.status=="done").count(),state.entries.iter().filter(|e|e.status=="failed").count());self.queue_pending=None;}
+                    Ok(Err(e))=>{self.status=format!("Kuyruk hatası: {e}");self.queue_pending=None;}
+                    Err(TryRecvError::Disconnected)=>{self.status="Kuyruk beklenmedik şekilde durdu.".into();self.queue_pending=None;}
+                    Err(TryRecvError::Empty)=>{}
+                }
+            }
             if let Some(rx)=&self.audit_pending{
                 match rx.try_recv(){
                     Ok(Ok(report))=>{self.status=format!("İlçe denetimi tamamlandı: {} kayıt.",report.records);self.audit_last=Some(report);self.audit_pending=None;}
@@ -207,6 +217,29 @@ mod windows_app{
                 Ok(())=>self.status="Durdurma istendi. Ara kayıt tamamlanırken pencereyi açık tutun.".into(),
                 Err(e)=>self.status=format!("Durdurma işareti henüz yazılamadı: {e}"),
             }
+        }
+        fn load_queue(&mut self,path:&Path){
+            self.queue_request=None;self.queue_live=false;self.queue_retry=false;
+            match job_queue::load_desktop(path){
+                Ok(req)=>{
+                    self.queue_state=Some(req.state_file.clone());self.queue_stop=req.stop_file.clone();
+                    self.status="Kuyruk yüklendi. İşleri inceleyin; canlı tarama ve tekrar onayları sıfırlandı.".into();
+                    self.queue_request=Some(req);
+                }
+                Err(e)=>self.status=format!("Kuyruk okunamadı: {e}"),
+            }
+        }
+        fn start_queue(&mut self){
+            let Some(mut req)=self.queue_request.clone()else{return};
+            if req.stop_file.as_ref().is_some_and(|p|p.exists()){self.status="Kuyruk duraklatılmış. Önce duraklatma işaretini kaldırın.".into();return;}
+            if req.jobs.iter().any(|j|j.kind!=job_queue::Kind::Import)&&!self.queue_live{
+                self.status="Tarama işleri için ayrı onay gerekir.".into();return;
+            }
+            req.allow_live=self.queue_live;req.retry_failed=self.queue_retry;
+            self.queue_live=false;self.queue_retry=false;
+            self.queue_state=Some(req.state_file.clone());self.queue_stop=req.stop_file.clone();
+            let(tx,rx)=mpsc::channel();self.queue_pending=Some(rx);self.status="Kuyruk çalışıyor…".into();
+            std::thread::spawn(move||{let _=tx.send(job_queue::run(req).map_err(|e|e.to_string()));});
         }
         fn run_audit(&mut self){
             let (Some(boundaries),Some(records),Some(parent))=(&self.audit_boundaries,&self.audit_records,&self.parent)else{
@@ -408,6 +441,46 @@ mod windows_app{
                             }
                             ui.label(report.output.display().to_string());
                             if ui.button("Denetim raporunu aç").clicked(){if let Err(e)=open_local(&report.output){self.status=e;}}
+                        }
+                    });
+                    ui.collapsing("7. Gece / toplu işlem kuyruğu",|ui|{
+                        ui.add_enabled_ui(!self.busy(),|ui|{
+                            ui.label("Yerel kuyruk JSON dosyası seçin. Otomatik yayın veya zamanlama yok.");
+                            if ui.button("Kuyruk dosyası seç").clicked(){
+                                if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_queue(&path);}
+                            }
+                            if let Some(req)=&self.queue_request{
+                                ui.label(format!("{} iş · {}",req.jobs.len(),req.state_file.display()));
+                                ui.collapsing("İş listesi",|ui|{
+                                    egui::ScrollArea::vertical().max_height(140.0).show(ui,|ui|{
+                                        for j in &req.jobs{ui.label(format!("{} · {:?} · {}",j.id,j.kind,j.request.display()));}
+                                    });
+                                });
+                                ui.checkbox(&mut self.queue_live,"Planı inceledim; varsa canlı tarama işlerini onaylıyorum.");
+                                ui.checkbox(&mut self.queue_retry,"Hatalı veya yarım işleri kontrol ettim, tekrar dene.");
+                                if ui.button("Kuyruğu başlat / devam et").clicked(){self.start_queue();}
+                            }
+                            if let Some(path)=&self.queue_stop{
+                                if path.is_file()&&ui.button("Duraklatma işaretini kaldır").clicked(){
+                                    self.status=match std::fs::remove_file(path){Ok(())=>"Duraklatma kaldırıldı; kuyruk kendiliğinden başlamaz.".into(),Err(e)=>e.to_string()};
+                                }
+                            }
+                        });
+                        if self.queue_pending.is_some()&&ui.button("Sonraki işe geçmeden duraklat").clicked(){
+                            if let Some(path)=&self.queue_stop{
+                                self.status=match job_queue::request_pause(path){Ok(())=>"Duraklatma istendi; mevcut iş tamamlanınca duracak.".into(),Err(e)=>e.to_string()};
+                            }
+                        }
+                        if let Some(path)=&self.queue_state{
+                            if let Ok(state)=job_queue::read_state(path){
+                                ui.label(format!("{} tamamlandı · {} hata · {} çalışıyor",state.entries.iter().filter(|e|e.status=="done").count(),state.entries.iter().filter(|e|e.status=="failed").count(),state.entries.iter().filter(|e|e.status=="running").count()));
+                                ui.collapsing("Son iş durumları",|ui|{
+                                    egui::ScrollArea::vertical().max_height(160.0).show(ui,|ui|{
+                                        for e in state.entries.iter().rev().take(30){ui.label(format!("{} · {} · {}",e.id,e.status,e.message));}
+                                    });
+                                });
+                                if path.is_file()&&ui.button("Kuyruk durum dosyasını aç").clicked(){if let Err(e)=open_local(path){self.status=e;}}
+                            }
                         }
                     });
                     ui.separator();

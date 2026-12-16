@@ -7,9 +7,9 @@ use std::{collections::HashSet,path::{Path,PathBuf}};
 #[derive(Debug,Default,Clone,Copy,PartialEq,Eq,Serialize,Deserialize)]
 #[serde(rename_all="snake_case")]
 pub enum Kind{#[default] Import,Capture,Native}
-#[derive(Debug,Deserialize)]
+#[derive(Debug,Clone,Deserialize)]
 pub struct Job{pub id:String,pub request:PathBuf,#[serde(default)] pub kind:Kind}
-#[derive(Debug,Deserialize)]
+#[derive(Debug,Clone,Deserialize)]
 pub struct Request{
     pub jobs:Vec<Job>,pub state_file:PathBuf,
     #[serde(default)] pub retry_failed:bool,
@@ -28,6 +28,43 @@ fn is_import(kind:&Kind)->bool{*kind==Kind::Import}
 fn read(path:&Path)->Result<String,std::io::Error>{std::fs::read_to_string(path).map(|s|s.trim_start_matches('\u{feff}').to_owned())}
 fn save(path:&Path,state:&State)->Result<(),Box<dyn std::error::Error>>{
     storage::atomic_write(path,&serde_json::to_vec_pretty(state)?)?;Ok(())
+}
+/// Read a queue state without mutating it.
+pub fn read_state(path:&Path)->Result<State,Box<dyn std::error::Error>>{
+    if !path.exists(){return Ok(State{version:1,entries:Vec::new()});}
+    let state:State=serde_json::from_str(&read(path)?)?;
+    if state.version!=1{return Err("unsupported queue state version".into());}
+    Ok(state)
+}
+/// Load a local queue for review. Do not carry live authorization or retry
+/// authorization from disk into the interactive UI.
+pub fn load_desktop(path:&Path)->Result<Request,Box<dyn std::error::Error>>{
+    let mut req:Request=serde_json::from_str(&read(path)?)?;
+    if req.jobs.is_empty()||req.jobs.len()>1000{return Err("queue must have 1–1000 jobs".into());}
+    if !req.state_file.is_absolute()||req.jobs.iter().any(|j|!j.request.is_absolute()||!j.request.is_file()){
+        return Err("absolute state and existing request paths required".into());
+    }
+    if req.state_file==path||req.jobs.iter().any(|j|j.request==req.state_file){return Err("queue state cannot replace an input".into());}
+    if req.state_file.exists(){
+        let canonical=req.state_file.canonicalize()?;
+        if path.canonicalize()?==canonical||req.jobs.iter().any(|j|j.request.canonicalize().is_ok_and(|p|p==canonical)){return Err("queue state aliases input".into());}
+    }
+    read_state(&req.state_file)?;
+    let mut ids=HashSet::new();
+    if req.jobs.iter().any(|j|j.id.trim().is_empty()||!ids.insert(j.id.clone())){return Err("invalid job IDs".into());}
+    // Always use the queue-specific marker alongside its state file.
+    let mut stop=req.state_file.as_os_str().to_os_string();stop.push(".stop");
+    req.stop_file=Some(PathBuf::from(stop));
+    req.allow_live=false;req.retry_failed=false;
+    Ok(req)
+}
+/// Stop between jobs only. Never remove a pre-existing marker automatically.
+pub fn request_pause(path:&Path)->Result<(),Box<dyn std::error::Error>>{
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(path){
+        Ok(_)=>Ok(()),
+        Err(e) if e.kind()==std::io::ErrorKind::AlreadyExists=>Ok(()),
+        Err(e)=>Err(e.into()),
+    }
 }
 fn execute(path:&Path,kind:Kind,allow_live:bool)->Result<PathBuf,Box<dyn std::error::Error>>{
     let input=read(path)?;
@@ -57,8 +94,7 @@ pub fn run(req:Request)->Result<State,Box<dyn std::error::Error>>{
     let mut lock_name=req.state_file.as_os_str().to_os_string();lock_name.push(".lock");
     let lock_path=PathBuf::from(lock_name);
     let _lock=Lock::acquire(lock_path)?;
-    let mut state=if req.state_file.exists(){serde_json::from_str::<State>(&read(&req.state_file)?)?}else{State{version:1,entries:Vec::new()}};
-    if state.version!=1{return Err("unsupported queue state version".into());}
+    let mut state=read_state(&req.state_file)?;
     let mut seen=HashSet::new();
     if state.entries.iter().any(|e|!seen.insert(e.id.clone())){return Err("duplicate IDs in saved state".into());}
     // Validate existing job identity before any work; never repurpose a completed ID.
@@ -101,3 +137,24 @@ impl Lock{
     }
 }
 impl Drop for Lock{fn drop(&mut self){let _=std::fs::remove_file(&self.path);}}
+
+#[cfg(test)]
+mod tests{
+    use super::*;
+    use serde_json::json;
+    #[test]
+    fn desktop_never_restores_authorization(){
+        let dir=tempfile::tempdir().unwrap();
+        let path=dir.path().join("queue.json");
+        let job=dir.path().join("request.json");std::fs::write(&job,b"{}").unwrap();
+        let state=dir.path().join("state.json");
+        std::fs::write(&path,serde_json::to_vec(&json!({"jobs":[{"id":"a","request":job,"kind":"native"}],"state_file":state,"allow_live":true,"retry_failed":true})).unwrap()).unwrap();
+        let req=load_desktop(&path).unwrap();
+        assert!(!req.allow_live&&!req.retry_failed);
+        let marker=req.stop_file.unwrap();
+        request_pause(&marker).unwrap();request_pause(&marker).unwrap();
+        assert!(marker.is_file());
+        assert!(!state.exists());
+        assert_eq!(read_state(&state).unwrap().entries.len(),0);
+    }
+}
