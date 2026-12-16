@@ -221,6 +221,14 @@ mod tests{
         let request=Request{jobs:vec![Job{id:"import".into(),request:file.clone(),kind:Kind::Import}],state_file:dir.path().join("state.json"),retry_failed:false,allow_live:false,stop_file:None};
         let due=now()+Duration::from_secs(3600);
         let target="17.12.2026 00:00";
+        for invalid in [b"{}".as_slice(),b"[]".as_slice(),b"invalid".as_slice()]{
+            std::fs::write(&raw,invalid).unwrap();
+            assert!(Schedule::new(request.clone(),target,now()).is_err());
+        }
+        std::fs::write(&raw,&raw_bytes).unwrap();
+        std::fs::write(&manual,b"{}").unwrap();
+        assert!(Schedule::new(request.clone(),target,now()).is_err());
+        std::fs::write(&manual,b"[]").unwrap();
         for (path,original) in [(&raw,raw_bytes.as_slice()),(&manual,b"[]".as_slice())]{
             let s=Schedule::new(request.clone(),target,now()).unwrap();
             std::fs::write(path,b"changed").unwrap();
