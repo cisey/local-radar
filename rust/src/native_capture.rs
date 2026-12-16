@@ -48,9 +48,9 @@ pub struct Request {
     pub bundle:bundle::Request,
 }
 #[derive(Debug,Serialize,Deserialize)]
-struct Checkpoint {
-    version:u32, searches:Vec<Search>, completed:Vec<String>, cards:Map<String,Value>,
-    #[serde(default)] observations:std::collections::BTreeMap<String,Vec<String>>,
+pub(crate) struct Checkpoint {
+    version:u32, searches:Vec<Search>, completed:Vec<String>, pub(crate) cards:Map<String,Value>,
+    #[serde(default)] pub(crate) observations:std::collections::BTreeMap<String,Vec<String>>,
 }
 /// Validate endpoint syntax without making a connection.
 pub fn validate_endpoint(endpoint:&str)->Result<(),Error>{
@@ -235,6 +235,9 @@ fn validate_saved_cards(state:&Checkpoint)->Result<(),Error>{
 }
 /// Read the completed search-specific evidence, under the existing workspace lock.
 pub(crate) fn completed_observations(workspace:&Path,searches:&[Search])->Result<std::collections::BTreeMap<String,Vec<String>>,Error>{
+    Ok(completed_snapshot(workspace,searches)?.observations)
+}
+pub(crate) fn completed_snapshot(workspace:&Path,searches:&[Search])->Result<Checkpoint,Error>{
     if !workspace.is_dir(){return Err("workspace missing".into());}
     let lock=workspace.join(".native.lock");
     std::fs::OpenOptions::new().write(true).create_new(true).open(&lock)?;
@@ -243,7 +246,9 @@ pub(crate) fn completed_observations(workspace:&Path,searches:&[Search])->Result
     if state.completed.len()!=searches.len()||state.observations.len()!=searches.len(){
         return Err("complete search-specific evidence required; old or partial checkpoint cannot generate follow-up plan".into());
     }
-    Ok(state.observations)
+    let linked:std::collections::HashSet<_>=state.observations.values().flatten().collect();
+    if linked.len()!=state.cards.len(){return Err("unattributed cards in completed checkpoint".into());}
+    Ok(state)
 }
 #[derive(Debug,Deserialize)]
 pub struct RecoveryRequest{

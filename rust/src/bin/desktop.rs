@@ -218,6 +218,12 @@ mod windows_app{
                 Err(e)=>self.status=e,
             }
         }
+        fn merge_adaptive(&mut self){
+            let (Some(session),Some(parent))=(&self.adaptive_session,&self.parent)else{self.status="Adaptif oturum ve çıktı klasörünü seçin.".into();return;};
+            let Some(followup_request)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file()else{return;};
+            let req=desktop_request::AdaptiveMergeRequest{session:session.clone(),followup_request,output:unique_dir(parent)};
+            self.start(move||desktop_request::merge_adaptive(req).map_err(|e|e.to_string()));
+        }
         fn prepare_adaptive_followup(&mut self){
             let (Some(session),Some(parent))=(&self.adaptive_session,&self.parent)else{self.status="Adaptif oturum ve çıktı klasörü seçin.".into();return;};
             self.native_request=None;self.native_approved=false;
@@ -523,6 +529,7 @@ mod windows_app{
                                 }
                                 file_label(ui,&self.adaptive_session);
                                 if ui.add_enabled(self.adaptive_session.is_some(),egui::Button::new("Takip planını hazırla")).clicked(){self.prepare_adaptive_followup();}
+                                if ui.button("İki tamamlanmış adaptif aşamayı birleştir").clicked(){self.merge_adaptive();}
                                 if let Some(path)=&self.adaptive_report{
                                     if ui.button("Yoğunluk karar raporunu aç").clicked(){if let Err(e)=open_local(path){self.status=e;}}
                                 }
@@ -723,6 +730,8 @@ mod windows_app{
                                 if ui.button(label).clicked(){if let Err(e)=open_local(&path){error=Some(e);}}
                             }
                         });
+                        let coverage=folder.join("adaptive-coverage.json");
+                        if coverage.is_file()&&ui.button("Adaptif kapsam raporu").clicked(){if let Err(e)=open_local(&coverage){error=Some(e);}}
                         let popular=folder.join("popular.html");
                         if popular.is_file()&&ui.button("Neler yenir?").clicked(){
                             if let Err(e)=open_local(&popular){error=Some(e);}

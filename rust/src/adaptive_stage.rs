@@ -5,7 +5,7 @@ use serde::{Deserialize,Serialize};
 use std::{collections::HashSet,path::PathBuf};
 type Error=Box<dyn std::error::Error>;
 const CAP:usize=100;
-#[derive(Debug,Serialize,Deserialize)]
+#[derive(Debug,Clone,Serialize,Deserialize)]
 pub struct SeedRequest{
     pub areas:Vec<grid::Area>,
     pub keywords:Vec<String>,
@@ -56,6 +56,9 @@ pub struct NextPlan{
 pub fn next(req:NextRequest)->Result<NextPlan,Error>{
     let root=seed(&req.seed)?;
     let observed=native_capture::completed_observations(&req.workspace,&root.searches)?;
+    next_from_observed(&req.seed,&root,observed)
+}
+pub(crate) fn next_from_observed(seed:&SeedRequest,root:&Plan,observed:std::collections::BTreeMap<String,Vec<String>>)->Result<NextPlan,Error>{
     let mut existing:HashSet<_>=root.tasks.iter().map(|t|(t.keyword_index,t.tile)).collect();
     let mut decisions=Vec::new();
     let mut searches=Vec::new();
@@ -64,13 +67,13 @@ pub fn next(req:NextRequest)->Result<NextPlan,Error>{
         // The legacy report still counts raw URLs. Reject duplicate coordinates
         // only by exact link in the checkpoint, not by name or coordinates.
         let review=adaptive_review::review(adaptive_review::Request{
-            areas:req.seed.areas.clone(),tile:t.tile,links,
+            areas:seed.areas.clone(),tile:t.tile,links,
             existing:existing.iter().filter(|(k,_)|*k==t.keyword_index).map(|(_,tile)|*tile).collect(),
             task_count:existing.len(),subdivision_enabled:true,fixed_grid:false,
         })?;
         for child in &review.recommended_children{
             if existing.insert((t.keyword_index,*child)){
-                searches.push(task(*child,t.keyword_index,&req.seed.keywords[t.keyword_index])?.search);
+                searches.push(task(*child,t.keyword_index,&seed.keywords[t.keyword_index])?.search);
             }
         }
         decisions.push(Decision{search_id:t.search.id.clone(),review});

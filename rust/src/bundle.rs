@@ -27,6 +27,10 @@ pub struct Summary{
 /// Build all contents before reserving a new output directory.
 /// No browser launch, network, Git push, pool overwrite, or external service.
 pub fn run(req:Request)->Result<Summary,Box<dyn std::error::Error>>{
+    run_with_coverage(req,None)
+}
+/// Add coverage evidence to the same staged bundle before reserving its directory.
+pub(crate) fn run_with_coverage(req:Request,coverage:Option<Value>)->Result<Summary,Box<dyn std::error::Error>>{
     if req.output_dir.exists(){return Err("output directory already exists; choose a new directory".into());}
     let parent=req.output_dir.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||std::path::Path::new("."));
     let audit=pipeline::prepare_audit(req.request);
@@ -47,6 +51,7 @@ pub fn run(req:Request)->Result<Summary,Box<dyn std::error::Error>>{
         ("guide.html",html.into_bytes()),
     ];
     if let Some(html)=popular{payloads.push(("popular.html",html.into_bytes()));}
+    if let Some(coverage)=coverage{payloads.push(("adaptive-coverage.json",serde_json::to_vec_pretty(&coverage)?));}
     let summary=Summary{output_dir:req.output_dir.clone(),records:records.len(),unrated:prepared.unrated,
         files:payloads.iter().map(|(name,_)|(*name).to_owned()).chain(std::iter::once("summary.json".into())).collect()};
     std::fs::create_dir_all(parent)?;

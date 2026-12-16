@@ -167,6 +167,63 @@ pub fn prepare_adaptive_followup(session:&std::path::Path,output:PathBuf)->Resul
     Ok(Followup{report,request:path,candidates:plan.candidate_count})
 }
 
+
+/// Combine two fully committed stages offline. A completed plan is not proof
+/// of exhaustive venue coverage; preserve this distinction in the output.
+#[derive(Debug,serde::Deserialize)]
+pub struct AdaptiveMergeRequest{
+    pub session:PathBuf,pub followup_request:PathBuf,pub output:PathBuf,
+}
+pub fn merge_adaptive(req:AdaptiveMergeRequest)->Result<bundle::Summary,Box<dyn std::error::Error>>{
+    fn read<T:serde::de::DeserializeOwned>(path:&std::path::Path)->Result<T,Box<dyn std::error::Error>>{
+        let s=std::fs::read_to_string(path)?;
+        Ok(serde_json::from_str(s.strip_prefix('\u{feff}').unwrap_or(&s))?)
+    }
+    if !req.output.is_absolute()||req.output.exists(){return Err("new absolute output required".into());}
+    let saved:AdaptiveSession=read(&req.session)?;
+    let original:native_capture::Request=read(&req.session.parent().ok_or("session parent missing")?.join("native-request.json"))?;
+    let follow:native_capture::Request=read(&req.followup_request)?;
+    let plan=adaptive_stage::seed(&saved.seed)?;
+    if original.workspace!=saved.workspace||original.searches!=plan.searches{return Err("original request does not match session".into());}
+    let root=native_capture::completed_snapshot(&saved.workspace,&plan.searches)?;
+    let next=adaptive_stage::next_from_observed(&saved.seed,&plan,root.observations)?;
+    if next.searches.is_empty()||next.searches!=follow.searches{return Err("follow-up plan does not match completed seed evidence".into());}
+    let root_path=saved.workspace.canonicalize()?;
+    let follow_path=follow.workspace.canonicalize()?;
+    let parent=req.output.parent().ok_or("output parent missing")?.canonicalize()?;
+    if root_path==follow_path||parent.starts_with(&root_path)||parent.starts_with(&follow_path){
+        return Err("separate source workspaces and output required".into());
+    }
+    let child=native_capture::completed_snapshot(&follow.workspace,&next.searches)?;
+    let root_count=root.cards.len();
+    let child_count=child.cards.len();
+    let mut cards=root.cards;
+    let mut conflicts=Vec::new();
+    let mut duplicate_count=0;
+    // Legacy collection keeps the first observation of an exact link.
+    // Record every changed duplicate instead of silently replacing it.
+    for (link,value) in child.cards{
+        if let Some(old)=cards.get(&link){
+            duplicate_count+=1;
+            if old!=&value{conflicts.push(link);}
+        }else{cards.insert(link,value);}
+    }
+    let unique=cards.len();
+    let mut output=original.bundle;
+    output.output_dir=req.output;
+    output.request.cards=legacy_import::raw_cards(serde_json::Value::Array(cards.into_values().collect()))?;
+    if let Some(path)=original.manual_path{
+        output.request.manual_places=read(&path)?;
+    }
+    let coverage=json!({"scope":"two committed plans only; not exhaustive venue coverage",
+        "seed_searches":plan.searches.len(),"followup_searches":next.searches.len(),
+        "seed_cards":root_count,"followup_cards":child_count,"exact_link_duplicates":duplicate_count,
+        "unique_raw_cards":unique,"conflicting_duplicate_links":conflicts,
+        "duplicate_policy":"keep seed observation; normal pipeline applies further place deduplication",
+        "both_plans_completed":true,"exhaustive_inventory":false});
+    bundle::run_with_coverage(output,Some(coverage))
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;

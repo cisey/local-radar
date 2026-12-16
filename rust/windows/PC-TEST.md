@@ -72,3 +72,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Adaptif CLI: adaptive-seed komutu areas ve keywords ile kök arama listesi üretir. Native capture bu exact listeyi kullanmalı. Tamamlanmış yeni checkpoint sonrası adaptive-next komutu seed ve workspace ile öneri listesi verir. Eski veya kısmi checkpoint reddedilir. Otomatik tarama başlamaz; tek takip aşaması ayrı plan/onay gerektirir.
 
 - Native bölümünde adaptif kök planı hazırla, planı incele/onayla. İlk tarama bitince kayıtlı adaptive-session.json seçerek takip planı hazırla; yoğunluk raporu ayrı, plan varsa ikinci kez onayla. İki çıktı ayrı tutulur; otomatik birleşmez. Gerçek PC testi yapılmadı.
+
+- İki aşama da tamamlandıktan sonra adaptif oturum seçili iken birleştirme düğmesini kullan ve ikinci native-request.json dosyasını seç. Yeni çıktı klasöründe adaptive-coverage.json ve normal raporları incele. Kısmi veya farklı plan reddedilir. İki kaynak korunur.

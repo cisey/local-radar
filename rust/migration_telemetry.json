@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "adaptive_desktop_stages",
+  "phase": "adaptive_combined_bundle",
   "ported": [
     "fold",
     "tr_title",
@@ -116,10 +116,11 @@
     "per_search_observations",
     "adaptive_seed",
     "adaptive_next",
-    "adaptive_desktop_session"
+    "adaptive_desktop_session",
+    "adaptive_merge_bundle"
   ],
   "verification": {
-    "status": "pending_adaptive_desktop_ci",
+    "status": "pending_adaptive_merge_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -205,7 +206,7 @@
       "actual_pc_test": false
     },
     "latest_full_ci": {
-      "run": 49753665677,
+      "run": 49756268445,
       "linux": "success",
       "windows": "success"
     },
@@ -411,9 +412,14 @@
       "run": 49753665795,
       "result": "success",
       "scope": "synthetic Chromium"
+    },
+    "adaptive_stage": {
+      "run": 49755639447,
+      "linux": "success",
+      "windows": "success"
     }
   },
-  "note": "Two-stage desktop adaptive planning; separate approvals and output directories. No automatic merge or recursive live scan. Owner PC pending.",
+  "note": "Two-stage offline merge added; strict boundary parity remains failed, actual PC/live acceptance pending.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,
