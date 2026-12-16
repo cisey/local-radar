@@ -1,6 +1,7 @@
 # 📡 Local Radar
 
 > Experimental Rust migration: [progress, Windows test instructions and release gate](rust/README.md). The owner must test on their PC and explicitly approve before any merge to main.
+> Independent review: [acceptance audit](rust/ACCEPTANCE_AUDIT.md) · [technical findings and limitations](rust/INDEPENDENT_AUDIT.md) · [Windows acceptance tests](rust/windows/PC-TEST.md).
 
 **Scan, discover, plan.** — Find the best local places around you.
 
