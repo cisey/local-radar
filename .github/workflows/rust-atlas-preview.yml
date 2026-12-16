@@ -1,0 +1,42 @@
+name: Rust Atlas schema preview
+on:
+  push:
+    branches: [rust-migration]
+    paths:
+      - 'rust/src/atlas_preview.rs'
+      - 'rust/tests/atlas_preview_parity.py'
+      - '.github/workflows/rust-atlas-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+jobs:
+  parity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: cisey/lezzet-atlasi
+          ref: a629c9246a48df354c86900022d386e0ae09292c
+          path: atlas-reference
+          sparse-checkout: |
+            ortak.py
+            veri_cikar.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --manifest-path rust/Cargo.toml --release --bin local-radar
+      - if: runner.os == 'Windows'
+        run: python rust/tests/atlas_preview_parity.py rust/target/release/local-radar.exe atlas-reference
+      - if: runner.os == 'Linux'
+        run: python rust/tests/atlas_preview_parity.py rust/target/release/local-radar atlas-reference

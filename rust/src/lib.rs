@@ -39,3 +39,5 @@ pub mod benchmark;
 pub mod native_capture;
 
 pub mod district_data;
+
+pub mod atlas_preview;
