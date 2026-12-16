@@ -215,7 +215,7 @@ mod tests{
         assert_eq!(req.jobs[0].id,"job-0001");
         assert!(!req.allow_live&&!req.retry_failed);
         assert!(!req.state_file.exists());assert!(!dir.path().join("bundle-out").exists());
-        assert!(create_desktop(&folder,&[a.clone()],Kind::Import).is_err());
+        assert!(create_desktop(&folder,std::slice::from_ref(&a),Kind::Import).is_err());
         assert!(create_desktop(&dir.path().join("duplicate"),&[a.clone(),a.clone()],Kind::Import).is_err());
         assert_eq!(std::fs::read(a).unwrap(),bytes);
         assert_eq!(std::fs::read(b).unwrap(),bytes);
