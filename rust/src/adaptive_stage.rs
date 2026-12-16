@@ -1,8 +1,8 @@
-//! Explicit, offline adaptive seed and single follow-up stage.
+//! Explicit, offline adaptive seed and verified follow-up stages.
 //! Plans never start a browser; follow-up requires complete per-search evidence.
 use crate::{adaptive_review,grid,native_capture::{self,Search}};
 use serde::{Deserialize,Serialize};
-use std::{collections::HashSet,path::PathBuf};
+use std::{collections::{HashSet,BTreeMap},path::PathBuf};
 type Error=Box<dyn std::error::Error>;
 const CAP:usize=100;
 #[derive(Debug,Clone,Serialize,Deserialize)]
@@ -10,7 +10,7 @@ pub struct SeedRequest{
     pub areas:Vec<grid::Area>,
     pub keywords:Vec<String>,
 }
-#[derive(Debug,Serialize)]
+#[derive(Debug,Clone,Serialize)]
 pub struct Task{
     pub tile:grid::Tile,pub keyword_index:usize,pub search:Search,
 }
@@ -49,7 +49,7 @@ pub struct Decision{
 #[derive(Debug,Serialize)]
 pub struct NextPlan{
     pub decisions:Vec<Decision>,pub candidate_count:usize,pub over_stage_limit:bool,
-    pub searches:Vec<Search>,
+    pub searches:Vec<Search>,pub tasks:Vec<Task>,
 }
 /// Reconstruct the seed exactly and reject missing or mismatched observations.
 /// No aggregate-card fallback, no execution, and no silent truncation.
@@ -60,8 +60,11 @@ pub fn next(req:NextRequest)->Result<NextPlan,Error>{
 }
 pub(crate) fn next_from_observed(seed:&SeedRequest,root:&Plan,observed:std::collections::BTreeMap<String,Vec<String>>)->Result<NextPlan,Error>{
     let mut existing:HashSet<_>=root.tasks.iter().map(|t|(t.keyword_index,t.tile)).collect();
+    next_from_seen(seed,root,observed,&mut existing)
+}
+fn next_from_seen(seed:&SeedRequest,root:&Plan,observed:BTreeMap<String,Vec<String>>,existing:&mut HashSet<(usize,grid::Tile)>)->Result<NextPlan,Error>{
     let mut decisions=Vec::new();
-    let mut searches=Vec::new();
+    let mut tasks=Vec::new();
     for t in &root.tasks{
         let links=observed.get(&t.search.id).ok_or("missing observation")?.clone();
         // The legacy report still counts raw URLs. Reject duplicate coordinates
@@ -73,13 +76,64 @@ pub(crate) fn next_from_observed(seed:&SeedRequest,root:&Plan,observed:std::coll
         })?;
         for child in &review.recommended_children{
             if existing.insert((t.keyword_index,*child)){
-                searches.push(task(*child,t.keyword_index,&seed.keywords[t.keyword_index])?.search);
+                tasks.push(task(*child,t.keyword_index,&seed.keywords[t.keyword_index])?);
             }
         }
         decisions.push(Decision{search_id:t.search.id.clone(),review});
     }
-    let candidate_count=searches.len();
+    let candidate_count=tasks.len();
     let over_stage_limit=candidate_count>CAP;
-    if over_stage_limit{searches.clear();}
-    Ok(NextPlan{decisions,candidate_count,over_stage_limit,searches})
+    if over_stage_limit{tasks.clear();}
+    let searches=tasks.iter().map(|t|t.search.clone()).collect();
+    Ok(NextPlan{decisions,candidate_count,over_stage_limit,searches,tasks})
+}
+
+/// Verify the entire history in order, then offer exactly one next plan.
+/// No network, automatic scan, caller-supplied tile/URL, or aggregate fallback.
+const MAX_STAGES:usize=5;
+#[derive(Debug,Deserialize)]
+pub struct ChainRequest{
+    pub seed:SeedRequest,
+    pub workspaces:Vec<PathBuf>,
+}
+#[derive(Debug,Serialize)]
+pub struct StageEvidence{
+    pub stage:usize,pub searches:usize,pub cards:usize,
+}
+#[derive(Debug,Serialize)]
+pub struct ChainPlan{
+    pub stages:Vec<StageEvidence>,pub completed_searches:usize,
+    pub unique_raw_links:usize,pub next:NextPlan,pub stop_reason:Option<&'static str>,
+    pub exhaustive_inventory:bool,
+}
+pub fn chain(req:ChainRequest)->Result<ChainPlan,Error>{
+    if req.workspaces.is_empty()||req.workspaces.len()>MAX_STAGES{return Err("adaptive chain requires 1–5 completed workspaces".into());}
+    let mut plan=seed(&req.seed)?;
+    let mut existing:HashSet<_>=plan.tasks.iter().map(|t|(t.keyword_index,t.tile)).collect();
+    let mut workspaces=HashSet::new();
+    let mut all_links=HashSet::new();
+    let mut stages=Vec::new();
+    let mut completed_searches=0;
+    let mut last=None;
+    for (index,workspace) in req.workspaces.iter().enumerate(){
+        if !workspace.is_absolute()||!workspaces.insert(workspace.canonicalize()?){return Err("workspaces must be absolute and distinct".into());}
+        if plan.searches.is_empty(){return Err("additional workspace has no authorized predecessor plan".into());}
+        let state=native_capture::completed_snapshot(workspace,&plan.searches)?;
+        completed_searches+=plan.searches.len();
+        if completed_searches>MAX_STAGES*CAP{return Err("chain budget exceeded".into());}
+        stages.push(StageEvidence{stage:index+1,searches:plan.searches.len(),cards:state.cards.len()});
+        all_links.extend(state.cards.into_keys());
+        let mut next=next_from_seen(&req.seed,&plan,state.observations,&mut existing)?;
+        if index+1<req.workspaces.len(){
+            if next.searches.is_empty(){return Err("next workspace cannot follow stopped or over-budget plan".into());}
+            plan=Plan{tasks:std::mem::take(&mut next.tasks),searches:std::mem::take(&mut next.searches)};
+        }else{last=Some(next);}
+    }
+    let mut next=last.ok_or("no completed stage")?;
+    let stop_reason=if next.over_stage_limit{Some("stage_search_limit")}
+        else if next.searches.is_empty(){Some("no_recommended_children")}
+        else if stages.len()>=MAX_STAGES{
+            next.searches.clear();next.tasks.clear();Some("stage_count_limit")
+        }else{None};
+    Ok(ChainPlan{stages,completed_searches,unique_raw_links:all_links.len(),next,stop_reason,exhaustive_inventory:false})
 }

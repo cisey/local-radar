@@ -82,3 +82,5 @@ Eski Python bağımlılıkları bulunan kaynak klasöründe: `python rust/tests/
 - Telegram: kendi botunuzla sohbeti başlatın, token ve sayısal chat ID'yi yalnız yerel süreç ortamında LOCAL_RADAR_TELEGRAM_TOKEN / LOCAL_RADAR_TELEGRAM_CHAT_ID olarak tanımlayın. Uygulamayı aynı ortamdan açın. Önce kısa offline kuyrukta tek seferlik Telegram seçeneğini açın; yalnız sayılar gelmeli. Yanlış/eksik kimlikte kuyruk sonucu korunmalı, hata ayrı gösterilmeli. Tokenı GitHub'a veya sohbete koymayın. Gerçek gönderim denenmedi.
 
 - Ayar testi: iki uygulamada aynı ayarı açın; biri kaydedince diğerinin kaydı reddedilmeli. Dışarıdan ayar dosyasını silin/değiştirin; kapanış iptal edilmeli ve hata gösterilmeli. Yeniden yükleme veya kaydetmeden açıkça kapatma seçeneklerini doğrulayın.
+
+- İleri adaptif CLI: adaptive-chain --file istek.json, alanlar/kelimeler içeren seed ve sıralı tamamlanmış workspaces listesi. Yeni planı incele, ayrı native istek olarak onayla. En fazla beş aşama; GUI şimdilik iki aşama. Canlı test yapılmadı.

@@ -78,6 +78,39 @@ with tempfile.TemporaryDirectory() as tmp:
     follow["searches"][0]["id"]="wrong"
     child_request.write_text(json.dumps(follow),encoding="utf-8")
     fail("adaptive-merge",{**merge,"output":str(base/"wrong")})
+    # Reconstruct the original two stages from their checkpoints; no network.
+    chain={"seed":seed,"workspaces":[str(p),str(child)]}
+    chain_out=call("adaptive-chain",chain)
+    assert chain_out["completed_searches"]==len(plan["searches"])+len(out["searches"])
+    assert chain_out["unique_raw_links"]==len(state["cards"])+1
+    assert chain_out["stop_reason"]=="no_recommended_children"
+    assert not chain_out["exhaustive_inventory"]
+    assert chain_out["next"]["searches"]==[]
+    assert checkpoint.read_bytes()==before and child_checkpoint.read_bytes()==child_before
+    fail("adaptive-chain",{"seed":seed,"workspaces":[str(child),str(p)]})
+    fail("adaptive-chain",{"seed":seed,"workspaces":[str(p),str(p)]})
+    fail("adaptive-chain",{"seed":seed,"workspaces":[str(p),str(child),str(child)]})
+    fail("adaptive-chain",{"seed":seed,"workspaces":[]})
+    # Third stage: saturate only one second-stage cell. The chain must derive
+    # its children from that cell, not from the seed aggregate.
+    cell=out["tasks"][0]["tile"]
+    lat,lon,*_=call("adaptive-review",{"areas":seed["areas"],"tile":cell,"links":[],"task_count":0})["cell"]
+    links=[]
+    for j in range(100):
+        link=f"https://www.google.com/maps/place/Child-{j}/data=!3d{lat:.8f}!4d{lon:.8f}"
+        child_state["cards"][link]={"link":link,"ad":"Child","metin":"","yildiz":""}
+        links.append(link)
+    child_state["completed"]=[s["id"] for s in out["searches"]]
+    child_state["observations"][out["searches"][0]["id"]]+=links
+    child_checkpoint.write_text(json.dumps(child_state),encoding="utf-8")
+    third=call("adaptive-chain",chain)
+    assert third["next"]["candidate_count"]>0 and third["stop_reason"] is None
+    assert all(s["id"] not in {x["id"] for x in plan["searches"]+out["searches"]} for s in third["next"]["searches"])
+    third_dir=base/"third-capture";third_dir.mkdir()
+    third_state={"version":1,"searches":third["next"]["searches"],"completed":[s["id"] for s in third["next"]["searches"]],"cards":{new_link:child_cards[new_link]},"observations":{s["id"]:[new_link] for s in third["next"]["searches"]}}
+    (third_dir/"native-resume.json").write_text(json.dumps(third_state),encoding="utf-8")
+    verified=call("adaptive-chain",{"seed":seed,"workspaces":[str(p),str(child),str(third_dir)]})
+    assert len(verified["stages"])==3 and verified["stop_reason"]=="no_recommended_children"
     state.pop("observations")
     checkpoint.write_text(json.dumps(state),encoding="utf-8")
     fail("adaptive-next",req)

@@ -34,3 +34,5 @@ Linux lock artefaktı 16982045765 indirildi, SHA256 doğrulandı (390 paket). Te
 Cargo.lock depoya sabitlendi (7f5017b3df15d31aa95791120865f386ab87bcb9); geçici import kaldırıldı. Windows paket kontrolü 49762133389 parser hatasıyla başarısız, düzeltilmiş betik CI bekliyor. RustSec sonucu bekleniyor.
 
 RustSec 49763731064: 0 açık, 5 bakım uyarısı, katı kontrol başarısız. Ayar kaybı ve kuyruk yolu çakışması korumaları eklendi (CI bekliyor).
+
+Adaptif chain CLI: 1–5 tamamlanmış aşama, sonraki planın çevrimdışı üretimi ve toplam kapsam sayacı (CI bekliyor); GUI iki aşamalı, otomatik canlı tarama yok.

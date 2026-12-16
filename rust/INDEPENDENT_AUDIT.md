@@ -55,3 +55,5 @@ Denetimde rust-migration dalının gerçek HEAD değerini ayrıca kaydedin.
 - Lock import 49763447410 başarılı, commit 7f5017b3df15d31aa95791120865f386ab87bcb9. Geçici workflow kaldırıldı, tracked lock zorunlu. Windows paket doğrulama 49762133389 parser hatası nedeniyle başarısız; yeni kontrol henüz doğrulanmadı.
 
 - RustSec: 0 açık, 5 bakım uyarısı; strict başarısız. Ayarlar byte-level CAS/cooperative lock, kapanışta görünür hata ve kuyruk path alias koruması eklendi, CI bekliyor. Hardlink ve transitive input path incelemesi açık.
+
+- Adaptive chain: 1–5 tamamlanmış workspace sırasıyla doğrulanır; önceki planlar yeniden üretilir, ayrı sonraki plan ve bütçe durdurma nedeni. Yeni üç aşamalı fixture testi bekleniyor. GUI iki aşama ile sınırlı, otomatik canlı yürütme yapılmaz.
