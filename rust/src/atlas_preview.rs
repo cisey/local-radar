@@ -47,6 +47,20 @@ fn record(v:Value)->Result<Value,Error>{
     let pid=id(&v);
     let mut v=v;v["id"]=json!(pid);crate::guide::normalize_compact(&mut v);normalize_coordinates(&mut v);Ok(v)
 }
+/// Refuse ambiguous repeated Atlas identities before building an index.
+/// Cross-guide observations are merged separately; within one source a
+/// duplicate is an input error rather than an order-dependent choice.
+fn unique_records(items:Vec<Value>,context:&str)->Result<Vec<Value>,Error>{
+    let mut seen=HashSet::new();
+    let mut records=Vec::with_capacity(items.len());
+    for item in items{
+        let r=record(item)?;
+        let key=id(&r);
+        if !seen.insert(key.clone()){return Err(format!("duplicate Atlas ID in {context}: {key}").into());}
+        records.push(r);
+    }
+    Ok(records)
+}
 fn merge_record(target:&mut Value,source:&Value,default_district:Option<&str>){
     if !truth(&target["c"]){
         if truth(&source["c"]){target["c"]=source["c"].clone();}
@@ -111,8 +125,10 @@ fn stem(s:&str)->&str{s.strip_suffix(".html").unwrap_or(s)}
 fn map_indices(items:&[Value])->HashMap<String,usize>{items.iter().enumerate().map(|(i,v)|(id(v),i)).collect()}
 fn resolve(meta:&Value,whole:&[Value],extra:&[Value],wi:&HashMap<String,usize>,ei:&HashMap<String,usize>)->Result<Vec<Value>,Error>{
     let ids=meta["ids"].as_array().ok_or("district guide missing ids")?;
+    let mut seen=HashSet::new();
     ids.iter().map(|v|{
         let s=v.as_str().ok_or("invalid district id")?;
+        if !seen.insert(s){return Err(format!("duplicate Atlas ID in district metadata: {s}").into());}
         wi.get(s).map(|&i|whole[i].clone()).or_else(||ei.get(s).map(|&i|extra[i].clone())).ok_or_else(||format!("unresolved district ID: {s}").into())
     }).collect()
 }
@@ -124,8 +140,8 @@ pub fn merge(req:Request)->Result<Value,Error>{
     if req.districts.iter().any(|u|u.ilce.as_deref().is_none_or(str::is_empty)){return Err("district name required".into());}
     let old=req.existing.unwrap_or_else(||json!({"schema_version":2,"il":req.province,"slug":req.slug,"I":[],"ek":[],"rehberler":{},"O":{"Yemek":[]}}));
     if old["schema_version"]!=2||old["slug"]!=req.slug||old["il"]!=req.province{return Err("existing province/schema mismatch".into());}
-    let old_whole=rows(&old,"I")?.into_iter().map(record).collect::<Result<Vec<_>,_>>()?;
-    let old_extra=rows(&old,"ek")?.into_iter().map(record).collect::<Result<Vec<_>,_>>()?;
+    let old_whole=unique_records(rows(&old,"I")?,"existing I")?;
+    let old_extra=unique_records(rows(&old,"ek")?,"existing ek")?;
     let old_pool:HashMap<_,_>=old_extra.iter().chain(&old_whole).map(|v|(id(v),v)).collect();
     let mut guides=old["rehberler"].as_object().ok_or("missing guide metadata")?.clone();
     let canonical=format!("{}-Tum-Ilceler.html",req.slug);
@@ -133,8 +149,7 @@ pub fn merge(req:Request)->Result<Value,Error>{
     let (mut whole,base_order,date,whole_file,name,title,has_update)=if let Some(u)=req.whole{
         if u.dosya!=canonical{return Err("whole guide filename must match province slug".into());}
         let mut list=Vec::new();
-        for item in u.guide.items{
-            let mut r=record(item)?;
+        for mut r in unique_records(u.guide.items,&u.dosya)?{
             if let Some(old)=old_pool.get(&id(&r)){merge_record(&mut r,old,None);}
             list.push(r);
         }
@@ -155,8 +170,7 @@ pub fn merge(req:Request)->Result<Value,Error>{
     for u in req.districts{
         let district=u.ilce.as_deref();
         let mut ids=Vec::new();
-        for item in u.guide.items{
-            let mut r=record(item)?;
+        for mut r in unique_records(u.guide.items,&u.dosya)?{
             let pid=id(&r);
             ids.push(pid.clone());
             if let Some(&i)=wi.get(&pid){merge_record(&mut whole[i],&r,district);}

@@ -66,4 +66,24 @@ assert result["I"][0]["p"]=="4,5" and result["I"][0]["y"]==20
 assert result["I"][1]["e"] is None and result["I"][1]["b"] is None
 assert result["rehberler"]["Gaziantep-Tum-Ilceler.html"]["koord_sayisi"]==1
 
+# LR-30: duplicate identities within a source are ambiguous and must fail
+# before the index can depend on input order. Across sources still merges.
+def reject_duplicate(**payload):
+    result=subprocess.run([str(binary),"atlas-preview"],input=json.dumps({**req,**payload},ensure_ascii=False),encoding="utf-8",capture_output=True)
+    assert result.returncode!=0 and "duplicate Atlas ID" in result.stderr,result
+    assert not result.stdout.strip()
+for items in [[good,bad],[bad,good]]:
+    reject_duplicate(whole=update("Gaziantep-Tum-Ilceler.html",items),districts=[update("Nizip.html",[bad],"Nizip")])
+    reject_duplicate(whole=update("Gaziantep-Tum-Ilceler.html",[good]),districts=[update("Nizip.html",items,"Nizip")])
+# Both explicit normalized IDs and link-derived IDs use the same key.
+reject_duplicate(whole=update("Gaziantep-Tum-Ilceler.html",[good,{**bad,"id":"a"}]),districts=[])
+existing=preview(update("Gaziantep-Tum-Ilceler.html",[good]),[update("Nizip.html",[good],"Nizip")])
+for key in ["I","ek"]:
+    malformed=copy.deepcopy(existing)
+    malformed[key]=[good,bad]
+    reject_duplicate(existing=malformed)
+malformed=copy.deepcopy(existing)
+malformed["rehberler"]["Nizip.html"]["ids"]=["a","a"]
+reject_duplicate(existing=malformed)
+
 print("Four incremental schema-v2 previews and index match pinned Python reference")

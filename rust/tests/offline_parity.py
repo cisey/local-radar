@@ -23,6 +23,13 @@ def call(op,value):
 for a,b in [("4,7 yıldız 1.234",""),("4.5 stars 200",""),("","4,5 (300)"),("","4.8 stars 100 reviews"),("","no rating"),("4,2 yıldız ..","4,4 (35)"),("","4,3 · 75 yorum")]:
     expected=text.puan_oy(a,b)
     assert call("rating-parse",[a,b])==(None if expected==(None,None) else list(expected)),(a,b)
+# LR-29 safety cases are deliberately stricter than legacy parsing.
+for rating in ["−4,8","－4,8","﹣4,8","−0,0"]:
+    for stars,body in [(f"{rating} yıldız 123",""),("",f"{rating} (123)"),("",f"{rating} · 123 yorum")]:
+        assert call("rating-parse",[stars,body]) is None
+for reviews,expected in [("0",0),("1.234",1234),("1,234,567",1234567),("12,,3",None),("12.34",None),("1,234.567",None)]:
+    for stars,body in [(f"4,8 yıldız {reviews}",""),("",f"4,8 ({reviews})"),("",f"4,8 · {reviews} yorum")]:
+        assert call("rating-parse",[stars,body])==(None if expected is None else [4.8,expected])
 for s in ["Kebapçı · Atatürk Cd. 12 · ₺100 · Açık","4,7 (200) · Kafe · Fatih Mah. · ₺","plain","Kafe · Paket · 444 1234",""]:
     assert call("card-info",s)==list(text.bilgi_ayikla(s)),s
 cards=[

@@ -10,20 +10,35 @@ static RATING_PREFIX: OnceLock<Regex> = OnceLock::new();
 static NEIGHBORHOOD: OnceLock<Regex> = OnceLock::new();
 static SUFFIX: OnceLock<Regex> = OnceLock::new();
 
+/// A review count is an integer or consistently grouped thousands. Do not
+/// convert malformed punctuation into a different observation.
+fn review_count(token:&str)->Option<u64>{
+    if token.bytes().all(|b|b.is_ascii_digit()){return token.parse().ok();}
+    let sep=if token.contains('.') {'.'}else{','};
+    let mut groups=token.split(sep);
+    let first=groups.next()?;
+    if !(1..=3).contains(&first.len())||!first.bytes().all(|b|b.is_ascii_digit()){return None;}
+    if !groups.all(|g|g.len()==3&&g.bytes().all(|b|b.is_ascii_digit())){return None;}
+    token.replace(sep,"").parse().ok()
+}
 /// Read star labels and review counts in legacy priority order.
 pub fn puan_oy(stars:&str, text:&str)->Option<(f64,u64)>{
     let patterns=RATINGS.get_or_init(||[
-        Regex::new(r"(?i)(?:^|[^\p{N}.,+\-])([+\-]?[0-9]+[,.][0-9])\s*(?:yıldız|stars?)\s*([\d.,]+)").unwrap(),
-        Regex::new(r"(?i)(?:^|[^\p{N}.,+\-])([+\-]?[0-9]+[,.][0-9])\s*\(\s*([\d.,]+)\s*\)").unwrap(),
-        Regex::new(r"(?i)(?:^|[^\p{N}.,+\-])([+\-]?[0-9]+[,.][0-9])[^\p{N}.,+\-]\D{0,19}?([\d.,]+)\s*(?:yorum|reviews?)").unwrap(),
+        Regex::new(r"(?i)(?:^|[^\p{N}.,+\p{Pd}−⁻₋➖﹣＋﹢⁺₊])([+\p{Pd}−⁻₋➖﹣＋﹢⁺₊]?[0-9]+[,.][0-9])\s*(?:yıldız|stars?)\s*([\d.,]+)").unwrap(),
+        Regex::new(r"(?i)(?:^|[^\p{N}.,+\p{Pd}−⁻₋➖﹣＋﹢⁺₊])([+\p{Pd}−⁻₋➖﹣＋﹢⁺₊]?[0-9]+[,.][0-9])\s*\(\s*([\d.,]+)\s*\)").unwrap(),
+        Regex::new(r"(?i)(?:^|[^\p{N}.,+\p{Pd}−⁻₋➖﹣＋﹢⁺₊])([+\p{Pd}−⁻₋➖﹣＋﹢⁺₊]?[0-9]+[,.][0-9])[^\p{N}.,+\p{Pd}−⁻₋➖﹣＋﹢⁺₊]\D{0,19}?([\d.,]+)\s*(?:yorum|reviews?)").unwrap(),
     ]);
     let combined=format!("{stars} {text}");
     for (regex,source) in patterns.iter().zip([stars,text,combined.as_str()]){
         if let Some(m)=regex.captures(source){
-            if m[1].starts_with('-'){return None;}
-            let rating=m[1].replace(',',".").parse::<f64>();
-            let count=m[2].replace(['.',','],"").parse::<u64>();
-            if let (Ok(r),Ok(n))=(rating,count){return (0.0..=5.0).contains(&r).then_some((r,n));}
+            // Only ASCII plus or a digit may begin a valid positive token.
+            if !m[1].starts_with(|c:char|c.is_ascii_digit()||c=='+'){return None;}
+            let rating=m[1].replace(',',".").parse::<f64>().ok()?;
+            if !(0.0..=5.0).contains(&rating){return None;}
+            // A placeholder without any digits may fall through to the next
+            // legacy source. Malformed numeric counts must fail closed.
+            if !m[2].chars().any(char::is_numeric){continue;}
+            return review_count(&m[2]).map(|n|(rating,n));
         }
     }
     None
@@ -78,6 +93,20 @@ pub fn mahalle_bul(address:&str,coords:Option<(f64,f64)>,active:bool,boundaries:
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn unicode_signs_and_grouped_review_counts(){
+        for rating in ["−4,8","－4,8","﹣4,8","–4,8","⁻4,8","−0,0","＋4,8"]{
+            assert_eq!(puan_oy(&format!("{rating} yıldız 123"),""),None);
+            assert_eq!(puan_oy("",&format!("{rating} (123)")),None);
+            assert_eq!(puan_oy("",&format!("{rating} · 123 yorum")),None);
+        }
+        for (count,expected) in [("0",Some(0)),("123",Some(123)),("1234",Some(1234)),("1.234",Some(1234)),("1,234,567",Some(1234567)),("1.234.567",Some(1234567)),("12,,3",None),("12.34",None),("1,234.567",None),(".123",None),("123,",None),("1..234",None)]{
+            let expected=expected.map(|n|(4.8,n));
+            assert_eq!(puan_oy(&format!("4,8 yıldız {count}"),""),expected,"{count}");
+            assert_eq!(puan_oy("",&format!("4,8 ({count})")),expected,"{count}");
+            assert_eq!(puan_oy("",&format!("4,8 · {count} yorum")),expected,"{count}");
+        }
+    }
     #[test]
     fn parse(){
         assert_eq!(puan_oy("4,7 yıldız 1.234",""),Some((4.7,1234)));
