@@ -44,6 +44,14 @@ with tempfile.TemporaryDirectory() as d:
         expected,n=pipeline.kayitlari_hazirla(cards,settings,4.0,10,False)
         actual=call("prepare",{"cards":cards,"areas":areas,"district":"Nizip","sections":classify.BOLUMLER,"min_rating":4.0,"min_reviews":10,"thresholds":thresholds})
         assert actual=={"records":expected,"unrated":n},(expected,actual)
+        audited=call("prepare-audit",{"cards":cards,"areas":areas,"district":"Nizip","sections":classify.BOLUMLER,"min_rating":4.0,"min_reviews":10,"thresholds":thresholds})
+        assert audited["prepared"]==actual
+        with open(config.DOSYA_ELENENLER,encoding="utf-8-sig",newline="") as f:
+            previous=list(csv.DictReader(f))
+        def normalized(row):
+            return {"Yer":row["Yer"],"Puan":float(row["Puan"]) if row["Puan"] not in ("",None) else None,
+                    "Yorum":int(row["Yorum"]) if row["Yorum"] not in ("",None) else None,"Neden elendi":row["Neden elendi"]}
+        assert [normalized(x) for x in audited["excluded"]]==[normalized(x) for x in previous],(audited["excluded"],previous)
         storage.json_yaz(expected,"out.json")
         assert call("export-json",expected)==json.loads(pathlib.Path("out.json").read_text(encoding="utf-8"))
         storage.csv_yaz(expected,"out.csv")

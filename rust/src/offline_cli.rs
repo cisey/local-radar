@@ -44,6 +44,7 @@ pub fn run(op:&str,input:&str)->Result<String,Box<dyn std::error::Error>>{
         "driver-status"=>serde_json::to_string(&crate::native_capture::driver_status(&serde_json::from_str::<String>(input)?)?)?,
         "district-audit"=>serde_json::to_string(&crate::district_data::audit(serde_json::from_str(input)?)?)?,
         "benchmark-prepare"=>serde_json::to_string(&crate::benchmark::prepare(serde_json::from_str(input)?)?)?,
+        "prepare-audit"=>serde_json::to_string(&crate::pipeline::prepare_audit(serde_json::from_str(input)?))?,
         _=>return Err("unknown JSON operation".into()),
     })
 }

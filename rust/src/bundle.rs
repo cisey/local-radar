@@ -29,13 +29,16 @@ pub struct Summary{
 pub fn run(req:Request)->Result<Summary,Box<dyn std::error::Error>>{
     if req.output_dir.exists(){return Err("output directory already exists; choose a new directory".into());}
     let parent=req.output_dir.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||std::path::Path::new("."));
-    let prepared=pipeline::prepare(req.request);
+    let audit=pipeline::prepare_audit(req.request);
+    let prepared=audit.prepared;
+    let exclusions:Vec<Value>=audit.excluded.iter().map(serde_json::to_value).collect::<Result<_,_>>()?;
     let records:Vec<Value>=prepared.records.iter().map(serde_json::to_value).collect::<Result<_,_>>()?;
     let guide=guide::prepare(guide::Request{records:records.clone(),today:req.today.clone(),food_only:req.food_only,shopping:req.shopping})?;
     let guide_json=serde_json::to_vec_pretty(&guide)?;
     let popular=crate::popular::render(crate::popular::Request{guide:serde_json::to_value(&guide)?,filename:"guide.html".into(),city:records.first().and_then(|r|r["İlçe"].as_str()).unwrap_or("").to_owned(),date:req.today.clone(),parent:String::new(),seo:String::new()});
     let html=guide::render(guide::RenderRequest{guide,title:req.title,date:req.today,seo:String::new(),province_link:String::new(),popular_banner:String::new()})?;
     let mut payloads=vec![
+        ("excluded.csv",storage::csv_text(&exclusions,&["Yer","Puan","Yorum","Neden elendi"]).into_bytes()),
         ("places.json",serde_json::to_vec_pretty(&storage::json_rows(&records,storage::POOL_FIELDS))?),
         ("places.csv",storage::csv_text(&records,storage::POOL_FIELDS).into_bytes()),
         ("places.xlsx",excel::xlsx_bytes(&records)?),

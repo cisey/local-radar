@@ -23,6 +23,10 @@ with tempfile.TemporaryDirectory() as d:
     assert len(rows)==2
     with (out/"places.csv").open(encoding="utf-8-sig",newline="") as f:
         assert len(list(csv.DictReader(f)))==2
+    with (out/"excluded.csv").open(encoding="utf-8-sig",newline="") as f:
+        reader=csv.reader(f)
+        assert next(reader)==["Yer","Puan","Yorum","Neden elendi"]
+        assert list(reader)==[]
     ET.parse(out/"places.kml")
     guide=json.loads((out/"guide.json").read_text(encoding="utf-8"))
     html=(out/"guide.html").read_text(encoding="utf-8")
