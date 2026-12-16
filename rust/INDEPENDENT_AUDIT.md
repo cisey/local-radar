@@ -62,3 +62,5 @@ Denetimde rust-migration dalının gerçek HEAD değerini ayrıca kaydedin.
 
 - 49765875984: Windows/Linux adaptif entegrasyon testi KeyError ile başarısız. 06cfa57 negatif fixture ortak listeyi değiştirmeyecek şekilde ayrıldı, ek bozuk checkpoint kontrolü eklendi. Test beklentileri değiştirilmedi; bağımsız denetim bunu ve üçüncü aşamayı doğrulamalı.
 - d208f96/668366b: zincir planı GUI'ye taşındı, sıralı klasör seçimi, yeni çıktı ve tek kullanımlık onay. LR-10/LR-14: sıra, yanlış/tekrar workspace, dosya değişikliği, önceki onay temizliği ve gerçek Windows testleri. CI bekliyor; otomatik canlı zincir veya çok aşamalı merge yok.
+
+- LR-10/LR-11/LR-14: d478fd5, 24e3b00, c5dc1d5, a016c14 çok aşamalı birleştirme. Doğrulanan snapshot yeniden okunmadan birleştirilir; ilk gözlem kazanır, çelişki ve tekrar ayrı sayılır, devam adayı/stop reason raporlanır. Üç aşamalı entegrasyon ve yanlış/eksik/tekrar aşama testleri ekli. CI 49774165416 ve paket 49774165458 bekliyor. Bağımsız testte kaynakların bayt düzeyinde korunması ve export içeriği de doğrulanmalı. Otomatik canlı çalışma hâlâ yok.
