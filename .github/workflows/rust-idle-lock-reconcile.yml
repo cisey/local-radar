@@ -1,0 +1,31 @@
+name: Windows idle lock reconciliation
+on:
+  push:
+    branches: [rust-migration]
+    paths: ['.github/workflows/rust-idle-lock-reconcile.yml']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Reconcile lock in disposable checkout only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo tree --manifest-path rust/Cargo.toml --features desktop --target x86_64-pc-windows-msvc > /tmp/idle-tree.txt
+          git diff -- rust/Cargo.lock
+          sha256sum rust/Cargo.lock
+          cargo tree --locked --manifest-path rust/Cargo.toml --features desktop --target x86_64-pc-windows-msvc > /tmp/idle-tree-locked.txt
+          cmp /tmp/idle-tree.txt /tmp/idle-tree-locked.txt
+          cp rust/Cargo.lock /tmp/Cargo.lock
+      - uses: actions/upload-artifact@v4
+        with:
+          name: reconciled-idle-lock
+          path: /tmp/Cargo.lock
+          if-no-files-found: error
