@@ -253,11 +253,25 @@ impl FrozenInput{
         Ok(())
     }
 }
-struct FrozenJob{bytes:Vec<u8>,inputs:Vec<FrozenInput>}
+struct FrozenDestination{path:PathBuf,canonical:PathBuf}
+impl FrozenDestination{
+    fn new(path:&Path)->Result<Self,Box<dyn std::error::Error>>{
+        if !path.is_absolute()||std::fs::symlink_metadata(path).is_ok(){return Err("scheduled destination must be an unused absolute path".into());}
+        Ok(Self{path:path.to_owned(),canonical:path_identity(path)?})
+    }
+    fn verify(&self)->Result<(),Box<dyn std::error::Error>>{
+        if std::fs::symlink_metadata(&self.path).is_ok()||path_identity(&self.path)?!=self.canonical{
+            return Err("scheduled destination changed; review again".into());
+        }
+        Ok(())
+    }
+}
+struct FrozenJob{bytes:Vec<u8>,inputs:Vec<FrozenInput>,destinations:Vec<FrozenDestination>}
 impl FrozenJob{
     fn verify(&self,path:&Path)->Result<(),Box<dyn std::error::Error>>{
         if bounded_read(path,self.bytes.len())?!=self.bytes{return Err("scheduled request file changed; review again".into());}
         for input in &self.inputs{input.verify()?;}
+        for destination in &self.destinations{destination.verify()?;}
         Ok(())
     }
     fn import(&self,input:&str)->Result<PathBuf,Box<dyn std::error::Error>>{
@@ -298,15 +312,23 @@ impl FrozenQueue{
         let mut jobs=Vec::new();
         let mut preview=Vec::new();
         let mut searches=0;
+        let mut ids=HashSet::new();
+        if !request.state_file.is_absolute()||request.jobs.iter().any(|j|j.id.trim().is_empty()||!ids.insert(j.id.clone())||!j.request.is_absolute()){
+            return Err("scheduled queue requires unique IDs and absolute paths".into());
+        }
+        protect_queue_paths(&request)?;
         for job in &request.jobs{
             let data=bounded_read(&job.request,remaining)?;
             remaining-=data.len();
             let mut inputs=Vec::new();
+            let mut destinations=Vec::new();
             if native&&job.kind==Kind::Native{
                 let req:native_capture::Request=serde_json::from_str(std::str::from_utf8(&data)?.trim_start_matches('\u{feff}'))?;
                 let req=native_capture::validate_desktop_request(req)?;
                 // Native resume and external manual overrides require immediate review.
                 if req.resume||req.manual_path.is_some(){return Err("scheduled native jobs must be fresh and have no external manual file".into());}
+                destinations.push(FrozenDestination::new(&req.workspace)?);
+                destinations.push(FrozenDestination::new(&req.bundle.output_dir)?);
                 searches+=req.searches.len();
                 if searches>100{return Err("scheduled native queue limited to 100 searches in total".into());}
                 preview.push(format!("{} · {} · {} · {}",job.id,req.browser,req.endpoint,req.workspace.display()));
@@ -319,6 +341,9 @@ impl FrozenQueue{
                     req.log_path.as_ref().is_some_and(|p|!p.is_absolute()||p.exists()){
                     return Err("scheduled fixture requires new absolute workspace, output and optional log paths".into());
                 }
+                destinations.push(FrozenDestination::new(&req.workspace)?);
+                destinations.push(FrozenDestination::new(&req.bundle.output_dir)?);
+                if let Some(path)=&req.log_path{destinations.push(FrozenDestination::new(path)?);}
                 for path in [&req.python,&req.bridge_script,&req.capture_config,fixture]{
                     inputs.push(FrozenInput::new(path,&mut remaining)?);
                 }
@@ -334,6 +359,7 @@ impl FrozenQueue{
                 if !req.bundle.output_dir.is_absolute()||req.bundle.output_dir.exists(){
                     return Err("scheduled import requires new absolute output path".into());
                 }
+                destinations.push(FrozenDestination::new(&req.bundle.output_dir)?);
                 inputs.push(FrozenInput::new(&req.raw_path,&mut import_remaining)?);
                 preview.push(format!("{} · offline · {}",job.id,req.raw_path.display()));
                 if let Some(manual)=&req.manual_path{
@@ -342,9 +368,34 @@ impl FrozenQueue{
                 }
                 preview.push(format!("Çıktı: {}",req.bundle.output_dir.display()));
             }else{return Err("unsupported scheduled job".into());}
-            jobs.push(FrozenJob{bytes:data,inputs});
+            jobs.push(FrozenJob{bytes:data,inputs,destinations});
         }
-        Ok(Self{request,jobs,preview})
+        let queue=Self{request,jobs,preview};
+        queue.protect_destinations()?;
+        Ok(queue)
+    }
+    fn protect_destinations(&self)->Result<(),Box<dyn std::error::Error>>{
+        protect_queue_paths(&self.request)?;
+        let mut protected=Vec::new();
+        for job in &self.request.jobs{protected.push(job.request.canonicalize()?);}
+        for job in &self.jobs{protected.extend(job.inputs.iter().map(|input|input.canonical.clone()));}
+        let mut queue_paths=vec![path_identity(&self.request.state_file)?,path_identity(&sidecar(&self.request.state_file,".lock"))?];
+        if let Some(stop)=&self.request.stop_file{queue_paths.push(path_identity(stop)?);}
+        let overlaps=|a:&Path,b:&Path|a.starts_with(b)||b.starts_with(a);
+        if queue_paths.iter().any(|p|protected.iter().any(|i|overlaps(p,i))){
+            return Err("scheduled queue state or marker overlaps reviewed input".into());
+        }
+        let mut outputs:Vec<&Path>=Vec::new();
+        for job in &self.jobs{
+            for output in &job.destinations{
+                let path=output.canonical.as_path();
+                if protected.iter().chain(&queue_paths).any(|p|overlaps(p,path))||outputs.iter().any(|p|overlaps(p,path)){
+                    return Err("scheduled output/workspace/log overlaps input, queue state or another destination".into());
+                }
+                outputs.push(path);
+            }
+        }
+        Ok(())
     }
     pub fn preview(&self)->&[String]{&self.preview}
     pub fn request(&self)->&Request{&self.request}
@@ -354,6 +405,7 @@ impl FrozenQueue{
     }
     pub(crate) fn verify(&self)->Result<(),Box<dyn std::error::Error>>{
         if self.request.stop_file.as_ref().is_some_and(|p|p.exists()){return Err("queue paused".into());}
+        self.protect_destinations()?;
         for (job,snapshot) in self.request.jobs.iter().zip(&self.jobs){
             snapshot.verify(&job.request)?;
         }
