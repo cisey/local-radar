@@ -2,7 +2,7 @@ name: Rust dependency security
 on:
   push:
     branches: [rust-migration]
-    paths: ['rust/Cargo.lock', 'rust/Cargo.toml', '.github/workflows/rust-security.yml']
+    paths: ['rust/Cargo.lock', 'rust/Cargo.toml', 'rust/windows-idle/Cargo.toml', '.github/workflows/rust-security.yml']
   workflow_dispatch:
 permissions:
   contents: read
