@@ -51,13 +51,28 @@ pub struct Request {
 struct Checkpoint {
     version:u32, searches:Vec<Search>, completed:Vec<String>, cards:Map<String,Value>,
 }
+/// Validate endpoint syntax without making a connection.
+pub fn validate_endpoint(endpoint:&str)->Result<(),Error>{
+    let base=Url::parse(endpoint)?;
+    if base.scheme()!="http"||!matches!(base.host_str(),Some("127.0.0.1"|"[::1]"|"localhost"))||base.port().is_none()
+        ||!base.username().is_empty()||base.password().is_some()||base.query().is_some()||base.fragment().is_some()||base.path()!="/"{return Err("use an explicit local WebDriver HTTP port".into());}
+    Ok(())
+}
+/// Read the local driver's readiness; does not create a browser session.
+pub fn driver_status(endpoint:&str)->Result<Value,Error>{
+    validate_endpoint(endpoint)?;
+    let client=Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(3)).build()?;
+    let response=client.get(Url::parse(endpoint)?.join("status")?).send()?.error_for_status()?;
+    let body:Value=response.json()?;
+    let value=body.get("value").ok_or("missing driver status")?;
+    let ready=value["ready"].as_bool().ok_or("invalid driver readiness")?;
+    Ok(json!({"ready":ready,"message":value["message"].as_str().unwrap_or("")}))
+}
 struct Driver {client:Client,base:Url,session:Option<String>}
 impl Driver {
     fn new(endpoint:&str)->Result<Self,Error>{
-        let mut base=Url::parse(endpoint)?;
-        if base.scheme()!="http"||!matches!(base.host_str(),Some("127.0.0.1"|"[::1]"|"localhost"))||base.port().is_none()
-            ||!base.username().is_empty()||base.password().is_some()||base.query().is_some()||base.fragment().is_some()||base.path()!="/"{return Err("use an explicit local WebDriver HTTP port".into());}
-        base.set_path("/");
+        validate_endpoint(endpoint)?;
+        let base=Url::parse(endpoint)?;
         let client=Client::builder().no_proxy().redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(45)).build()?;
         Ok(Self{client,base,session:None})
     }

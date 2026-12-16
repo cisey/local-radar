@@ -1,5 +1,5 @@
 //! Shared validated input builder for the native desktop preview.
-use crate::{bundle,legacy_import,capture_bridge,storage};
+use crate::{bundle,legacy_import,capture_bridge,native_capture,storage};
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -76,6 +76,29 @@ pub fn prepare_live(input:Input,python:PathBuf,source:PathBuf,keywords:&str,fixe
     Ok(request)
 }
 
+/// Prepare a bounded native fixed-grid plan without contacting the driver.
+pub fn prepare_native(input:Input,endpoint:&str,browser:&str,keywords:&str,width:f64)->Result<PathBuf,Box<dyn std::error::Error>>{
+    let bundle=bundle_value(&input)?;
+    if !input.output.is_absolute(){return Err("Çıktı için tam yol gerekli.".into());}
+    native_capture::validate_endpoint(endpoint)?;
+    if !matches!(browser,"MicrosoftEdge"|"chrome"){return Err("Geçersiz tarayıcı.".into());}
+    let searches=native_capture::plan(native_capture::PlanRequest{
+        areas:vec![(input.latitude,input.longitude,input.radius,None)],
+        keywords:keywords.split(',').map(str::trim).filter(|s|!s.is_empty()).map(str::to_owned).collect(),
+        cell_km:width,
+    })?;
+    let folder=input.output.with_extension("native-request");
+    let workspace=input.output.with_extension("native-capture");
+    if workspace.exists(){return Err("Tarama çalışma klasörü zaten var.".into());}
+    let payload=json!({"endpoint":endpoint,"browser":browser,"workspace":workspace,
+        "searches":searches,"allow_live":true,"resume":false,"manual_path":input.manual,"bundle":bundle});
+    std::fs::create_dir(&folder)?;
+    let path=folder.join("native-request.json");
+    storage::atomic_write(&path,&serde_json::to_vec_pretty(&payload)?)?;
+    native_capture::load_desktop_request(&path)?;
+    Ok(path)
+}
+
 #[cfg(test)]
 mod tests{
     use super::*;
@@ -87,6 +110,17 @@ mod tests{
         let req=build(i.clone()).unwrap();
         assert_eq!(req.bundle.request.thresholds["Restoran"].puan,4.0);
         i.radius=0.0;assert!(build(i).is_err());
+    }
+    #[test]
+    fn native_plan_without_connection(){
+        let dir=tempfile::tempdir().unwrap();
+        let input=Input{raw:PathBuf::new(),manual:None,output:dir.path().join("new"),district:"Nizip".into(),latitude:37.01,longitude:37.79,radius:0.3,min_rating:4.0,min_reviews:10,food_only:true,sections:vec!["Restoran".into()],today:"16.12.2026".into()};
+        let path=prepare_native(input.clone(),"http://127.0.0.1:1/","MicrosoftEdge","restoran, kafe",2.0).unwrap();
+        let request=native_capture::load_desktop_request(&path).unwrap();
+        assert!(!request.searches.is_empty());
+        assert!(!request.workspace.exists());
+        assert!(!request.bundle.output_dir.exists());
+        assert!(prepare_native(input,"http://example.invalid:9515/","chrome","restoran",2.0).is_err());
     }
     #[test]
     fn prepares_without_launching(){

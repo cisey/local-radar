@@ -26,11 +26,12 @@ mod windows_app{
         live_request:Option<capture_bridge::Request>,live_approved:bool,
         capture_workspace:Option<PathBuf>,capture_log:Option<PathBuf>,
         native_request:Option<native_capture::Request>,native_approved:bool,native_active:bool,
+        native_endpoint:String,native_browser:String,native_keywords:String,native_width:String,
         python:Option<PathBuf>,source:Option<PathBuf>,keywords:String,fixed_grid:bool,cell_width:String,
     }
     impl Default for App{
         fn default()->Self{
-            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into()}
+            Self{raw:None,manual:None,parent:None,district:"Nizip".into(),lat:"37.0108".into(),lon:"37.7952".into(),radius:"10".into(),min_rating:"0".into(),min_reviews:"0".into(),selected:[true,true,true,true,true,false,true,false],food_only:true,status:"Ham dosya ve çıktı klasörü seçin veya örnek denemeyi çalıştırın.".into(),pending:None,last:None,live_request:None,live_approved:false,capture_workspace:None,capture_log:None,native_request:None,native_approved:false,native_active:false,native_endpoint:"http://127.0.0.1:9515/".into(),native_browser:"MicrosoftEdge".into(),native_keywords:"restoran".into(),native_width:"2".into(),python:None,source:None,keywords:"restoran, kafe".into(),fixed_grid:true,cell_width:"1".into()}
         }
     }
     fn number(s:&str)->Result<f64,String>{s.trim().replace(',',".").parse().map_err(|_|"Geçerli sayı girin.".into())}
@@ -85,6 +86,15 @@ mod windows_app{
             self.start(move||capture_bridge::run(req).map_err(|e|e.to_string()));
             self.capture_workspace=Some(workspace);
             self.capture_log=Some(log);
+        }
+        fn prepare_native(&mut self){
+            let result=(||{
+                desktop_request::prepare_native(self.input()?,&self.native_endpoint,&self.native_browser,&self.native_keywords,number(&self.native_width)?).map_err(|e|e.to_string())
+            })();
+            match result{
+                Ok(path)=>self.load_native(&path),
+                Err(e)=>self.status=e,
+            }
         }
         fn load_native(&mut self,path:&Path){
             self.native_request=None;
@@ -215,7 +225,21 @@ mod windows_app{
                     });
                     ui.collapsing("5. Native Rust tarama (deneysel)",|ui|{
                         ui.add_enabled_ui(self.pending.is_none(),|ui|{
-                            ui.label("Yerel Edge/Chrome WebDriver ayrıca başlatılmalıdır. Python gerekmez. Yalnız kendi hazırladığınız istek dosyasını seçin.");
+                            ui.label("Yerel Edge/Chrome WebDriver ayrıca başlatılmalıdır. Python gerekmez.");
+                            ui.horizontal(|ui|{
+                                ui.label("Tarayıcı");
+                                egui::ComboBox::from_id_salt("native_browser").selected_text(&self.native_browser).show_ui(ui,|ui|{
+                                    ui.selectable_value(&mut self.native_browser,"MicrosoftEdge".to_owned(),"Edge");
+                                    ui.selectable_value(&mut self.native_browser,"chrome".to_owned(),"Chrome");
+                                });
+                            });
+                            ui.label("Yerel sürücü adresi");
+                            ui.text_edit_singleline(&mut self.native_endpoint);
+                            ui.label("Arama kelimeleri (virgülle ayırın)");
+                            ui.text_edit_singleline(&mut self.native_keywords);
+                            ui.horizontal(|ui|{ui.label("Sabit hücre (km)");ui.text_edit_singleline(&mut self.native_width);});
+                            if ui.button("Native arama planı hazırla").clicked(){self.prepare_native();}
+                            ui.label("En fazla 100 arama; önce planı inceleyin. Hazırlama tarama başlatmaz.");
                             if ui.button("Native istek seç").clicked(){
                                 if let Some(path)=rfd::FileDialog::new().add_filter("JSON",&["json"]).pick_file(){self.load_native(&path);}
                             }
@@ -223,6 +247,11 @@ mod windows_app{
                                 ui.label(format!("{} · {} arama · {}",req.browser,req.searches.len(),req.endpoint));
                                 ui.label(format!("Ara kayıt: {}",req.workspace.display()));
                                 ui.label(format!("Çıktı: {}",req.bundle.output_dir.display()));
+                                ui.collapsing("Planlanan aramalar",|ui|{
+                                    egui::ScrollArea::vertical().max_height(160.0).show(ui,|ui|{
+                                        for search in &req.searches{ui.label(&search.url);}
+                                    });
+                                });
                                 ui.checkbox(&mut self.native_approved,"Arama planını kontrol ettim ve başlatmayı onaylıyorum.");
                                 if ui.add_enabled(self.native_approved,egui::Button::new("Native taramayı başlat")).clicked(){self.start_native();}
                             }

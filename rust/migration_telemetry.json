@@ -2,7 +2,7 @@
   "schema": "local-radar-migration-status-v1",
   "baseline_commit": "9e1060acb63f55b2192964ff9ca3899102e90881",
   "reference_skill": "google/skills migrate-to-rust 1.0.1",
-  "phase": "native_desktop_queue_integration",
+  "phase": "native_desktop_plan_builder",
   "ported": [
     "fold",
     "tr_title",
@@ -72,10 +72,12 @@
     "native_capture_checkpoint",
     "native_desktop_request",
     "native_queue_mode",
-    "native_cooperative_stop"
+    "native_cooperative_stop",
+    "native_desktop_plan_builder",
+    "local_driver_status"
   ],
   "verification": {
-    "status": "pending_native_desktop_queue_ci",
+    "status": "pending_native_desktop_plan_ci",
     "legacy_baseline_ms": null,
     "rust_ms": null,
     "coverage_percent": null,
@@ -169,7 +171,7 @@
       "candidate_fix": "normalize template line endings to match Python text mode; first difference diagnostics"
     }
   },
-  "note": "Native WebDriver preview; actual PC/browser tests and full parity pending.",
+  "note": "Native preview remains unverified in real browser. Official compatible driver must be installed separately.",
   "merge_gate": {
     "main_merge_authorized": false,
     "requires_owner_windows_pc_test": true,
