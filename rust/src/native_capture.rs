@@ -410,8 +410,7 @@ pub fn capture_details(req:DetailCaptureRequest)->Result<DetailCaptureSummary,Er
         stop(&req.workspace)?;
         if row.values().any(|v|v.as_str().is_some_and(|s|!s.is_empty())){with_detail+=1;}
         row.insert("link".into(),json!(link));
-        let now=chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now())+chrono::Duration::hours(3);
-        row.insert("Detay Tarihi".into(),json!(now.format("%d.%m.%Y").to_string()));
+        row.insert("Detay Tarihi".into(),json!(crate::civil_date::turkey_date(std::time::SystemTime::now())?));
         rows.push(Value::Object(row));
         storage::atomic_write(&result_path,&serde_json::to_vec_pretty(&rows)?)?;
         storage::atomic_write(&req.workspace.join("coverage.json"),&serde_json::to_vec_pretty(&json!({"total":total,"completed":rows.len(),"with_detail":with_detail,"coverage_complete":rows.len()==total}))?)?;
