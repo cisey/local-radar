@@ -23,3 +23,9 @@ Bu belge birleştirme izni değildir. Ana dal yalnız kullanıcının kendi Wind
 - Adaptif ızgara ve detay taraması, eski gece iş akışı ve Lezzet Atlası yayın şeması eşitliği eksik.
 - Ölçülen sınıflandırma kazancı tam uygulama veya ağ hızına genellenmez.
 - Main'e hiçbir otomatik merge/yayın yok. Kullanıcı ayrı onay verir.
+
+## Paket bütünlüğü
+- BUILD.json içindeki commit'i ve SHA256.txt dosyasındaki her iki EXE özetini kontrol et.
+- PowerShell: `Get-FileHash .\local-radar-gui.exe -Algorithm SHA256` ve `Get-FileHash .\local-radar.exe -Algorithm SHA256`.
+- Grafik arayüz ve komut satırı aynı kaynak commit'inden derlenir; bu paket bir kullanıcı kabul onayı değildir.
+- excluded.csv dosyasındaki elenme nedenlerini Python sürümünün excluded_places.csv dosyasıyla kıyasla.

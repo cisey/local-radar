@@ -1,0 +1,26 @@
+name: Rust browser DOM fixture
+on:
+  push:
+    branches: [rust-migration]
+    paths:
+      - 'rust/src/browser/**'
+      - 'rust/tests/browser_dom.py'
+      - '.github/workflows/rust-browser-dom.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: utf-8
+jobs:
+  local-dom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python rust/tests/browser_dom.py

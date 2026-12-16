@@ -296,7 +296,7 @@ mod windows_app{
                         let mut error=None;
                         ui.label(folder.display().to_string());
                         ui.horizontal(|ui|{
-                            for (label,path) in [("Klasörü aç",folder.clone()),("HTML rehber",folder.join("guide.html")),("Excel",folder.join("places.xlsx"))]{
+                            for (label,path) in [("Klasörü aç",folder.clone()),("HTML rehber",folder.join("guide.html")),("Excel",folder.join("places.xlsx")),("Elenenler",folder.join("excluded.csv"))]{
                                 if ui.button(label).clicked(){if let Err(e)=open_local(&path){error=Some(e);}}
                             }
                         });
@@ -307,7 +307,7 @@ mod windows_app{
                         if let Some(e)=error{self.status=format!("Dosya açılamadı: {e}");}
                     }
                     ui.add_space(12.0);
-                    ui.label("Canlı tarama isteğe bağlı hibrit özelliktir. Kaynak dosyaları değiştirmez ve GitHub'a yayın yapmaz.");
+                    ui.label("Canlı tarama native veya hibrit deneysel özelliktir. Kaynak dosyaları değiştirmez ve GitHub'a yayın yapmaz.");
                 });
             });
         }
