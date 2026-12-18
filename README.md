@@ -1,23 +1,85 @@
 # 📡 Local Radar
 
+**Dil / Language:** [Türkçe](#tr) | [English](#en)
+
+---
+
+<a id="tr"></a>
+
+## Türkçe
+
+Local Radar, bir ilçe veya mahalledeki yerleri derleyip puan ve yorum sayısına göre süzen, kategorilere ayıran ve etkileşimli rehber oluşturan bir masaüstü aracıdır. Arayüzün dilini sağ üst köşeden Türkçe veya İngilizce olarak değiştirebilirsiniz.
+
+### 🌐 Canlı rehberler
+
+**Lezzet Atlası:** [https://cisey.github.io/yemek/](https://cisey.github.io/yemek/) · [GitHub deposu](https://github.com/cisey/yemek)
+
+İl ve ilçe rehberleri, yakındaki yemek mekânları, “Neler yenir?”, Gizli Cevherler ve yol üstü mola önerileri tarayıcıdan açılır.
+
+### ✨ Özellikler
+
+- Leaflet ve OpenStreetMap ile etkileşimli harita, mobil uyumlu filtreler ve açık/koyu tema.
+- Ad, mahalle, kategori, puan ve yorum sayısıyla arama; mekân kartından Google Haritalar’a geçiş.
+- Konum ve ilçe sınırlarıyla eşleştirme, yinelenen kayıtları birleştirme ve elle mekân ekleme.
+- Yarım kalan taramayı sürdürme, tamamlanmış bölgeleri atlama ve ilçe listesini sırayla işleyen Gece Taraması.
+- HTML, CSV, XLSX, JSON ve KML çıktıları.
+
+### 🚀 Kurulum ve ilk kullanım
+
+Python 3.10+, Playwright, Openpyxl ve Shapely gerekir. Windows’ta kurulumdan sonra `run.bat` dosyasıyla da açabilirsiniz.
+
+```bash
+git clone https://github.com/cisey/local-radar.git
+cd local-radar
+pip install -r requirements.txt
+playwright install chromium
+python local_radar_gui.py
+```
+
+İl ve ilçe seçin, tarama modunu belirleyin ve **Başlat**’a tıklayın. Üretilen rehberler `output/` klasörüne kaydedilir.
+
+### 🌙 Gece Taraması ve yayın
+
+`gece_ilceler.txt` dosyasına her satıra bir ilçe yazın (örnek: `Hatay/Antakya`). Ardından `python gece_tarama.py` komutunu çalıştırıp **1**’i seçin. Menüden il verilerini birleştirme, şablonları eşitleme ve ilçe eşleştirme raporu alma işlemleri de yapılabilir. **8** yalnızca rapor verir; **9** önce yerel önizleme hazırlar ve yüklemeden önce onay ister.
+
+Kişisel ayarlar için `ayarlar.ornek.json` dosyasını `ayarlar.json` adıyla kopyalayın. Bu dosyayı ve erişim bilgilerinizi Git’e eklemeyin.
+
+**Canlı site adresi, yükleme hedefini kendiliğinden değiştirmez.** `gece_tarama.py` içindeki eski geçiş kuralı `cisey/LocalRadar` hedefini hâlâ eski `cisey/lezzet-atlasi` deposuna yönlendirir. Yeni depoya yüklemeden önce `ayarlar.json` içindeki `github_depo` ve `site_adresi` değerleriyle, mevcut yayın klasörünün Git adresini (alma ve gönderme) ve dal takibini kontrol edin.
+
+### 📸 Ekran görüntüsü
+
+![Local Radar masaüstü arayüzü](screenshot-gui.png)
+
+### 📄 Kullanım ve lisans
+
+Google Haritalar’ın ve diğer veri kaynaklarının kullanım koşullarına uyun. Local Radar, Google ile bağlantılı değildir. Proje [MIT lisansı](LICENSE) ile yayımlanır; bu lisans üçüncü taraf verilerinin kullanım koşullarını değiştirmez.
+
+[↑ Dil seçimine dön](#-local-radar)
+
+---
+
+<a id="en"></a>
+
+## English
+
 **Scan, discover, plan.** — Find the best local places around you.
 
 Local Radar is a personal travel-guide generator. It scrapes Google Maps for highly rated places in a given district or neighborhood, filters them by rating and review count, categorizes them automatically, and generates a modern interactive HTML guide.
 
 **Available in Turkish and English** — switch language from the top-right dropdown.
 
-## 🌐 Live Guides
+### 🌐 Live Guides
 
 Guides for all **81 Turkish provinces and 600+ districts**, built with this tool, are published here:
 
-👉 **[https://cisey.github.io/lezzet-atlasi/](https://cisey.github.io/lezzet-atlasi/)** (repo: [cisey/lezzet-atlasi](https://github.com/cisey/lezzet-atlasi))
+👉 **[https://cisey.github.io/yemek/](https://cisey.github.io/yemek/)** (repo: [cisey/yemek](https://github.com/cisey/yemek))
 
 - 🗺️ Pick a province or district from an interactive Turkey map
 - 📍 "Find my location" lists the best places near you, sortable by food type
 - 📚 Every province has a merged **"All Districts"** guide and a **"What to eat?"** page
 - 🧭 Nationwide discovery tools: Search, Hidden Gems, Signature Dishes, Walkable Clusters, Road-Trip Stops, Culinary DNA, and Neighborhood explorers
 
-## ✨ Features
+### ✨ Features
 
 - 🗺️ **Interactive clustered map** — Leaflet + MarkerCluster + OpenStreetMap, no API key needed
 - 🌗 **Dark & Light themes** — One-tap theme toggle (`☀️` / `🌙`), remembered in the browser
@@ -35,7 +97,7 @@ Guides for all **81 Turkish provinces and 600+ districts**, built with this tool
 - 🌙 **Night Scan** — Queue dozens of districts and let them run unattended (see below)
 - ⚡ **Skip scanned areas** — Cells already scanned in the last 60 days are not opened again
 
-## 🧠 What It Does
+### 🧠 What It Does
 
 1. **Location lookup** — Nominatim (OpenStreetMap) + administrative polygons resolve the district to coordinates
 2. **Grid generation** — Slippy-map tiles divide the area into searchable cells
@@ -47,20 +109,13 @@ Guides for all **81 Turkish provinces and 600+ districts**, built with this tool
 8. **Deduplication** — Google Place ID and name + coordinates merged automatically
 9. **Export** — CSV, XLSX, JSON, KML, and standalone HTML rendered from clean templates (`templates/`)
 
-## Lezzet Atlası yayın hedefi
+### Lezzet Atlası publishing destination
 
-Kişisel `ayarlar.json` dosyasında yayın deposu ve site adresi şu şekilde olmalı:
+The **live guide** is now at [https://cisey.github.io/yemek/](https://cisey.github.io/yemek/). This does not change where a Local Radar installation sends its results. The current legacy migration in `gece_tarama.py` still maps `cisey/LocalRadar` to the old `cisey/lezzet-atlasi` repository. Do not assume an existing installation has switched to `cisey/yemek`.
 
-```json
-{
-  "github_depo": "https://github.com/cisey/lezzet-atlasi.git",
-  "site_adresi": "https://cisey.github.io/lezzet-atlasi"
-}
-```
+Before uploading to the new repository, verify `github_depo` and `site_adresi` in your own `ayarlar.json`, as well as the Git remote (fetch and push) and branch tracking of any existing publishing checkout.
 
-Güncel `gece_tarama.py`, `cisey/LocalRadar` yayın hedefini açılışta algılar ve bu iki ayarı Lezzet Atlası'na taşır. Diğer kişisel ayarlar korunur. Yeni hedef için program kendi altında `lezzet-atlasi` klasörünü kullanır. Veri yüklemeye başlamadan önce bu klasörü yeni depodan indirir. Eski ve yeni depolar ayrı olduğu için geçişten sonra güncellemeleri yeni depoda sürdürün.
-
-## 🌙 Night Scan (batch mode)
+### 🌙 Night Scan (batch mode)
 
 Night Scan scans a whole list of districts one after another, overnight, with no one at the keyboard.
 
@@ -107,7 +162,7 @@ python gece_tarama.py
 
 The menu returns after every action, so you can run several steps in a row.
 
-## 🧭 True district assignment
+### 🧭 True district assignment
 
 Google Maps results are searched in circles, so a district guide can also pick up places that really belong to a neighboring district. Local Radar fixes this by assigning every place to its real province and district from its **coordinates**, using administrative boundary polygons (`ilce_ata.py`, boundaries from geoBoundaries).
 
@@ -117,7 +172,7 @@ Google Maps results are searched in circles, so a district guide can also pick u
 - Guides that would end up with fewer than 20 places are left untouched.
 - If the place found for a district name lies outside that district's border, the scan center is taken from the border instead.
 
-## ⚙️ Personal settings (`ayarlar.json`)
+### ⚙️ Personal settings (`ayarlar.json`)
 
 Your own settings live in `ayarlar.json` (git-ignored). Copy `ayarlar.ornek.json` to `ayarlar.json` and edit: GitHub repo, site address, optional Analytics code, default province, stop time, parallel windows, `gercek_ilce_ata` (true district assignment, default on) and `tekrar_onleme_gun` (days to skip already-scanned cells; use `0` to force a rescan, then set it back to `60`).
 
@@ -128,7 +183,7 @@ Raw per-district scan files are kept in the `tarama_json/` folder to keep the ma
 - Keep `PARALEL_SAYISI = 1` unless your PC has plenty of RAM; two windows can overload weaker machines or trigger CAPTCHAs faster.
 - Keep tokens (`telegram_ayar.json`, GitHub credentials) **out of the repo**. They are listed in `.gitignore`.
 
-## 🌍 Languages
+### 🌍 Languages
 
 Local Radar GUI supports **Turkish** and **English**.
 
@@ -146,7 +201,7 @@ Local Radar GUI supports **Turkish** and **English**.
 3. Copy the `"en"` block and translate all values to your language
 4. Rename the key (e.g. `"de"` for German) and add it to the language dropdown `values`
 
-## 🚀 Quick Start
+### 🚀 Quick Start
 
 ### Requirements
 
@@ -186,7 +241,7 @@ Double-click **`run.bat`** to launch the GUI without opening a terminal.
    - **Fixed grid** — Custom cell size in km
 4. Click **Start**
 
-## 📂 Project Structure
+### 📂 Project Structure
 
 ```text
 local-radar/
@@ -219,7 +274,7 @@ local-radar/
 
 Personal files (`ayarlar.json`, `gece_ilceler.txt`, `pool.json`, caches, and `output/`) are **not** committed to Git.
 
-## 📤 Output Formats
+### 📤 Output Formats
 
 | Format | Purpose |
 |--------|---------|
@@ -231,13 +286,13 @@ Personal files (`ayarlar.json`, `gece_ilceler.txt`, `pool.json`, caches, and `ou
 
 Scans are stored in timestamped directories under `output/` (e.g. `output/20260508_1355_Karkamis/Karkamis.html`). Setting `HEPSI_URET = True` in `local_radar/config.py` also builds a combined `local_radar_all.*` across your entire local `pool.json`.
 
-## 📸 Screenshots
+### 📸 Screenshots
 
 ### GUI (English)
 
 ![Local Radar GUI](screenshot-gui.png)
 
-## ⚠️ Disclaimer
+### ⚠️ Disclaimer
 
 This tool scrapes publicly available data from Google Maps. Use it responsibly:
 
@@ -246,11 +301,11 @@ This tool scrapes publicly available data from Google Maps. Use it responsibly:
 - **No warranty** — Google may change its DOM at any time
 - **Not affiliated with Google**
 
-## 📄 License
+### 📄 License
 
 MIT License — see the [LICENSE](LICENSE) file for details.
 
-## 🙏 Acknowledgments
+### 🙏 Acknowledgments
 
 - **Playwright** — browser automation
 - **OpenStreetMap / Nominatim / Overpass** — map & neighborhood boundary data
@@ -260,3 +315,5 @@ MIT License — see the [LICENSE](LICENSE) file for details.
 - **Openpyxl** — Excel output
 
 Made with ❤️ for travelers and foodies.
+
+[↑ Back to language selection](#-local-radar)
