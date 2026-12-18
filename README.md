@@ -8,25 +8,33 @@
 
 ## Türkçe
 
-Local Radar, seçtiğiniz ilçe veya mahalle için **Google Haritalar’dan mekân verisi toplayan** bir masaüstü aracıdır. Mekân adı, kategori, puan, yorum sayısı, adres ve koordinat gibi alanları derler; kayıtları filtreler, yinelenenleri birleştirir ve farklı biçimlerde dışa aktarır. Etkileşimli HTML rehberi, bu verilerden üretilebilen çıktılardan biridir. Arayüzün dilini sağ üst köşeden Türkçe veya İngilizce olarak değiştirebilirsiniz.
+Local Radar, seçtiğiniz ilçe veya mahalle için **Google Haritalar’dan mekân verisi toplayan** bir masaüstü aracıdır. Mekân adı, kategori, puan, yorum sayısı, adres ve koordinat gibi bilgileri derler; kayıtları filtreler, yinelenenleri birleştirir ve dışa aktarır. Etkileşimli HTML rehberi bu çıktılardan biridir.
 
 ### 🌐 Canlı rehberler
 
 **Lezzet Atlası:** [https://cisey.github.io/yemek/](https://cisey.github.io/yemek/) · [GitHub deposu](https://github.com/cisey/yemek)
 
-İl ve ilçe rehberleri, yakındaki yemek mekânları, “Neler yenir?”, Gizli Cevherler ve yol üstü mola önerileri tarayıcıdan açılır.
+Atlas; Türkiye haritasından il ve ilçe seçimi, konuma göre yemek mekânı bulma, il geneli birleştirilmiş listeler ve “Neler yenir?” sayfaları sunar. Türkiye genelinde arama, Gizli Cevherler, yöresel lezzetler, yürüyerek gezilebilecek kümeler, yol üstü molalar, Lezzet DNA’sı ve mahalle keşfi gibi araçlar da bulunur.
 
 ### ✨ Özellikler
 
-- Leaflet ve OpenStreetMap ile etkileşimli harita, mobil uyumlu filtreler ve açık/koyu tema.
-- Ad, mahalle, kategori, puan ve yorum sayısıyla arama; mekân kartından Google Haritalar’a geçiş.
-- Konum ve ilçe sınırlarıyla eşleştirme, yinelenen kayıtları birleştirme ve elle mekân ekleme.
-- Yarım kalan taramayı sürdürme, tamamlanmış bölgeleri atlama ve ilçe listesini sırayla işleyen Gece Taraması.
-- HTML, CSV, XLSX, JSON ve KML çıktıları.
+- Yerleri ada, ilçeye, mahalleye, kategoriye, puana ve yorum sayısına göre süzme; mekân kartından Google Haritalar’a geçiş.
+- İlçe ve mahalle sınırlarıyla eşleştirme, yinelenen kayıtları birleştirme ve eksik mekânı elle ekleme.
+- Çok ilçeli taramaları `pool.json` dosyasında birleştirme, yarım kalan taramaya devam etme ve daha önce taranan hücreleri atlama.
+- Leaflet ve OpenStreetMap ile kümelenen işaretçiler, mobilde açılır filtreler ve tarayıcıda hatırlanan açık/koyu tema.
+- Türkçe ve İngilizce masaüstü arayüzü; dil seçimi sağ üstten değiştirilir ve hatırlanır.
+
+### 🧠 Veri nasıl işlenir?
+
+1. OpenStreetMap/Nominatim ve idari sınırlar kullanılarak tarama alanı belirlenir ve hücrelere bölünür.
+2. Playwright, Google Haritalar arama sonuçlarını okur. Bulunabilen ad, puan, yorum sayısı, tür, fiyat, adres ve koordinatlar ayrıştırılır.
+3. Tarama moduna göre kayıtlar filtrelenir (örneğin yemek modunda yemek dışı yerler). Kalıcı olarak kapalı, kapsam dışı veya seçili yorum eşiğinin altındaki yerler elenir.
+4. Mekânlar kurallarla kategorilere ayrılır; mahalle eşleştirmesinde sınır verileri ve adres kullanılır. Aynı mekâna ait kayıtlar Google Place ID veya ad ve koordinatla birleştirilir.
+5. Temizlenen veriler tablo, harita verisi veya HTML rehberi olarak dışa aktarılır.
 
 ### 🚀 Kurulum ve ilk kullanım
 
-Python 3.10+, Playwright, Openpyxl ve Shapely gerekir. Windows’ta kurulumdan sonra `run.bat` dosyasıyla da açabilirsiniz.
+**Gerekenler:** Python 3.10+, Playwright (Chromium veya Edge), Excel çıktısı için Openpyxl, ilçe sınırı eşleştirmesi için Shapely.
 
 ```bash
 git clone https://github.com/cisey/local-radar.git
@@ -36,15 +44,83 @@ playwright install chromium
 python local_radar_gui.py
 ```
 
-İl ve ilçe seçin, tarama modunu belirleyin ve **Başlat**’a tıklayın. Üretilen rehberler `output/` klasörüne kaydedilir.
+Windows’ta kurulumdan sonra `run.bat` dosyasına çift tıklayarak da açabilirsiniz. Modülleri başka Python betiklerinden kullanacaksanız isteğe bağlı olarak `pip install -e .` çalıştırabilirsiniz.
+
+İl ve ilçe seçin, tarama modunu belirleyin ve **Başlat**’a tıklayın:
+
+| Mod | Ne yapar? |
+| --- | --- |
+| Hızlı | Yemek ve gezilecek yerleri tek geçişte arar. |
+| Normal | Yemek ve gezilecek yerleri arar; yoğun alanlarda hücreleri küçültür. |
+| Sadece yemek | Restoran, kafe, fırın, tatlıcı gibi yemekle ilgili yerleri arar. |
+| Kapsamlı | Daha geniş kategori grubunu tarar; uzun sürebilir. |
+| Sabit ızgara | Arama hücrelerinin büyüklüğünü kilometre olarak belirlemenizi sağlar. |
 
 ### 🌙 Gece Taraması ve yayın
 
-`gece_ilceler.txt` dosyasına her satıra bir ilçe yazın (örnek: `Hatay/Antakya`). Ardından `python gece_tarama.py` komutunu çalıştırıp **1**’i seçin. Menüden il verilerini birleştirme, şablonları eşitleme ve ilçe eşleştirme raporu alma işlemleri de yapılabilir. **8** yalnızca rapor verir; **9** önce yerel önizleme hazırlar ve yüklemeden önce onay ister.
+`gece_ilceler.txt` dosyasına her satıra bir ilçe yazın. `İl/İlçe` zorunludur. İsteğe bağlı `:km` tarama yarıçapını, `@enlem,boylam` tarama merkezini değiştirir.
 
-Kişisel ayarlar için `ayarlar.ornek.json` dosyasını `ayarlar.json` adıyla kopyalayın. Bu dosyayı ve erişim bilgilerinizi Git’e eklemeyin.
+```text
+Hatay/Antakya
+Gaziantep/Nizip:15
+İzmir/Konak
+```
 
-**Canlı site adresi, yükleme hedefini kendiliğinden değiştirmez.** `gece_tarama.py` içindeki eski geçiş kuralı `cisey/LocalRadar` hedefini hâlâ eski `cisey/lezzet-atlasi` deposuna yönlendirir. Yeni depoya yüklemeden önce `ayarlar.json` içindeki `github_depo` ve `site_adresi` değerleriyle, mevcut yayın klasörünün Git adresini (alma ve gönderme) ve dal takibini kontrol edin.
+`python gece_tarama.py` komutunu çalıştırıp **1**’i seçin. Gece Taraması ilçeleri sırayla işler, yerel HTML önizlemesini `output/` altında oluşturur ve yapılandırılmış yayın deposundaki `data/iller/<İl>.json` dosyalarını günceller. İlçeler birleştirilerek il geneli kayıtlar hazırlanır. Yayın deposundaki GitHub Actions akışı, bu JSON dosyalarından web rehberlerini derler. Yarım kalan tarama devam ettirilebilir; taranan hücreler varsayılan olarak 60 gün atlanır. İsteğe bağlı Telegram bildirimi ayarlanabilir.
+
+| Tuş | İşlem |
+| --- | --- |
+| 1 | Gece Taraması’nı başlat |
+| 2 | Birleştirilmiş il verilerini ve şablonları güncelle, yükle |
+| 3 | İl geneli birleştirilmiş JSON verilerini yeniden oluştur, yükle |
+| 4 | HTML şablonlarını eşitle, yerel önizleme oluştur, yükle |
+| 5 | “Neler yenir?” şablonunu eşitle ve yerel önizleme oluştur |
+| 6 | Eksik il ve ilçeleri listele |
+| 7 | Kurulum ve bağlantı testleri |
+| 8 | İlçe eşleştirme raporu oluştur; yayın deposunu değiştirme |
+| 9 | Rehberleri gerçek ilçe eşleştirmesiyle yeniden oluştur; önizlemeden sonra onay iste |
+| 0 | Çık |
+
+**Canlı site adresi, yükleme hedefini kendiliğinden değiştirmez.** `gece_tarama.py` içindeki eski geçiş kuralı `cisey/LocalRadar` hedefini hâlâ `cisey/lezzet-atlasi` deposuna yönlendirir. Yeni `cisey/yemek` deposuna yüklemeden önce `ayarlar.json` içindeki `github_depo` ve `site_adresi` değerleriyle, mevcut yayın klasörünün Git adresini (alma ve gönderme) ve dal takibini kontrol edin.
+
+### 🧭 Gerçek ilçe eşleştirmesi
+
+Google Haritalar arama alanı komşu ilçeye taşabilir. `ilce_ata.py` mekân koordinatlarını geoBoundaries idari sınırlarıyla karşılaştırır. Eşleştirme, sınır yakınındaki noktalar için tolerans kullanır; her ilçe poligonuna çok uzak kalan kayıtlar ayrılır. Arama merkezinin koordinatı ilçe sınırının dışındaysa merkez sınır verisinden alınır.
+
+- **8** yalnızca rapor üretir. **9**, `output/duzeltilmis/` altında önizleme oluşturur ve yayınlamadan önce onay ister.
+- Yeniden oluşturulduğunda 20 mekânın altına düşecek rehberler değiştirilmez.
+
+### ⚙️ Kişisel ayarlar
+
+`ayarlar.ornek.json` dosyasını `ayarlar.json` adıyla kopyalayın. Yayın deposu, site adresi, varsayılan il, durma saati, tarama penceresi sayısı, ilçe eşleştirme ve yeniden tarama aralığı buradan ayarlanır. Ham ilçe taramaları `tarama_json/` klasöründe tutulur.
+
+`tekrar_onleme_gun` daha önce taranan hücrelerin kaç gün atlanacağını belirler. `gercek_ilce_ata` koordinatla ilçe eşleştirmesini açıp kapatır. Paralel pencere sayısını düşük tutun. `ayarlar.json`, `gece_ilceler.txt`, `pool.json`, yerel çıktılar ve erişim bilgilerini Git’e eklemeyin.
+
+Yeni bir arayüz dili eklemek için `local_radar_gui.py` içindeki `METINLER` sözlüğünde mevcut bir dil bölümünü örnek alın ve yeni dili arayüzün dil listesine ekleyin.
+
+### 📤 Çıktı biçimleri
+
+| Biçim | Kullanım |
+| --- | --- |
+| HTML | Harita, filtre ve sıralama içeren, tarayıcıda açılan rehber |
+| CSV | Elektronik tablo veya başka araçlarda işlenebilen düz tablo |
+| XLSX | Biçimlendirilmiş Excel tablosu ve tıklanabilir bağlantılar |
+| JSON | Uygulamalarda kullanılabilen yapılandırılmış mekân kayıtları |
+| KML | Google Earth ve diğer uyumlu harita araçları için konum verisi |
+
+Çıktılar `output/` altındaki tarihli klasörlere kaydedilir. `local_radar/config.py` içinde `HEPSI_URET = True` seçilirse birikmiş yerel havuzdan `local_radar_all.*` birleşik çıktıları da üretilir.
+
+### 📂 Proje yapısı
+
+| Dosya veya klasör | Görevi |
+| --- | --- |
+| `local_radar_gui.py`, `run.bat` | Masaüstü arayüzü ve Windows başlatıcısı |
+| `local_radar/scraper.py`, `local_radar/pipeline.py` | Tarama, filtreleme ve çıktı süreci |
+| `local_radar/geo.py`, `ilce_ata.py` | Koordinatlar, tarama ızgarası ve ilçe eşleştirmesi |
+| `local_radar/storage.py`, `local_radar/render.py`, `templates/` | Yerel veri havuzu, dosya çıktıları ve rehber şablonları |
+| `local_radar/config.py`, `text.py`, `classify.py` | Ayarlar, metin işleme ve sınıflandırma (çekirdek paket) |
+| `local_radar_core.py`, `gece_tarama.py` | Eski kullanımla uyumlu giriş noktası ve toplu tarama |
+| `requirements.txt`, `pyproject.toml`, `test_local_radar.py` | Bağımlılıklar, paket ayarları ve testler |
 
 ### 📸 Ekran görüntüsü
 
@@ -52,7 +128,9 @@ Kişisel ayarlar için `ayarlar.ornek.json` dosyasını `ayarlar.json` adıyla k
 
 ### 📄 Kullanım ve lisans
 
-Google Haritalar’ın ve diğer veri kaynaklarının kullanım koşullarına uyun. Local Radar, Google ile bağlantılı değildir. Proje [MIT lisansı](LICENSE) ile yayımlanır; bu lisans üçüncü taraf verilerinin kullanım koşullarını değiştirmez.
+Local Radar Google ile bağlantılı değildir. Google Haritalar’ın ve diğer veri kaynaklarının kullanım koşullarına uyun. Sonuçların eksiksiz veya güncel olduğu garanti edilmez. Projenin kodu [MIT lisansı](LICENSE) ile yayımlanır; bu lisans üçüncü taraf verilerinin kullanım koşullarını değiştirmez.
+
+Kullanılan araçlar ve kaynaklar: Playwright, OpenStreetMap/Nominatim/Overpass, Leaflet ve MarkerCluster, [geoBoundaries (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/), Shapely ve Openpyxl.
 
 [↑ Dil seçimine dön](#-local-radar)
 
