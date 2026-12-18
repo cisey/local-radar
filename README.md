@@ -8,7 +8,7 @@
 
 ## Türkçe
 
-Local Radar, bir ilçe veya mahalledeki yerleri derleyip puan ve yorum sayısına göre süzen, kategorilere ayıran ve etkileşimli rehber oluşturan bir masaüstü aracıdır. Arayüzün dilini sağ üst köşeden Türkçe veya İngilizce olarak değiştirebilirsiniz.
+Local Radar, seçtiğiniz ilçe veya mahalle için **Google Haritalar’dan mekân verisi toplayan** bir masaüstü aracıdır. Mekân adı, kategori, puan, yorum sayısı, adres ve koordinat gibi alanları derler; kayıtları filtreler, yinelenenleri birleştirir ve farklı biçimlerde dışa aktarır. Etkileşimli HTML rehberi, bu verilerden üretilebilen çıktılardan biridir. Arayüzün dilini sağ üst köşeden Türkçe veya İngilizce olarak değiştirebilirsiniz.
 
 ### 🌐 Canlı rehberler
 
@@ -62,9 +62,7 @@ Google Haritalar’ın ve diğer veri kaynaklarının kullanım koşullarına uy
 
 ## English
 
-**Scan, discover, plan.** — Find the best local places around you.
-
-Local Radar is a personal travel-guide generator. It scrapes Google Maps for highly rated places in a given district or neighborhood, filters them by rating and review count, categorizes them automatically, and generates a modern interactive HTML guide.
+Local Radar is a desktop tool for **collecting place data from Google Maps** for a selected district or neighborhood. It gathers fields such as place name, category, rating, review count, address, and coordinates, then filters, deduplicates, and exports the records. An interactive HTML guide is one of the available outputs.
 
 **Available in Turkish and English** — switch language from the top-right dropdown.
 
