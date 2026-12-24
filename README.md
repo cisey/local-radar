@@ -81,7 +81,17 @@ Gaziantep/Nizip:15
 | 9 | Rehberleri gerçek ilçe eşleştirmesiyle yeniden oluştur; önizlemeden sonra onay iste |
 | 0 | Çık |
 
-**Canlı site adresi, yükleme hedefini kendiliğinden değiştirmez.** `gece_tarama.py` içindeki eski geçiş kuralı `cisey/LocalRadar` hedefini hâlâ `cisey/lezzet-atlasi` deposuna yönlendirir. Yeni `cisey/yemek` deposuna yüklemeden önce `ayarlar.json` içindeki `github_depo` ve `site_adresi` değerleriyle, mevcut yayın klasörünün Git adresini (alma ve gönderme) ve dal takibini kontrol edin.
+**Yemek Atlası yayın hedefi:** Eski `cisey/LocalRadar` ve `cisey/lezzet-atlasi` ayarları `cisey/yemek` hedefine taşınır; başka kullanıcıların özel hedefleri değiştirilmez. Kardeş klasör düzeninde (`D:\Github\local-radar` ve `D:\Github\yemek`) yeni depo yolu otomatik seçilir. Başka bir konum için kişisel `ayarlar.json` dosyanıza `depo_klasoru` ekleyin.
+
+```json
+{
+  "github_depo": "https://github.com/cisey/yemek.git",
+  "site_adresi": "https://cisey.github.io/yemek",
+  "depo_klasoru": "D:/Github/yemek"
+}
+```
+
+Bu üç alanı mevcut ayarlarla birleştirin; diğer kişisel ayarları silmeyin. `python gece_tarama.py --yayin-hedefi` yalnızca hedefi, yerel yolu, origin adreslerini ve dalı kontrol eder (veri yüklemez). Yanlış origin, yanlış dal, kaydedilmemiş düzenleme veya gönderilmemiş commit varsa yayın durur. İl verileri `yemek/data/iller/` ve ilçe dizini `yemek/data/ilce_listesi.json` altında güncellenir. Ham taramalar, kişisel havuz, log ve önizlemeler Local Radar'da kalır. Kaynakların yeniden yayımlama izinlerini kontrol etmeden veri göndermeyin.
 
 ### 🧭 Gerçek ilçe eşleştirmesi
 
@@ -187,9 +197,9 @@ Guides for all **81 Turkish provinces and 600+ districts**, built with this tool
 
 ### Lezzet Atlası publishing destination
 
-The **live guide** is now at [https://cisey.github.io/yemek/](https://cisey.github.io/yemek/). This does not change where a Local Radar installation sends its results. The current legacy migration in `gece_tarama.py` still maps `cisey/LocalRadar` to the old `cisey/lezzet-atlasi` repository. Do not assume an existing installation has switched to `cisey/yemek`.
+The **live guide** is at [https://cisey.github.io/yemek/](https://cisey.github.io/yemek/). Legacy `cisey/LocalRadar` and `cisey/lezzet-atlasi` publishing settings migrate to `cisey/yemek`; unrelated custom destinations are preserved. The default checkout for this destination is the sibling `yemek` directory. Set `depo_klasoru` in personal `ayarlar.json` to override this location (e.g. `D:/Github/yemek`), preserving the other settings.
 
-Before uploading to the new repository, verify `github_depo` and `site_adresi` in your own `ayarlar.json`, as well as the Git remote (fetch and push) and branch tracking of any existing publishing checkout.
+Run `python gece_tarama.py --yayin-hedefi` for a local, non-publishing check. Publishing stops for mismatched fetch/push remotes, incorrect branch/tracking, uncommitted edits or unpushed commits. Province JSON and the district index go into the publishing checkout; raw scans, caches, personal pools and previews remain local. Publish only data you are authorized to redistribute.
 
 ### 🌙 Night Scan (batch mode)
 

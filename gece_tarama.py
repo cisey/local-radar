@@ -13,6 +13,8 @@ local_radar_core.py ile AYNI klasöre koy, çift tıklayıp çalıştır.
 import os, sys, re, json, time, shutil, subprocess, traceback, datetime
 import urllib.request, urllib.parse, urllib.error
 
+from yayin_hedefi import ayarlari_tasi, depo_yolunu_bul, dogrula
+
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 os.chdir(KLASOR)
 sys.path.insert(0, KLASOR)
@@ -100,6 +102,7 @@ SITE_ADRESI = ""    # sitenin adresi (ayarlar.json'dan)
 AYAR_DOSYASI = "ayarlar.json"
 _AYAR_VARSAYILAN = {
     "github_depo": "",            # örn. https://github.com/KULLANICI/DEPO.git
+    "depo_klasoru": "",            # mevcut yayın deposunun mutlak/Local Radar’a göre göreli yolu
     "depo_alt_klasor": "rehberler",
     "site_adresi": "",            # örn. https://KULLANICI.github.io/DEPO
     "ga_kodu": "",                # Google Analytics ölçüm kimliği (boşsa eklenmez)
@@ -112,32 +115,19 @@ _AYAR_VARSAYILAN = {
 }
 
 
-def _lezzet_atlasina_gecir(ayarlar):
-    """Yalnız cisey/LocalRadar yayın hedefinin eski ayarlarını taşır."""
-    eski_depolar = {
-        "https://github.com/cisey/localradar",
-        "https://github.com/cisey/localradar.git",
-        "git@github.com:cisey/localradar.git",
-        "git@github.com:cisey/localradar",
-    }
-    depo = str(ayarlar.get("github_depo") or "").strip().rstrip("/").lower()
-    if depo not in eski_depolar:
+def _yemek_atlasina_gecir(ayarlar):
+    """Eski cisey yayın hedeflerini taşır; kişisel ayarların geri kalanı korunur."""
+    yeni = ayarlari_tasi(ayarlar)
+    if yeni == ayarlar:
         return ayarlar
-    yeni = dict(ayarlar)
-    yeni["github_depo"] = "https://github.com/cisey/lezzet-atlasi.git"
-    adres = str(yeni.get("site_adresi") or "").strip().rstrip("/")
-    if not adres or adres.lower() in {
-        "https://cisey.github.io/localradar", "http://cisey.github.io/localradar",
-    }:
-        yeni["site_adresi"] = "https://cisey.github.io/lezzet-atlasi"
     gecici = AYAR_DOSYASI + ".tmp"
     try:
         with open(gecici, "w", encoding="utf-8") as f:
             json.dump(yeni, f, ensure_ascii=False, indent=2)
         os.replace(gecici, AYAR_DOSYASI)
     except OSError as hata:
-        raise RuntimeError(f"Lezzet Atlası ayarları kaydedilemedi: {hata}") from hata
-    print("Yayın hedefi Lezzet Atlası olarak güncellendi: cisey/lezzet-atlasi")
+        raise RuntimeError(f"Yemek Atlası ayarları kaydedilemedi: {hata}") from hata
+    print("Yayın hedefi Yemek Atlası olarak güncellendi: cisey/yemek")
     return yeni
 
 
@@ -158,7 +148,7 @@ def _ayarlari_yukle():
         except Exception as e:
             print(f"{AYAR_DOSYASI} okunamadı ({e}); varsayılanlar kullanılıyor.")
             d = {}
-    d = _lezzet_atlasina_gecir(d)
+    d = _yemek_atlasina_gecir(d)
     GITHUB_DEPO = d.get("github_depo", GITHUB_DEPO) or ""
     DEPO_ALT_KLASOR = d.get("depo_alt_klasor", DEPO_ALT_KLASOR)
     SITE_ADRESI = (d.get("site_adresi", SITE_ADRESI) or "").rstrip("/")
@@ -169,10 +159,7 @@ def _ayarlari_yukle():
     PARALEL_SAYISI = d.get("paralel_sayisi", PARALEL_SAYISI)
     TEKRAR_ONLEME_GUN = d.get("tekrar_onleme_gun", TEKRAR_ONLEME_GUN)
     GERCEK_ILCE_ATA = bool(d.get("gercek_ilce_ata", True))
-    if GITHUB_DEPO:
-        ad = GITHUB_DEPO.rstrip("/").split("/")[-1]
-        ad = ad[:-4] if ad.endswith(".git") else ad
-        DEPO_KLASORU = os.path.join(KLASOR, ad or "LocalRadar")
+    DEPO_KLASORU = depo_yolunu_bul(KLASOR, d)
 
 
 _ayarlari_yukle()
@@ -418,22 +405,46 @@ def git(args, cwd=None, etkilesim=False, zaman=180):
         return 1, str(e)
 
 
+def _depo_dogrula(temiz=True):
+    """Yanlış çalışma klasörü, remote veya dalda yazmayı/yüklemeyi önler."""
+    try:
+        return dogrula(DEPO_KLASORU, GITHUB_DEPO, git, temiz=temiz)
+    except RuntimeError as hata:
+        log(f"   Yayın işlemi durduruldu: {hata}")
+        return None
+
+
 def depo_hazirla(etkilesim=False):
-    if os.path.isdir(os.path.join(DEPO_KLASORU, ".git")):
-        return True
     if not GITHUB_DEPO:
         log("ayarlar.json içinde github_depo boş; GitHub adımları atlandı.")
         return False
-    log("GitHub deposu bilgisayara indiriliyor (bir kereye mahsus)...")
-    rc, out = git(["clone", GITHUB_DEPO, DEPO_KLASORU], etkilesim=etkilesim, zaman=300)
-    if rc != 0:
-        log(f"   Depo indirilemedi: {out[:300]}")
+    if not os.path.exists(os.path.join(DEPO_KLASORU, ".git")):
+        if os.path.exists(DEPO_KLASORU) and (
+            not os.path.isdir(DEPO_KLASORU) or os.listdir(DEPO_KLASORU)
+        ):
+            log("Yayın yolu boş değil ve Git deposu değil; dosyalara dokunulmadı.")
+            return False
+        log("GitHub deposu bilgisayara indiriliyor (bir kereye mahsus)...")
+        rc, out = git(["clone", GITHUB_DEPO, DEPO_KLASORU], etkilesim=etkilesim, zaman=300)
+        if rc != 0:
+            log(f"   Depo indirilemedi: {out[:300]}")
+            return False
+    return _depo_dogrula() is not None
+
+
+def depo_guncelle():
+    dal = _depo_dogrula()
+    if dal is None:
         return False
-    return True
+    rc, out = git(["pull", "--ff-only", "origin", dal], cwd=DEPO_KLASORU)
+    if rc:
+        log(f"   Git pull başarısız; veri değiştirilmedi: {out[:300]}")
+        return False
+    return _depo_dogrula() is not None
 
 
 def _depo_modulleri():
-    """`LocalRadar` deposundaki `ortak`, `veri_cikar` ve `rehber_uret` modüllerini yükler."""
+    """Doğrulanmış yayın deposundaki veri/rehber modüllerini yükler."""
     if DEPO_KLASORU not in sys.path:
         sys.path.insert(0, DEPO_KLASORU)
     import ortak as _ortak
@@ -444,6 +455,13 @@ def _depo_modulleri():
 
 def _git_json_gonder(dosya_yollari, mesaj):
     """Yalnızca belirtilen JSON/şablon kaynak dosyalarını commit edip GitHub'a gönderir (`git add -A` kullanmaz)."""
+    dal = _depo_dogrula(temiz=False)
+    if dal is None:
+        return False
+    rc, _ = git(["diff", "--cached", "--quiet"], cwd=DEPO_KLASORU)
+    if rc != 0:
+        log("   Önceden hazırlanmış Git değişiklikleri var; bunlara dokunulmadı.")
+        return False
     mevcutlar = [p for p in dosya_yollari if os.path.exists(os.path.join(DEPO_KLASORU, p))]
     if not mevcutlar:
         return True
@@ -457,18 +475,15 @@ def _git_json_gonder(dosya_yollari, mesaj):
         return True
     rc_cm, out_cm = git(
         ["-c", "user.name=Local Radar", "-c", "user.email=local-radar@users.noreply.github.com",
-         "commit", "-m", mesaj],
+         "commit", "--only", "-m", mesaj, "--"] + mevcutlar,
         cwd=DEPO_KLASORU,
     )
     if rc_cm != 0:
         log(f"   git commit başarısız oldu: {out_cm[:300]}")
         return False
-    rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=600)
+    rc, out = git(["push", "origin", f"HEAD:refs/heads/{dal}"], cwd=DEPO_KLASORU, zaman=600)
     if rc != 0:
-        git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-        rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=600)
-    if rc != 0:
-        log(f"   GitHub'a yüklenemedi: {out[:300]}")
+        log(f"   GitHub'a yüklenemedi; yerel commit korundu, elle kontrol edin: {out[:300]}")
         return False
     return True
 
@@ -514,7 +529,8 @@ def bekleyenleri_yukle(durum, kaydet=True):
         return True
     if not depo_hazirla():
         return False
-    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    if not depo_guncelle():
+        return False
     try:
         _ortak, _vc, _ = _depo_modulleri()
     except Exception as e:
@@ -768,7 +784,8 @@ def ilce_rehberlerini_duzelt():
         print("Gerçek ilçe ataması kullanılamıyor (shapely yüklü mü? 'pip install shapely').")
         return
     import ilce_ata
-    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    if not depo_guncelle():
+        return
     _capraz_hazirla()
     _ortak, _vc, _ = _depo_modulleri()
     hedef_klasor = os.path.join(g.KLASOR_CIKTILAR, "duzeltilmis")
@@ -818,7 +835,8 @@ def ilce_rehberlerini_duzelt():
     if input("\nBunlar GitHub JSON katmanına yüklensin mi? (e/h): ").strip().lower() not in ("e", "evet"):
         print("Yüklenmedi. Beğenmezsen hiçbir şey değişmedi.")
         return
-    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    if not depo_guncelle():
+        return
     il_bazli = {}
     tarih = time.strftime("%d.%m.%Y")
     for ad, (il, ilce, baslik, yeni_v) in uretilen.items():
@@ -871,7 +889,8 @@ def tum_illeri_birlestir():
     if not depo_hazirla():
         print("Depo hazırlanamadı.")
         return
-    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    if not depo_guncelle():
+        return
     _ortak, _vc, _ = _depo_modulleri()
     _SESSIZ["acik"] = True
     iller = sorted({il_bul(s) for s in tarama_klasorleri() if il_bul(s)}, key=lambda x: _nrm(x))
@@ -926,12 +945,14 @@ def analytics_ekle_hepsine():
     if not depo_hazirla():
         print("Depo hazırlanamadı.")
         return
-    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    if not depo_guncelle():
+        return
     klasor = os.path.join(DEPO_KLASORU, DEPO_ALT_KLASOR) if DEPO_ALT_KLASOR else DEPO_KLASORU
     etiket = ('<script async src="https://www.googletagmanager.com/gtag/js?id=' + GA_KODU + '"></script>'
               '<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}'
               "gtag('js',new Date());gtag('config','" + GA_KODU + "');</script>")
     eklenen = atlanan = 0
+    degisen = []
     for ad in sorted(os.listdir(klasor)):
         if not ad.lower().endswith(".html") or ad.lower() == "index.html":
             continue
@@ -945,20 +966,15 @@ def analytics_ekle_hepsine():
             h = h.replace("<head>", "<head>" + etiket, 1) if "<head>" in h else etiket + h
             with open(yol, "w", encoding="utf-8") as f:
                 f.write(h)
+            degisen.append(os.path.relpath(yol, DEPO_KLASORU))
             eklenen += 1
         except Exception as e:
             print(f"{ad}: atlandı ({e})")
     print(f"{eklenen} sayfaya kod eklendi, {atlanan} sayfada zaten vardı.")
     if not eklenen:
         return
-    git(["add", "-A"], cwd=DEPO_KLASORU)
-    git(["-c", "user.name=Local Radar", "-c", "user.email=local-radar@users.noreply.github.com",
-         "commit", "-m", "Analytics kodu eklendi"], cwd=DEPO_KLASORU)
-    rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=600)
-    if rc != 0:
-        git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
-        rc, out = git(["push"], cwd=DEPO_KLASORU, zaman=600)
-    print("GitHub'a yüklendi." if rc == 0 else f"Yükleme başarısız: {out[:300]}")
+    ok = _git_json_gonder(degisen, "Analytics kodu eklendi")
+    print("GitHub'a yüklendi." if ok else "Yükleme başarısız.")
 
 
 def en_iyi_ekle_hepsine():
@@ -966,7 +982,8 @@ def en_iyi_ekle_hepsine():
     if not depo_hazirla():
         print("Depo hazırlanamadı.")
         return
-    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    if not depo_guncelle():
+        return
     hedef_sablon = os.path.join(DEPO_KLASORU, "templates")
     os.makedirs(hedef_sablon, exist_ok=True)
     senkron = []
@@ -1037,7 +1054,8 @@ def populer_sayfalar_uret():
     if not depo_hazirla():
         print("Depo hazırlanamadı.")
         return
-    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    if not depo_guncelle():
+        return
     kaynak_sablon = os.path.join(g.SABLON_KLASORU, "populer.html")
     hedef_sablon = os.path.join(DEPO_KLASORU, "templates", "populer.html")
     os.makedirs(os.path.dirname(hedef_sablon), exist_ok=True)
@@ -1054,7 +1072,8 @@ def eksik_illeri_listele():
     if not depo_hazirla():
         print("Depo hazırlanamadı.")
         return
-    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    if not depo_guncelle():
+        return
     ilce_listesi_yol = os.path.join(DEPO_KLASORU, "data", "ilce_listesi.json")
     if os.path.isfile(ilce_listesi_yol):
         with open(ilce_listesi_yol, encoding="utf-8") as fh:
@@ -1284,7 +1303,10 @@ def github_giris_testi():
     print("GitHub giriş testi. Bir tarayıcı penceresi açılırsa GitHub hesabınla giriş yap.\n")
     if not depo_hazirla(etkilesim=True):
         return
-    rc, out = git(["push"], cwd=DEPO_KLASORU, etkilesim=True, zaman=300)
+    dal = _depo_dogrula()
+    if dal is None:
+        return
+    rc, out = git(["push", "--dry-run", "origin", f"HEAD:refs/heads/{dal}"], cwd=DEPO_KLASORU, etkilesim=True, zaman=300)
     print(out or "(çıktı yok)")
     print("\nBAŞARILI: giriş çalışıyor." if rc == 0 else "\nSORUN VAR: yukarıdaki mesajı bana gönder.")
 
@@ -1336,7 +1358,8 @@ def ilce_ata_raporu():
     if not depo_hazirla():
         print("Depo hazırlanamadı.")
         return
-    git(["pull", "--rebase", "--autostash"], cwd=DEPO_KLASORU)
+    if not depo_guncelle():
+        return
     klasor = os.path.join(DEPO_KLASORU, DEPO_ALT_KLASOR) if DEPO_ALT_KLASOR else DEPO_KLASORU
     try:
         ilce_ata.rapor(klasor, IL_ILCE, _ilce_dosya_haritasi(merkez=True), cikti_klasoru=KLASOR)
@@ -1370,6 +1393,15 @@ def _gece_calistir_guvenli():
 
 
 def main():
+    if "--yayin-hedefi" in sys.argv:
+        print(f"Yayın deposu: {GITHUB_DEPO or '(ayarlanmamış)'}")
+        print(f"Yerel yayın klasörü: {DEPO_KLASORU}")
+        print(f"Site adresi: {SITE_ADRESI or '(ayarlanmamış)'}")
+        dal = _depo_dogrula()
+        if dal is None:
+            raise SystemExit(1)
+        print(f"Yayın dalı: {dal} (origin); yerel hedef kontrolü başarılı. Yükleme yapılmadı.")
+        return
     # Kısayol/zamanlanmış görev parametreleri: tek seferlik çalışır
     if "--baslat" in sys.argv:
         _gece_calistir_guvenli()
