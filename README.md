@@ -44,7 +44,7 @@ playwright install chromium
 python local_radar_gui.py
 ```
 
-Windows’ta kurulumdan sonra `run.bat` dosyasına çift tıklayarak da açabilirsiniz. Modülleri başka Python betiklerinden kullanacaksanız isteğe bağlı olarak `pip install -e .` çalıştırabilirsiniz.
+Windows’ta bağımlılıkları kurduktan sonra **`local_radar_window.pyw`** dosyasına çift tıklayarak arayüzü CMD açmadan çalıştırabilirsiniz. `.pyw` dosyası Python ile ilişkilendirilmiş olmalıdır (Windows Python kurulumunda `pythonw.exe`). Hata ayrıntıları `output/launcher.log` dosyasına yazılır. İlk kurulum veya tanılama için `run.bat` kullanılabilir; bu dosya konsol açar. Gece Taraması’nın konsolu değişmez. Modülleri başka Python betiklerinden kullanacaksanız isteğe bağlı olarak `pip install -e .` çalıştırabilirsiniz.
 
 İl ve ilçe seçin, tarama modunu belirleyin ve **Başlat**’a tıklayın:
 
@@ -124,7 +124,7 @@ Yeni bir arayüz dili eklemek için `local_radar_gui.py` içindeki `METINLER` s�
 
 | Dosya veya klasör | Görevi |
 | --- | --- |
-| `local_radar_gui.py`, `run.bat` | Masaüstü arayüzü ve Windows başlatıcısı |
+| `local_radar_gui.py`, `local_radar_window.pyw`, `run.bat` | Masaüstü arayüzü, konsolsuz Windows başlatıcı ve tanılama |
 | `local_radar/scraper.py`, `local_radar/pipeline.py` | Tarama, filtreleme ve çıktı süreci |
 | `local_radar/geo.py`, `ilce_ata.py` | Koordinatlar, tarama ızgarası ve ilçe eşleştirmesi |
 | `local_radar/storage.py`, `local_radar/render.py`, `templates/` | Yerel veri havuzu, dosya çıktıları ve rehber şablonları |
@@ -315,7 +315,7 @@ python local_radar_gui.py
 
 ### Quick Launch (Windows)
 
-Double-click **`run.bat`** to launch the GUI without opening a terminal.
+After installing dependencies on Windows, double-click **`local_radar_window.pyw`** to launch the GUI without a CMD window. The `.pyw` file must be associated with Python (`pythonw.exe`). Startup errors are logged in `output/launcher.log`. Use `run.bat` for setup or diagnostics; it opens a console. Night scanning retains its console.
 
 ### First Scan
 
@@ -354,7 +354,8 @@ local-radar/
 ├── test_local_radar.py      Automated test suite
 ├── pyproject.toml           Python package configuration
 ├── requirements.txt         Python dependencies
-├── run.bat                  Windows quick launcher
+├── local_radar_window.pyw    Console-free Windows GUI launcher
+├── run.bat                  Windows setup and diagnostic launcher
 ├── screenshot-gui-v2.0.0.png       GUI screenshot
 ├── LICENSE                  MIT License
 └── .gitignore               Excludes personal settings, pools, caches, and outputs
