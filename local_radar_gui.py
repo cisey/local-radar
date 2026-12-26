@@ -577,6 +577,9 @@ class Pencere:
         self.havuz_sifirla.pack(side="left")
         self.konaklama_btn = ttk.Button(aksiyon_bar, text=t("konaklama_denetim"), command=self.konaklama_denetim_penceresi)
         self.konaklama_btn.pack(side="right")
+        ttk.Button(ana, text="Konaklama planı" if _aktif_dil == "tr" else "Lodging plan",
+                   command=self.konaklama_plan_penceresi).grid(row=7, column=0, sticky="e", pady=(0, 4))
+
 
         cikti_kart = ttk.LabelFrame(ana, text=f"  {t('cikti_grup')}  ", padding=(12, 8))
         cikti_kart.grid(row=5, column=0, sticky="ew", pady=(0, 8))
@@ -1340,6 +1343,10 @@ class Pencere:
                 except Exception:
                     pass
         self.yaz("Havuz sıfırlandı: " + (", ".join(silinen) if silinen else "(zaten boştu)"))
+
+    def konaklama_plan_penceresi(self):
+        from local_radar.konaklama_queue_ui import Planner
+        Planner(self.kok)
 
     def konaklama_denetim_penceresi(self):
         try:

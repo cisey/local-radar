@@ -444,3 +444,24 @@ MIT License — see the [LICENSE](LICENSE) file for details.
 Made with ❤️ for travelers and foodies.
 
 [↑ Back to language selection](#-local-radar)
+
+### Konaklama planı (çevrimdışı)
+
+Masaüstündeki **Konaklama planı** düğmesi bütün tarama akışlarından ayrı çalışır.
+Yerel bir CSV seçilebilir: \`Il,Ilce,Tesis_Turu,Eslesmeyen_Aday\` başlıklı ilçe öncelik listesi
+veya \`TGA_Satir,Sehir,Ilce,TesisTur\` alanlarını içeren aday listesi.
+İkinci biçim, dosyadaki tüm adayları sayar; eşleşme durumunu doğrulamaz.
+Yinelenen kaynak satırları ve bozuk dosyalar reddedilir. İl/ilçe/tür bazında gruplanır;
+yurt ve hassas tesis türleri kapsam dışıdır, bilinmeyen türler manuel incelemeye ayrılır.
+Aday sayısı, doğrulanmış tesis sayısı değildir.
+
+İl/ilçe/tür/durum filtreleri ve Bekliyor/İnceleniyor/İncelendi/Atlandı durumları
+vardır. Durum yalnız plan grubuna aittir, tesis doğrulaması veya rota uygunluğu değildir.
+Yeni dosya içe alınırken önceki planın değiştirilmesi için onay gerekir; aynı grupta
+aday sayısı değişmediyse grup durumu korunur. Kaynak satırlarının aynı olduğunu garanti etmez.
+Yalnız il/ilçe/tür/sayı/durum, Git tarafından yok sayılan
+\`output/konaklama-plan/queue.json\` dosyasına kaydedilir. Tesis adı, kimlik, belge,
+adres, koordinat, puan veya URL kopyalanmaz. Dosya otomatik olarak gönderilmez ya da yayınlanmaz.
+**Arama metnini kopyala** yalnız genel il/ilçe/tür ifadesini panoya alır; kullanıcı
+isterse kendisi tarayıcıya yapıştırabilir. Kurumsal ve belirsiz kategorilerde bu seçenek metin üretmez.
+Uygulama tarayıcı açmaz, ağ isteği veya toplu tarama yapmaz.
