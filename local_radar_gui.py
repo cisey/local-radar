@@ -1,5 +1,5 @@
 """
-Local Radar - Modern GUI (v2.0.0)
+Local Radar - Modern GUI (v2.0.1)
 Double-click to launch. No terminal needed.
 Must be in the SAME folder as local_radar_core.py.
 """
@@ -14,7 +14,7 @@ from tkinter import ttk, messagebox, simpledialog
 # ═══════════════════════════════════════════════════════════
 METINLER = {
     "tr": {
-        "baslik": "📡 Local Radar · v2.0.0",
+        "baslik": "📡 Local Radar · v2.0.1",
         "alt_baslik": "Google Haritalar tarama, puanlama ve interaktif rehber oluşturucu",
         "dil": "Dil:",
         "konum_grup": "📍 Konum ve Filtre Ayarları",
@@ -77,7 +77,7 @@ METINLER = {
         "konaklama_hata": "Konaklama denetimi hatası",
     },
     "en": {
-        "baslik": "📡 Local Radar · v2.0.0",
+        "baslik": "📡 Local Radar · v2.0.1",
         "alt_baslik": "Google Maps scanner, scorer and interactive guide builder",
         "dil": "Language:",
         "konum_grup": "📍 Location & Filter Settings",
