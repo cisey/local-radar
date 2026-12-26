@@ -364,8 +364,14 @@ class KonaklamaDenetimTest(unittest.TestCase):
             self.assertEqual(by_id["osm:node:7"]["bucket"], kd.BUCKET_YURT)
             self.assertEqual(by_id["osm:node:7"]["priority"], "P2")
             self.assertIsNone(by_id["osm:node:7"]["google_maps_url"])
-            self.assertEqual(by_id["osm:node:8"]["bucket"], kd.BUCKET_OUT)
-            self.assertEqual(by_id["osm:node:9"]["bucket"], kd.BUCKET_OUT)
+            self.assertEqual(by_id["osm:node:8"]["bucket"], kd.BUCKET_NORMAL)
+            self.assertNotIn("out_of_scope_type", by_id["osm:node:8"]["issue_codes"])
+            self.assertTrue(by_id["osm:node:8"]["google_maps_allowed"])
+            self.assertTrue(by_id["osm:node:8"]["google_maps_url"].startswith(
+                "https://www.google.com/maps/search/"))
+            self.assertEqual(by_id["osm:node:9"]["bucket"], kd.BUCKET_NORMAL)
+            self.assertNotIn("out_of_scope_type", by_id["osm:node:9"]["issue_codes"])
+            self.assertTrue(by_id["osm:node:9"]["google_maps_allowed"])
             self.assertEqual(by_id["osm:node:10"]["bucket"], kd.BUCKET_OUT)
             self.assertIn("review_not_lodging", by_id["osm:node:10"]["issue_codes"])
             self.assertEqual(by_id["osm:node:10"]["review_status"], "not_lodging")
@@ -378,22 +384,75 @@ class KonaklamaDenetimTest(unittest.TestCase):
             self.assertEqual(by_id["osm:node:14"]["bucket"], kd.BUCKET_YURT)
             self.assertIn("yurt_scope", by_id["osm:node:14"]["issue_codes"])
             self.assertIsNone(by_id["osm:node:14"]["google_maps_url"])
-            self.assertEqual(report["summary"]["google_maps_links"], 0)
+            self.assertEqual(report["summary"]["google_maps_links"], 2)
             self.assertEqual(report["summary"]["route_eligible"], 0)
+            for rec in report["records"]:
+                self.assertFalse(rec["route_eligible"])
+                self.assertFalse(rec["active_verified"])
+                self.assertFalse(rec["lodging_entry_verified"])
 
-    def test_yurt_quality_type_ve_kapsam_disi(self):
+    def test_yurt_kamp_karavan_ogretmenevi_ve_misafirhane_ayrimi(self):
         recs = [
             _rec(1, name="Kalite Yurdu", typ="otel"),
-            _rec(2, name="Öğretmenevi", typ="ogretmenevi"),
-            _rec(3, name="Misafirhane", typ="misafirhane"),
+            _rec(2, name="Kandıra Öğretmenevi", typ="ogretmenevi"),
+            _rec(3, name="NEW ADA KONUK EVİ", typ="misafirhane"),
+            _rec(4, name="Kocaeli Üniversitesi Konuk Evi", typ="misafirhane"),
+            _rec(5, name="TÜVASAŞ Misafirhanesi", typ="misafirhane"),
+            _rec(6, name="Kamp Alanı", typ="kamp"),
+            _rec(7, name="Karavan Parkı", typ="karavan"),
+            _rec(8, name="Kalite Şüpheli Kamp", typ="kamp"),
+            _rec(9, name="Yinelenen Karavan", typ="karavan"),
+            _rec(10, name="Polis Evi", typ="polisevi"),
+            _rec(11, name="Sınır Kampı", typ="kamp", district=None,
+                 district_assignment={"status": "boundary_review",
+                                      "boundary_distance_m": 15.0,
+                                      "osm_declared_district": None,
+                                      "conflict": False}),
         ]
+        qi_41 = {
+            "osm:node:1": {"type": "yurt"},
+            "osm:node:8": {"flags": ["camp_point_hint"]},
+            "osm:node:9": {"duplicate_reasons": ["same_name_district"]},
+        }
         with tempfile.TemporaryDirectory() as tmp:
-            report = _audit(tmp, recs, [], qi_41={"osm:node:1": {"type": "yurt"}})
+            report = _audit(tmp, recs, [], qi_41=qi_41)
             by_id = {r["id"]: r for r in report["records"]}
             self.assertEqual(by_id["osm:node:1"]["bucket"], kd.BUCKET_YURT)
             self.assertEqual(by_id["osm:node:1"]["quality_type"], "yurt")
-            self.assertEqual(by_id["osm:node:2"]["bucket"], kd.BUCKET_OUT)
-            self.assertEqual(by_id["osm:node:3"]["bucket"], kd.BUCKET_OUT)
+            self.assertIsNone(by_id["osm:node:1"]["google_maps_url"])
+            self.assertEqual(by_id["osm:node:2"]["bucket"], kd.BUCKET_REVIEW)
+            self.assertIn("institutional_facility", by_id["osm:node:2"]["issue_codes"])
+            self.assertIsNone(by_id["osm:node:2"]["google_maps_url"])
+            self.assertEqual(by_id["osm:node:3"]["bucket"], kd.BUCKET_NORMAL)
+            self.assertNotIn("institutional_facility", by_id["osm:node:3"]["issue_codes"])
+            self.assertTrue(by_id["osm:node:3"]["google_maps_allowed"])
+            for rid in ("osm:node:4", "osm:node:5"):
+                self.assertEqual(by_id[rid]["bucket"], kd.BUCKET_REVIEW, rid)
+                self.assertIn("institutional_facility", by_id[rid]["issue_codes"], rid)
+                self.assertNotIn("out_of_scope_type", by_id[rid]["issue_codes"], rid)
+                self.assertIsNone(by_id[rid]["google_maps_url"], rid)
+            self.assertEqual(by_id["osm:node:6"]["bucket"], kd.BUCKET_NORMAL)
+            self.assertTrue(by_id["osm:node:6"]["google_maps_allowed"])
+            self.assertEqual(by_id["osm:node:7"]["bucket"], kd.BUCKET_NORMAL)
+            self.assertTrue(by_id["osm:node:7"]["google_maps_allowed"])
+            self.assertEqual(by_id["osm:node:8"]["bucket"], kd.BUCKET_REVIEW)
+            self.assertIn("flag_camp_point_hint", by_id["osm:node:8"]["issue_codes"])
+            self.assertIsNone(by_id["osm:node:8"]["google_maps_url"])
+            self.assertEqual(by_id["osm:node:9"]["bucket"], kd.BUCKET_REVIEW)
+            self.assertIn("duplicate_reasons", by_id["osm:node:9"]["issue_codes"])
+            self.assertIsNone(by_id["osm:node:9"]["google_maps_url"])
+            self.assertEqual(by_id["osm:node:10"]["bucket"], kd.BUCKET_OUT)
+            self.assertIn("sensitive_facility", by_id["osm:node:10"]["issue_codes"])
+            self.assertIsNone(by_id["osm:node:10"]["google_maps_url"])
+            self.assertEqual(by_id["osm:node:11"]["bucket"], kd.BUCKET_REVIEW)
+            self.assertIn("district_boundary_review", by_id["osm:node:11"]["issue_codes"])
+            self.assertIsNone(by_id["osm:node:11"]["google_maps_url"])
+            self.assertEqual(report["summary"]["google_maps_links"], 3)
+            self.assertEqual(report["summary"]["route_eligible"], 0)
+            for rec in report["records"]:
+                self.assertFalse(rec["route_eligible"])
+                self.assertFalse(rec["active_verified"])
+                self.assertFalse(rec["lodging_entry_verified"])
 
     def test_isim_ilce_celiskisi_ve_sinir_durumlari(self):
         recs = [

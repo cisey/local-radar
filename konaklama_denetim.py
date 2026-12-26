@@ -49,14 +49,20 @@ PRIORITY_ORDER = {p: i for i, p in enumerate(PRIORITIES)}
 PRIORITY_LABELS = {"P1": "P1 Yüksek", "P2": "P2 Orta", "P3": "P3 Düşük"}
 
 OUT_OF_SCOPE_TYPES = {
-    "kamp", "kamp_yeri", "camp", "camping",
-    "karavan", "karavan_parki", "caravan",
-    "polisevi", "ogretmenevi", "misafirhane",
+    "polisevi",
 }
 SENSITIVE_TYPES = {"polisevi", "askeri", "jandarma", "karakol"}
 SENSITIVE_PHRASES = (
     "polisevi", "polis evi", "askeri", "askeriye", "jandarma", "karakol",
     "emniyet mudurlugu", "ordu evi", "subay lojmani", "kolluk",
+)
+INSTITUTIONAL_TYPES = {"ogretmenevi"}
+PUBLIC_INSTITUTION_PHRASES = (
+    "universite", "universitesi", "belediye", "belediyesi", "bakanlik",
+    "bakanligi", "milli egitim", "meb", "valilik", "valiligi", "kaymakamlik",
+    "kamu", "devlet", "mudurluk", "mudurlugu", "baskanlik", "baskanligi",
+    "hastane", "hastanesi", "fakulte", "fakultesi", "kampus", "kyk",
+    "tuvasas", "tcdd", "dsi", "karayollari", "vakif", "vakfi",
 )
 YURT_PHRASES = (
     "yurt", "ogrenci yurdu", "ogrenci yurtlari", "kiz yurdu", "erkek yurdu",
@@ -81,6 +87,7 @@ ISSUE_META = {
     "missing_website": ("P3", "Kurumsal site eksik (bilinmiyor)"),
     "missing_address": ("P3", "Adres eksik (bilinmiyor)"),
     "sensitive_facility": ("P1", "Polis/askeri veya kısıtlı tesis olabilir"),
+    "institutional_facility": ("P2", "Kamu kurumu/öğretmenevi veya kamu misafirhanesi olabilir; erişim belirsiz"),
     "review_not_lodging": ("P1", "İnceleme kaydı: konaklama değil"),
     "favorite_retired": ("P1", "Favori kaydından çıkarılmış"),
     "yurt_scope": ("P3", "Öğrenci yurdu ayrı kapsamda"),
@@ -514,6 +521,11 @@ def _audit_one(code, rec, quality_entry, review_entry, retired_ids, provinces):
                any(_has_phrase(name_norm, p) for p in YURT_PHRASES))
     sensitive = (type_norm in SENSITIVE_TYPES or
                  any(_has_phrase(name_norm, p) for p in SENSITIVE_PHRASES))
+    is_institutional = (
+        type_norm in INSTITUTIONAL_TYPES or
+        (type_norm in {"misafirhane", "konuk_evi"} and
+         any(_has_phrase(name_norm, p) for p in PUBLIC_INSTITUTION_PHRASES))
+    )
     is_out_type = type_norm in OUT_OF_SCOPE_TYPES
     review_status = None
     review_note = None
@@ -529,6 +541,8 @@ def _audit_one(code, rec, quality_entry, review_entry, retired_ids, provinces):
         _add_issue(issues, seen_codes, "out_of_scope_type", detail=rec_type)
     if sensitive:
         _add_issue(issues, seen_codes, "sensitive_facility", detail=rec_type)
+    if is_institutional:
+        _add_issue(issues, seen_codes, "institutional_facility", detail=rec_type)
     if review_entry:
         if is_reviewed_not_lodging:
             _add_issue(issues, seen_codes, "review_not_lodging", detail=review_status)
@@ -616,7 +630,8 @@ def _audit_one(code, rec, quality_entry, review_entry, retired_ids, provinces):
         district is None or assignment.get("conflict") is True or
         assignment.get("status") == "boundary_review" or
         (osm_declared and osm_declared != district) or
-        name_district_conflict or sensitive or (has_website and not safe_website)
+        name_district_conflict or sensitive or is_institutional or
+        (has_website and not safe_website)
     )
     if is_yurt:
         bucket = BUCKET_YURT
