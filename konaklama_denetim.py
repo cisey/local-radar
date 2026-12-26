@@ -20,11 +20,12 @@ import unicodedata
 from urllib.parse import quote_plus, urlsplit
 
 SURUM = "1.0.0"
-SNAPSHOT_REVISION = "526637c9b9588c776ca1e17ea375e0ef90f28aa8"
+SNAPSHOT_REVISION = "unknown_unverified"
+SOURCE_PROVENANCE = "user_selected_unverified"
 LICENSE = "ODbL-1.0"
 ATTRIBUTION = (
     "© OpenStreetMap katkıcıları (ODbL 1.0) — Konaklama Atlası anlık görüntüsü "
-    + SNAPSHOT_REVISION
+    + SNAPSHOT_REVISION + " (kaynak beyanı; revizyon doğrulanmadı)"
 )
 DEFAULT_INPUT_REL = os.path.join("output", "konaklama-pilot-input", "data")
 DEFAULT_OUTPUT_REL = os.path.join("output", "konaklama-denetim")
@@ -146,7 +147,7 @@ def osm_url_for_id(record_id):
 
 
 def guvenli_url(url):
-    """Yalnızca herkese açık http/https adreslerini kabul eder; istek atmaz."""
+    """HTTP(S) adres biçimini denetler; DNS, yönlendirme ve erişim doğrulamaz."""
     if not isinstance(url, str):
         return False
     u = url.strip()
@@ -168,19 +169,28 @@ def guvenli_url(url):
     if not host:
         return False
     host_l = host.lower()
-    if host_l == "localhost" or host_l.endswith(".localhost"):
-        return False
     if host_l.startswith(".") or host_l.endswith(".") or ".." in host_l:
         return False
     try:
         ip = ipaddress.ip_address(host_l)
-        if (ip.is_private or ip.is_loopback or ip.is_link_local or
-                ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+        if not ip.is_global or ip.is_multicast or ip.is_reserved:
             return False
     except ValueError:
-        if "." not in host_l:
+        # Browser URL parsers can accept noncanonical numeric IPv4 representations.
+        # A numeric/hex last label is not permitted as a DNS fallback.
+        try:
+            ascii_host = host_l.encode("idna").decode("ascii")
+        except UnicodeError:
             return False
-        if host_l.startswith("-") or host_l.endswith("-"):
+        labels = ascii_host.split(".")
+        if (len(labels) < 2 or len(ascii_host) > 253
+                or any(not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                       for label in labels)
+                or re.fullmatch(r"(?:[0-9]+|0x[0-9a-f]+)", labels[-1])):
+            return False
+        blocked = ("localhost", "local", "localdomain", "internal", "home.arpa",
+                   "lan", "intranet", "corp", "home", "test", "invalid", "example", "onion")
+        if any(ascii_host == suffix or ascii_host.endswith("." + suffix) for suffix in blocked):
             return False
     try:
         port = parts.port
@@ -517,16 +527,19 @@ def _audit_one(code, rec, quality_entry, review_entry, retired_ids, provinces):
     flags = sorted(set((quality_entry or {}).get("flags", []) or []))
     name_norm = _norm_text(name or "")
 
-    is_yurt = (type_norm in {"yurt", "ogrenci_yurdu"} or qi_type_norm == "yurt" or
+    types = {type_norm, qi_type_norm} - {None}
+    is_yurt = (bool(types & {"yurt", "ogrenci_yurdu"}) or
                any(_has_phrase(name_norm, p) for p in YURT_PHRASES))
-    sensitive = (type_norm in SENSITIVE_TYPES or
+    sensitive = (bool(types & SENSITIVE_TYPES) or
+                 any(_has_phrase(_norm_text(t), p) for t in types for p in SENSITIVE_PHRASES) or
                  any(_has_phrase(name_norm, p) for p in SENSITIVE_PHRASES))
     is_institutional = (
-        type_norm in INSTITUTIONAL_TYPES or
-        (type_norm in {"misafirhane", "konuk_evi"} and
+        bool(types & INSTITUTIONAL_TYPES) or
+        any(_has_phrase(_norm_text(t), p) for t in types for p in ("ogretmenevi", "ogretmen evi", "kamu misafirhanesi", "kamu konuk evi")) or
+        (bool(types & {"misafirhane", "konuk_evi", "konukevi"}) and
          any(_has_phrase(name_norm, p) for p in PUBLIC_INSTITUTION_PHRASES))
     )
-    is_out_type = type_norm in OUT_OF_SCOPE_TYPES
+    is_out_type = bool(types & OUT_OF_SCOPE_TYPES)
     review_status = None
     review_note = None
     is_reviewed_not_lodging = False
@@ -633,10 +646,10 @@ def _audit_one(code, rec, quality_entry, review_entry, retired_ids, provinces):
         name_district_conflict or sensitive or is_institutional or
         (has_website and not safe_website)
     )
-    if is_yurt:
-        bucket = BUCKET_YURT
-    elif is_out_type or sensitive or is_reviewed_not_lodging:
+    if is_out_type or sensitive or is_reviewed_not_lodging:
         bucket = BUCKET_OUT
+    elif is_yurt:
+        bucket = BUCKET_YURT
     elif review_needed:
         bucket = BUCKET_REVIEW
     else:
@@ -646,9 +659,12 @@ def _audit_one(code, rec, quality_entry, review_entry, retired_ids, provinces):
                    key=lambda x: PRIORITY_ORDER[x], default="P3")
 
     google_url = _google_maps_url(rec) if bucket == BUCKET_NORMAL else None
-    osm_url = osm_url_for_id(rec["id"])
+    osm_url = osm_url_for_id(rec["id"]) if not (sensitive or is_out_type) else None
+    if sensitive or is_out_type:
+        safe_website = None
+        website_status = "withheld_scope"
     raw_review_source = review_entry.get("source_url") if review_entry else None
-    review_source = _safe_url_value(raw_review_source) if raw_review_source else None
+    review_source = _safe_url_value(raw_review_source) if raw_review_source and not (sensitive or is_out_type) else None
 
     return {
         "id": rec["id"],
@@ -691,6 +707,8 @@ def _audit_one(code, rec, quality_entry, review_entry, retired_ids, provinces):
         "license": LICENSE,
         "attribution": ATTRIBUTION,
         "source_revision": SNAPSHOT_REVISION,
+        "source_provenance": SOURCE_PROVENANCE,
+        "source_revision_verified": False,
     }
 
 
@@ -752,6 +770,8 @@ def audit_records(inputs):
         "mode": "offline_dry_run",
         "version": SURUM,
         "source_revision": SNAPSHOT_REVISION,
+        "source_provenance": SOURCE_PROVENANCE,
+        "source_revision_verified": False,
         "license": LICENSE,
         "attribution": ATTRIBUTION,
         "route_eligible": False,
@@ -853,7 +873,8 @@ def _ozet_md(report):
         "",
         f"- Üretim zamanı: {report['generated_at']}",
         f"- Mod: `{report['mode']}` (ağ isteği yok, yayın yok)",
-        f"- Kaynak revizyonu: `{SNAPSHOT_REVISION}`",
+        f"- Kaynak revizyonu: `{SNAPSHOT_REVISION}` (girdi kaynağı bağımsız doğrulanmadı)",
+        "- Dosya SHA-256 değerleri içerik bütünlüğü içindir; bağımsız yayın revizyonu kanıtı değildir.",
         f"- Lisans/atıf: {ATTRIBUTION}",
         "- `route_eligible`: tüm kayıtlarda `false` (aktiflik/konaklama girişi doğrulanmadı)",
         "- Eksik değerler bilinmiyor kabul edilir; otomatik silme, birleştirme veya doğrulama yoktur.",
@@ -997,6 +1018,8 @@ def main(argv=None):
         print(json.dumps({
             "report_dir": shown_dir,
             "source_revision": SNAPSHOT_REVISION,
+            "source_provenance": SOURCE_PROVENANCE,
+            "source_revision_verified": False,
             "license": LICENSE,
             "summary": summary,
         }, ensure_ascii=False, indent=2))

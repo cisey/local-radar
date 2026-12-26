@@ -71,7 +71,7 @@ METINLER = {
         "konaklama_kolon_sorun": "Sorunlar",
         "konaklama_secim": "İncelemek için bir tesis seçin.",
         "konaklama_osm_ac": "OpenStreetMap'te aç",
-        "konaklama_site_ac": "İzinli siteyi aç",
+        "konaklama_site_ac": "Siteyi aç (biçim kontrolü)",
         "konaklama_google_ac": "Google Haritalar'da aç",
         "konaklama_google_yok": "Bu kayıt için Google Haritalar bağlantısı yok (istisna/inceleme/kapsam dışı).",
         "konaklama_hata": "Konaklama denetimi hatası",
@@ -134,7 +134,7 @@ METINLER = {
         "konaklama_kolon_sorun": "Issues",
         "konaklama_secim": "Select a facility to review.",
         "konaklama_osm_ac": "Open in OpenStreetMap",
-        "konaklama_site_ac": "Open allowed website",
+        "konaklama_site_ac": "Open site (syntax check)",
         "konaklama_google_ac": "Open in Google Maps",
         "konaklama_google_yok": "No Google Maps link for this record (exception/review/out of scope).",
         "konaklama_hata": "Lodging audit error",
@@ -575,7 +575,9 @@ class Pencere:
         self.manuel_btn.pack(side="left", padx=(0, 8))
         self.havuz_sifirla = ttk.Button(aksiyon_bar, text=t("havuz_sifirla"), command=self.havuz_temizle)
         self.havuz_sifirla.pack(side="left")
-        self.konaklama_btn = ttk.Button(aksiyon_bar, text=t("konaklama_denetim"), command=self.konaklama_denetim_penceresi)
+        self.konaklama_bar = ttk.Frame(ana)
+        self.konaklama_bar.grid(row=9, column=0, sticky="ew", pady=(6, 0))
+        self.konaklama_btn = ttk.Button(self.konaklama_bar, text=t("konaklama_denetim"), command=self.konaklama_denetim_penceresi)
         self.konaklama_btn.pack(side="right")
 
         cikti_kart = ttk.LabelFrame(ana, text=f"  {t('cikti_grup')}  ", padding=(12, 8))

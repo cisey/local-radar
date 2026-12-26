@@ -484,6 +484,40 @@ class KonaklamaDenetimTest(unittest.TestCase):
             self.assertIn("district_conflict", by_id["osm:node:4"]["issue_codes"])
             self.assertIsNone(by_id["osm:node:4"]["google_maps_url"])
 
+    def test_quality_type_fail_closed_and_provenance_unverified(self):
+        recs = [_rec(101, name="Test Otel", typ="otel"),
+                _rec(102, name="Test Konuk Evi", typ="otel"),
+                _rec(103, name="Test Pansiyon", typ="otel")]
+        quality = {"osm:node:101": {"type": "polisevi"},
+                   "osm:node:102": {"type": "ogretmenevi"},
+                   "osm:node:103": {"type": "yurt"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            report = _audit(tmp, recs, [], qi_41=quality)
+            self.assertEqual(report["source_revision"], "unknown_unverified")
+            self.assertFalse(report["source_revision_verified"])
+            self.assertEqual(report["source_provenance"], "user_selected_unverified")
+            by_id = {r["id"]: r for r in report["records"]}
+            for num, bucket, issue in [(101, kd.BUCKET_OUT, "sensitive_facility"),
+                                       (102, kd.BUCKET_REVIEW, "institutional_facility"),
+                                       (103, kd.BUCKET_YURT, "yurt_scope")]:
+                rec = by_id[f"osm:node:{num}"]
+                self.assertEqual(rec["bucket"], bucket)
+                self.assertIn(issue, rec["issue_codes"])
+                self.assertIsNone(rec["google_maps_url"])
+                self.assertFalse(rec["source_revision_verified"])
+            self.assertIsNone(by_id["osm:node:101"]["website_url"])
+            self.assertIsNone(by_id["osm:node:101"]["osm_url"])
+
+    def test_noncanonical_ip_and_local_dns_rejected(self):
+        for host in ("127.1", "0177.0.0.1", "0x7f.0.0.1", "127.0.0.1",
+                     "2130706433", "test.local", "device.home.arpa", "corp.internal",
+                     "test.invalid", "test.test", "foo.123", "foo_bar.com",
+                     "100.64.0.1", "[::ffff:127.0.0.1]", "169.254.169.254"):
+            self.assertFalse(kd.guvenli_url(f"https://{host}/"), host)
+        self.assertTrue(kd.guvenli_url("https://example.com/"))
+        self.assertTrue(kd.guvenli_url("https://8.8.8.8/"))
+        self.assertTrue(kd.guvenli_url("https://[2606:4700:4700::1111]/"))
+
     def test_normal_google_ve_web_sitesi_guvenligi(self):
         recs = [
             _rec(1, name="Güvenli Otel", typ="otel", district="İzmit",
