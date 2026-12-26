@@ -71,6 +71,28 @@ class QueueTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             q.read_csv(self.csv)
 
+    def test_canonical_location_rejects_unknown_person_and_wrong_province(self):
+        for il, ilce in (("Test Kişi", "İzmit"), ("Kocaeli", "Test Kişi"), ("Kocaeli", "Sapanca")):
+            self.write(["Il", "Ilce", "Tesis_Turu", "Eslesmeyen_Aday", "Arama_Onerisi", "Durum"],
+                       [[il, ilce, "Otel", 1, "", ""]])
+            with self.assertRaises(ValueError):
+                q.read_csv(self.csv)
+        self.write(["Il", "Ilce", "Tesis_Turu", "Eslesmeyen_Aday", "Arama_Onerisi", "Durum"],
+                   [["KOCAELI", "izmit", "Otel", 1, "", ""]])
+        rows, _ = q.read_csv(self.csv)
+        self.assertEqual((rows[0]["il"], rows[0]["ilce"]), ("Kocaeli", "İzmit"))
+        rows[0]["ilce"] = "Test Kişi"
+        with self.assertRaises(ValueError):
+            q.save(rows, self.state)
+
+    def test_camp_area_priority_alias(self):
+        self.write(["Il", "Ilce", "Tesis_Turu", "Eslesmeyen_Aday", "Arama_Onerisi", "Durum"],
+                   [["Kocaeli", "Kandıra", "kamp alanı", 16, "", ""]])
+        rows, excluded = q.read_csv(self.csv)
+        self.assertEqual(excluded, 0)
+        self.assertEqual(rows[0]["tur"], "Kamp / karavan")
+        self.assertEqual(rows[0]["adet"], 16)
+
     def test_unknown_and_institutional_review(self):
         self.assertEqual(q.category("ÖĞRETMENEVİ"), "Öğretmenevi")
         self.assertEqual(q.category("TATİL KÖYÜ"), "Tatil köyü")

@@ -8,6 +8,7 @@ import re
 import tempfile
 import unicodedata
 from pathlib import Path
+from .locations import IL_ILCE
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_COUNT = 100000
@@ -29,7 +30,7 @@ def category(value):
         "otel": "Otel", "hotel": "Otel", "butik otel": "Butik otel", "motel": "Motel",
         "apart": "Apart", "apart otel": "Apart", "apart hotel": "Apart",
         "pansiyon": "Pansiyon", "hostel": "Hostel", "tatil koyu": "Tatil köyü",
-        "bungalov": "Bungalov", "dag evi": "Dağ evi", "kamp": "Kamp / karavan",
+        "bungalov": "Bungalov", "dag evi": "Dağ evi", "kamp": "Kamp / karavan", "kamp alani": "Kamp / karavan",
         "kamping": "Kamp / karavan", "karavan": "Kamp / karavan",
         "misafirhane": "Misafirhane", "konukevi": "Misafirhane",
         "ogretmenevi": "Öğretmenevi", "ogretmen evi": "Öğretmenevi",
@@ -41,6 +42,17 @@ def location(value):
     if not value or len(value) > 80 or any(not(c.isalpha() or c in " -'") for c in value):
         raise ValueError("Geçersiz il veya ilçe.")
     return value
+
+def canonical_location(il, ilce):
+    provinces = {fold(name): name for name in IL_ILCE}
+    province = provinces.get(fold(location(il)))
+    if province is None:
+        raise ValueError("İl, Local Radar il listesinde bulunamadı.")
+    districts = {fold(name.strip()): name.strip() for name in IL_ILCE[province].split(",")}
+    district = districts.get(fold(location(ilce)))
+    if district is None:
+        raise ValueError("İlçe, seçilen ilin Local Radar ilçe listesinde bulunamadı.")
+    return province, district
 
 def key(row):
     return (fold(row["il"]), fold(row["ilce"]), row["tur"])
@@ -63,8 +75,7 @@ def read_csv(path):
         for index, row in enumerate(reader, 1):
             if index > MAX_COUNT or None in row or any(v is None for v in row.values()):
                 raise ValueError("CSV yapısı veya kayıt sınırı geçersiz.")
-            il = location(row["Il"])
-            ilce = location(row["Ilce"])
+            il, ilce = canonical_location(row["Il"], row["Ilce"])
             raw_type = row["Tesis_Turu"]
             if not raw_type.strip() or len(raw_type) > 160:
                 raise ValueError("Geçersiz tesis türü.")
@@ -95,7 +106,7 @@ def validate(rows):
     seen = set()
     for r in rows:
         if (not isinstance(r, dict) or set(r) != {"il", "ilce", "tur", "adet", "durum"}
-            or location(r["il"]) != r["il"] or location(r["ilce"]) != r["ilce"]
+            or canonical_location(r["il"], r["ilce"]) != (r["il"], r["ilce"])
             or r["tur"] not in CATEGORIES or r["durum"] not in STATUSES
             or type(r["adet"]) is not int or not 1 <= r["adet"] <= MAX_COUNT or key(r) in seen):
             raise ValueError("Geçersiz yerel kuyruk kaydı.")

@@ -451,7 +451,7 @@ Masaüstündeki **Konaklama planı** düğmesi bütün tarama akışlarından ay
 Yalnız `Il,Ilce,Tesis_Turu,Eslesmeyen_Aday,Arama_Onerisi,Durum` başlıklı yerel ilçe-tür öncelik listesi seçilebilir.
 Tesis bazlı eşleşme CSV dosyaları (eşleşen, kapsam dışı, yatırım ve diğer durumlar içerebilir) reddedilir.
 Aday sayısı kaynağın eşleşmeyen aday özetinden alınır; doğrulama yapılmaz.
-Yinelenen kaynak satırları ve bozuk dosyalar reddedilir. İl/ilçe/tür bazında gruplanır;
+Yinelenen kaynak satırları, bozuk dosyalar ve Local Radar'ın ortak il/ilçe listesinde yer almayan il/ilçe çiftleri reddedilir. İl/ilçe/tür bazında gruplanır;
 yurt ve hassas tesis türleri kapsam dışıdır, bilinmeyen türler manuel incelemeye ayrılır.
 Aday sayısı, doğrulanmış tesis sayısı değildir.
 
