@@ -134,7 +134,9 @@ Yeni bir arayüz dili eklemek için `local_radar_gui.py` içindeki `METINLER` s�
 
 ### 📸 Ekran görüntüsü
 
-![Local Radar masaüstü arayüzü](screenshot-gui.png)
+![Local Radar 2.0 masaüstü arayüzü](screenshot-gui.png)
+
+*Python v2.0.0, boş örnek çalışma alanı; tarama yapılmadı.*
 
 ### 📄 Kullanım ve lisans
 
@@ -374,9 +376,11 @@ Scans are stored in timestamped directories under `output/` (e.g. `output/202605
 
 ### 📸 Screenshots
 
-### GUI (English)
+### GUI (Turkish interface)
 
-![Local Radar GUI](screenshot-gui.png)
+![Local Radar 2.0 GUI](screenshot-gui.png)
+
+*Python v2.0.0, empty workspace; no scan was run.*
 
 ### ⚠️ Disclaimer
 
