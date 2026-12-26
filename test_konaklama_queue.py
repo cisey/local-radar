@@ -1,5 +1,8 @@
 import csv
 import tempfile
+import subprocess
+import sys
+from unittest.mock import patch
 import unittest
 from pathlib import Path
 from local_radar import konaklama_queue as q
@@ -74,6 +77,60 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(q.category("Bilinmeyen tesis"), "Diğer / inceleme")
         for tur in ("Diğer / inceleme", "Öğretmenevi", "Misafirhane"):
             self.assertEqual(q.manual_term({"il":"Kocaeli","ilce":"İzmit","tur":tur}), "")
+
+    def test_stale_snapshot_conflict_and_explicit_reload(self):
+        rows = [{"il": "Kocaeli", "ilce": "İzmit", "tur": "Otel", "adet": 4, "durum": "Bekliyor"},
+                {"il": "Sakarya", "ilce": "Sapanca", "tur": "Hostel", "adet": 2, "durum": "Bekliyor"}]
+        rev = q.save(rows, self.state)
+        first, rev_a = q.load_snapshot(self.state)
+        second, rev_b = q.load_snapshot(self.state)
+        self.assertEqual(rev_a, rev)
+        first[0]["durum"] = "İncelendi"
+        rev2 = q.save(first, self.state, expected_revision=rev_a)
+        second[1]["durum"] = "Atlandı"
+        snapshot = self.state.read_bytes()
+        with self.assertRaises(q.QueueConflict):
+            q.save(second, self.state, expected_revision=rev_b)
+        self.assertEqual(self.state.read_bytes(), snapshot)
+        fresh, now = q.load_snapshot(self.state)
+        self.assertEqual(now, rev2)
+        fresh[1]["durum"] = "Atlandı"
+        q.save(fresh, self.state, expected_revision=now)
+        self.assertEqual(q.progress(q.load(self.state))["İncelendi"], {"groups": 1, "candidates": 4})
+        self.assertEqual(q.progress(q.load(self.state))["Atlandı"], {"groups": 1, "candidates": 2})
+
+    def test_lock_blocks_second_process_and_replace_failure_preserves_state(self):
+        rows = [{"il": "Kocaeli", "ilce": "İzmit", "tur": "Otel", "adet": 1, "durum": "Bekliyor"}]
+        rev = q.save(rows, self.state)
+        old = self.state.read_bytes()
+        code = ("from pathlib import Path; from local_radar import konaklama_queue as q; "
+                "import sys; path=Path(sys.argv[1]); rows, rev=q.load_snapshot(path); "
+                "q.save(rows, path, expected_revision=rev)")
+        with q._writer_lock(self.state):
+            child = subprocess.run([sys.executable, "-B", "-c", code, str(self.state)],
+                                   capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(child.returncode, 0)
+            self.assertIn("QueueConflict", child.stderr)
+        self.assertEqual(self.state.read_bytes(), old)
+        rows[0]["durum"] = "İncelendi"
+        with patch("local_radar.konaklama_queue.os.replace", side_effect=OSError("simulated replace failure")):
+            with self.assertRaises(OSError):
+                q.save(rows, self.state, expected_revision=rev)
+        self.assertEqual(self.state.read_bytes(), old)
+        self.assertEqual(list(self.folder.glob(".queue-*.tmp")), [])
+        q.save(rows, self.state, expected_revision=rev)
+        self.assertEqual(q.load(self.state)[0]["durum"], "İncelendi")
+
+    def test_new_file_race_and_deleted_snapshot(self):
+        rows = [{"il": "Kocaeli", "ilce": "İzmit", "tur": "Otel", "adet": 1, "durum": "Bekliyor"}]
+        self.assertEqual(q.load_snapshot(self.state), ([], None))
+        rev = q.save(rows, self.state)
+        with self.assertRaises(q.QueueConflict):
+            q.save(rows, self.state, expected_revision=None)
+        self.state.unlink()
+        with self.assertRaises(q.QueueConflict):
+            q.save(rows, self.state, expected_revision=rev)
+        self.assertFalse(self.state.exists())
 
     def test_bad_state_never_overwrites(self):
         self.state.write_text("private malformed", encoding="utf-8")

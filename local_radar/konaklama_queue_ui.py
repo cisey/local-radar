@@ -8,6 +8,7 @@ class Planner:
     def __init__(self, parent, path=q.DEFAULT_PATH):
         self.path = path
         self.rows = []
+        self.revision = None
         self.window = tk.Toplevel(parent)
         self.window.title("Konaklama planı (çevrimdışı)")
         self.window.geometry("760x520")
@@ -15,7 +16,10 @@ class Planner:
         body = ttk.Frame(self.window, padding=10)
         body.pack(fill="both", expand=True)
         ttk.Label(body, text="Yerel ilçe / tür planı — tarama veya yayın yapılmaz.").pack(anchor="w")
-        ttk.Button(body, text="İlçe-tür öncelik CSV seç", command=self.import_csv).pack(anchor="w", pady=5)
+        actions = ttk.Frame(body)
+        actions.pack(fill="x", pady=5)
+        ttk.Button(actions, text="İlçe-tür öncelik CSV seç", command=self.import_csv).pack(side="left")
+        ttk.Button(actions, text="Yenile", command=self.reload).pack(side="left", padx=6)
         filters = ttk.Frame(body)
         filters.pack(fill="x")
         self.vars, self.boxes = {}, {}
@@ -28,7 +32,9 @@ class Planner:
             box.grid(row=1, column=i, sticky="ew", padx=2)
             box.bind("<<ComboboxSelected>>", self.refresh)
         self.info = tk.StringVar()
-        ttk.Label(body, textvariable=self.info).pack(anchor="w", pady=5)
+        ttk.Label(body, textvariable=self.info).pack(anchor="w", pady=(5, 0))
+        self.progress_text = tk.StringVar()
+        ttk.Label(body, textvariable=self.progress_text, justify="left").pack(anchor="w", pady=(1, 5))
         table = ttk.Frame(body)
         table.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(table, columns=("il", "ilce", "tur", "adet", "durum"), show="headings", selectmode="browse")
@@ -48,7 +54,7 @@ class Planner:
         ttk.Button(bar, text="Arama metnini kopyala", command=self.copy_term).pack(side="left", padx=4)
         ttk.Label(body, text="Arama metni yalnız il/ilçe/tür içerir. İsterseniz tarayıcıya kendiniz yapıştırın.").pack(anchor="w")
         try:
-            self.rows = q.load(path)
+            self.rows, self.revision = q.load_snapshot(path)
         except (OSError, ValueError, TypeError, AttributeError) as exc:
             messagebox.showerror("Yerel kuyruk", "Kuyruk okunamadı; dosya değiştirilmedi.", parent=self.window)
             self.window.destroy()
@@ -70,7 +76,27 @@ class Planner:
         self.displayed = rows
         for i, r in enumerate(rows):
             self.tree.insert("", "end", iid=str(i), values=[r[k] for k in ("il", "ilce", "tur", "adet", "durum")])
-        self.info.set(f"{len(rows)} grup · {sum(r['adet'] for r in rows)} eşleşmeyen aday / toplam {sum(r['adet'] for r in self.rows)}")
+        self.info.set(f"Görünen: {len(rows)}/{len(self.rows)} grup · {sum(r['adet'] for r in rows)}/{sum(r['adet'] for r in self.rows)} aday")
+        counts = q.progress(self.rows)
+        def label(status):
+            p = counts[status]
+            return f"{status}: {p['groups']} grup / {p['candidates']} aday"
+        self.progress_text.set(" · ".join(label(s) for s in q.STATUSES[:2]) + "\n" +
+                               " · ".join(label(s) for s in q.STATUSES[2:]))
+
+    def reload(self):
+        try:
+            self.rows, self.revision = q.load_snapshot(self.path)
+        except (OSError, ValueError, TypeError, AttributeError):
+            messagebox.showerror("Yerel kuyruk", "Kuyruk okunamadı; dosya değiştirilmedi.", parent=self.window)
+            return
+        self.refresh()
+
+    def conflict(self):
+        if messagebox.askyesno("Yerel kuyruk değişti",
+                               "Kayıt yapılmadı. Başka bir pencere kuyruğu değiştirmiş veya kaydediyor olabilir. "
+                               "Güncel kuyruğu yeniden yüklemek ister misiniz?", parent=self.window):
+            self.reload()
 
     def import_csv(self):
         path = filedialog.askopenfilename(parent=self.window, filetypes=[("CSV", "*.csv")])
@@ -78,16 +104,25 @@ class Planner:
             return
         try:
             rows, excluded = q.read_csv(path)
-            if self.rows and not messagebox.askyesno("Yeni plan", "Mevcut kuyruk değişecek ve tüm grup durumları sıfırlanacak. Devam edilsin mi?", parent=self.window):
+            candidates = sum(r["adet"] for r in rows)
+            unknown = sum(r["adet"] for r in rows if r["tur"] == "Diğer / inceleme")
+            preview = (f"Yeni plan: {len(rows)} grup, {candidates} eşleşmeyen aday.\n"
+                       f"Kapsam dışı: {excluded}. Belirsiz türde aday: {unknown}.\n"
+                       "Aday sayıları doğrulanmış tesis sayıları değildir.\n")
+            if self.rows:
+                preview += ("Mevcut kuyruk değişecek; tüm grup durumları sıfırlanacak.\n")
+            if not messagebox.askyesno("İçe aktarma önizlemesi", preview + "\nYerel plan kaydedilsin mi?",
+                                       parent=self.window):
                 return
-            q.save(rows, self.path)
-        except (OSError, ValueError, csv.Error) as exc:
+            revision = q.save(rows, self.path, expected_revision=self.revision)
+        except q.QueueConflict:
+            self.conflict()
+            return
+        except (OSError, ValueError, csv.Error):
             messagebox.showerror("CSV", "CSV içe alınamadı. İlçe-tür öncelik CSV dosyasını seçin; mevcut kuyruk korunuyor.", parent=self.window)
             return
-        self.rows = rows
+        self.rows, self.revision = rows, revision
         self.refresh()
-        if excluded:
-            messagebox.showinfo("Kapsam", f"{excluded} kapsam dışı aday plana alınmadı.", parent=self.window)
 
     def selected(self):
         ids = self.tree.selection()
@@ -99,11 +134,14 @@ class Planner:
             return
         rows = [dict(r, durum=self.new_status.get()) if q.key(r) == q.key(current) else r for r in self.rows]
         try:
-            q.save(rows, self.path)
+            revision = q.save(rows, self.path, expected_revision=self.revision)
+        except q.QueueConflict:
+            self.conflict()
+            return
         except (OSError, ValueError):
             messagebox.showerror("Yerel kuyruk", "Durum kaydedilemedi.", parent=self.window)
             return
-        self.rows = rows
+        self.rows, self.revision = rows, revision
         self.refresh()
 
     def copy_term(self):

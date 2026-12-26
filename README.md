@@ -457,7 +457,7 @@ Aday sayısı, doğrulanmış tesis sayısı değildir.
 
 İl/ilçe/tür/durum filtreleri ve Bekliyor/İnceleniyor/İncelendi/Atlandı durumları
 vardır. Durum yalnız plan grubuna aittir, tesis doğrulaması veya rota uygunluğu değildir.
-Yeni dosya içe alınırken önceki planın değiştirilmesi için onay gerekir. Grup üye kimlikleri özetten
+Her içe aktarma önce grup, eşleşmeyen aday, kapsam dışı ve belirsiz tür sayılarının önizlemesini gösterir; kayıt onay ister. Grup üye kimlikleri özetten
 doğrulanamadığı için tüm grup durumları sıfırlanır; aynı sayı aynı tesisler anlamına gelmez.
 Yalnız il/ilçe/tür/sayı/durum, Git tarafından yok sayılan
 `output/konaklama-plan/queue.json` dosyasına kaydedilir. Tesis adı, kimlik, belge,
@@ -465,3 +465,12 @@ adres, koordinat, puan veya URL kopyalanmaz. Dosya otomatik olarak gönderilmez 
 **Arama metnini kopyala** yalnız genel il/ilçe/tür ifadesini panoya alır; kullanıcı
 isterse kendisi tarayıcıya yapıştırabilir. Kurumsal ve belirsiz kategorilerde bu seçenek metin üretmez.
 Uygulama tarayıcı açmaz, ağ isteği veya toplu tarama yapmaz.
+
+Aynı programda Konaklama planı düğmesi mevcut pencereyi öne getirir. Ayrı program
+örneklerinde eski kuyruk sürümüyle kaydetme engellenir: yerel dosyanın SHA-256
+parmak izi ve işletim sistemi dosya kilidi ile karşılaştırma yapılır, geçici dosya
+atomik olarak değiştirilir. Çakışmada veri yazılmaz; kullanıcı güncel planı yeniden
+yükleyebilir. Kilit, süreç kapanınca işletim sistemi tarafından bırakılır; yerel
+kilit dosyası silinmemelidir. Eşzamanlı uygulama yazmaları bu kilidi kullanır.
+Durum özeti hem grup hem aday sayısını gösterir; adayların tek tek doğrulandığı
+anlamına gelmez.

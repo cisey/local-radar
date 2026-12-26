@@ -1,5 +1,7 @@
 """Offline district/category planning; never imports identifiable facility fields."""
 import csv
+import hashlib
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -102,28 +104,105 @@ def validate(rows):
         raise ValueError("Geçersiz yerel toplam.")
     return rows
 
-def load(path=DEFAULT_PATH):
-    path = Path(path)
-    if not path.exists():
-        return []
-    if path.stat().st_size > MAX_BYTES:
-        raise ValueError("Yerel kuyruk çok büyük.")
-    return validate(json.loads(path.read_text(encoding="utf-8")))
+class QueueConflict(RuntimeError):
+    """Another planner has changed or is updating this local file."""
 
-def save(rows, path=DEFAULT_PATH):
+
+def _read_bytes(path):
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(MAX_BYTES + 1)
+    except FileNotFoundError:
+        return None
+    if len(data) > MAX_BYTES:
+        raise ValueError("Yerel kuyruk çok büyük.")
+    return data
+
+
+def _revision(data):
+    return hashlib.sha256(data).hexdigest() if data is not None else None
+
+
+def load_snapshot(path=DEFAULT_PATH):
+    data = _read_bytes(Path(path))
+    if data is None:
+        return [], None
+    return validate(json.loads(data.decode("utf-8"))), _revision(data)
+
+
+def load(path=DEFAULT_PATH):
+    return load_snapshot(path)[0]
+
+
+@contextmanager
+def _writer_lock(path):
+    # Permanent lock file; OS releases lock on process exit. Do not unlink:
+    # unlinking it could permit locking a different physical file.
+    lock_path = path.with_name(path.name + ".lock")
+    with lock_path.open("a+b") as lock:
+        lock.seek(0, os.SEEK_END)
+        if not lock.tell():
+            lock.write(b"0")
+            lock.flush()
+        lock.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            try:
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError as exc:
+                raise QueueConflict("Yerel kuyruk başka bir pencerede kaydediliyor.") from exc
+            try:
+                yield
+            finally:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            try:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                raise QueueConflict("Yerel kuyruk başka bir pencerede kaydediliyor.") from exc
+            try:
+                yield
+            finally:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+def save(rows, path=DEFAULT_PATH, expected_revision=None):
+    """Create a new plan or replace only the exact snapshot previously loaded."""
     validate(rows)
+    data = json.dumps(rows, ensure_ascii=False).encode("utf-8")
+    if len(data) > MAX_BYTES:
+        raise ValueError("Yerel kuyruk çok büyük.")
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
-                                         prefix=".queue-", suffix=".tmp", delete=False) as stream:
-            tmp = Path(stream.name)
-            json.dump(rows, stream, ensure_ascii=False)
-        os.replace(tmp, path)
-    finally:
-        if tmp and tmp.exists():
-            tmp.unlink()
+    with _writer_lock(path):
+        current = _read_bytes(path)
+        if _revision(current) != expected_revision:
+            raise QueueConflict("Yerel kuyruk değişti; yeniden yükleyin.")
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, prefix=".queue-",
+                                             suffix=".tmp", delete=False) as stream:
+                tmp = Path(stream.name)
+                stream.write(data)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(tmp, path)
+        finally:
+            if tmp and tmp.exists():
+                tmp.unlink()
+    return _revision(data)
+
+
+def progress(rows):
+    result = {status: {"groups": 0, "candidates": 0} for status in STATUSES}
+    for row in rows:
+        bucket = result[row["durum"]]
+        bucket["groups"] += 1
+        bucket["candidates"] += row["adet"]
+    return result
+
 
 def filtered(rows, il="", ilce="", tur="", durum=""):
     return [r for r in rows if all(not v or r[k] == v for k, v in

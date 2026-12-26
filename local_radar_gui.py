@@ -1346,7 +1346,13 @@ class Pencere:
 
     def konaklama_plan_penceresi(self):
         from local_radar.konaklama_queue_ui import Planner
-        Planner(self.kok)
+        planner = getattr(self, "_konaklama_plan", None)
+        if planner is not None and planner.window.winfo_exists():
+            planner.window.deiconify()
+            planner.window.lift()
+            planner.window.focus_set()
+            return
+        self._konaklama_plan = Planner(self.kok)
 
     def konaklama_denetim_penceresi(self):
         try:
