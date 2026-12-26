@@ -522,8 +522,11 @@ Overture Places: yerel minimalist CSV veya GeoJSON FeatureCollection
 (`properties` içinde düz alanlar) kullanılabilir: `id,name,category,confidence,sources,licenses,release`
 ve biliniyorsa `province,district`. İl/ilçe sütunu olmayan tek ilçelik
 önceden filtrelenmiş projeksiyon için arayüzde referans il/ilçe seçin
-(CLI: `--reference-province Sakarya --reference-district Sapanca`).
-Bu kapsam kullanıcı beyanıdır, geometrik doğrulama değildir; başka
+(CLI: `--reference-province Sakarya --reference-district Sapanca --confirm-reference-prefiltered`).
+Dosyanın önceden bu ilçeye filtrelendiğini ayrıca onaylayın. İl/ilçe sütunları
+varsa tek ilçe kapsamı seçmek gerekmez. Bu kapsam kullanıcı beyanıdır,
+geometrik doğrulama değildir; yalnız beyanlı ilçedeki ad önerileri de
+elle inceleme kalır; başka
 ilçedeki adaylar incelenmemiş olarak işaretlenir. GERS ID, kaynak,
 lisans, tarihli sürüm ve kaynak confidence değeri kayıt önerisinde ayrı
 gösterilir; bunların doğruluğu uygulama tarafından onaylanmaz. Çok geniş
@@ -531,7 +534,10 @@ Overture türleri manuel inceleme kategorisinde kalır. Koordinatlar, ham
 geometri, puan ve yorumlar dışa aktarılmaz. Aynı kaynak kimliği veya
 aynı referansa birden çok aday manuel incelemedir. Büyük eşleşme
 bloklarında toplam öneri sayısı ve en fazla beş örnek kayıt gösterilir;
-geniş fuzzy bloklar manuel incelemeye gider. Uygulama veri indirmez.
+geniş fuzzy bloklar manuel incelemeye gider. Toplam fuzzy puanlaması
+10.000 çağrı ve 15 milyon uzunluk-çarpımı iş birimi ile sınırlandırılır.
+Bütçe aşılırsa sonuç eksik/elle inceleme olur; eşleşme yok sayılmaz.
+Tekrarlı adayların fuzzy puanlaması yapılmaz. Uygulama veri indirmez.
 
 
 Overture minimalist CSV/GeoJSON projection: use the same local comparison

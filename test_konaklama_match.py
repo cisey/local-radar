@@ -155,8 +155,12 @@ class MatchTest(unittest.TestCase):
         self.a.write_text(json.dumps([entry("Zümrüt Otel"),entry("Zümrüt Otel",district="Serdivan")]),encoding="utf-8")
         self.b.write_text("id,name,category,confidence,lon,lat,sources,licenses,operating_status,release,verified_location\n"
                           "GERS-FAKE,Zümrüt Otel,hotel,0.8,12.34,56.78,Synthetic,CC0,unknown,2026-12-16.0,false\n",encoding="utf-8")
-        result=match.run(self.a,self.b,"candidate","reference",authorized=True,reference_scope=("Sakarya","Sapanca"))
-        self.assertEqual([r["state"] for r in result["results"]],["exact_unique","manual_review"])
+        result=match.run(self.a,self.b,"candidate","reference",authorized=True,reference_scope=("Sakarya","Sapanca"), reference_scope_confirmed=True)
+        self.assertEqual([r["state"] for r in result["results"]],["manual_review","manual_review"])
+        self.assertEqual(result["results"][0]["reason"],"declared_scope_exact_unique_unverified")
+        self.assertEqual(result["results"][0]["reference_location_origin"],"declared_scope")
+        self.assertTrue(result["reference_source"]["scope_confirmed_by_user"])
+        self.assertFalse(result["reference_source"]["scope_verified"])
         item=result["results"][0]["suggestions"][0]["source_details"]
         self.assertEqual(item["reported_gers_id"],"GERS-FAKE")
         self.assertEqual(item["source_confidence"],0.8)
@@ -170,10 +174,16 @@ class MatchTest(unittest.TestCase):
             "id":"GERS-FAKE","properties":{"name":"Zümrüt Otel","category":"hotel","confidence":0.8,
             "sources":["Synthetic"],"licenses":["CC0"],"release":"2026-12-16.0"},
             "geometry":{"type":"Point","coordinates":[12.34,56.78]}}]}),encoding="utf-8")
-        result2=match.run(self.a,g,"candidate","reference",authorized=True,reference_scope=("Sakarya","Sapanca"))
+        result2=match.run(self.a,g,"candidate","reference",authorized=True,reference_scope=("Sakarya","Sapanca"), reference_scope_confirmed=True)
         self.assertEqual(result2["results"][0]["suggestions"],result["results"][0]["suggestions"])
         with self.assertRaises(ValueError):
             match.run(self.a,g,"candidate","reference",authorized=True)
+        with self.assertRaises(ValueError):
+            match.run(self.a,g,"candidate","reference",authorized=True,reference_scope=("Sakarya","Sapanca"))
+        mixed=self.root/"mixed.json"
+        mixed.write_text(json.dumps([entry("A"),{"name":"B","category":"Otel"}]),encoding="utf-8")
+        with self.assertRaises(ValueError):
+            match.run(self.a,mixed,"candidate","reference",authorized=True,reference_scope=("Sakarya","Sapanca"),reference_scope_confirmed=True)
 
     def test_many_to_one_and_duplicate_source_id(self):
         result = self.run_match([entry("Zümrüt Otel"),entry("Zümrüt Hotel")],[entry("Zümrüt Hotel")])
@@ -196,6 +206,29 @@ class MatchTest(unittest.TestCase):
         self.assertEqual(result["counts"]["manual_review"],15000)
         self.assertEqual(result["results"][0]["suggestion_count"],15000)
         self.assertEqual(len(result["results"][0]["suggestions"]),5)
+
+    def test_global_fuzzy_budget_adversarial_30k(self):
+        a=[entry(f"Common Candidate {i}") for i in range(29000)]
+        b=[entry(f"Common Reference {i}") for i in range(1000)]
+        start=time.perf_counter()
+        with patch.object(match,"SequenceMatcher",wraps=match.SequenceMatcher) as scores:
+            result=self.run_match(a,b)
+            self.assertLessEqual(scores.call_count,match.MAX_FUZZY_COMPARISONS)
+            self.assertEqual(scores.call_count,result["fuzzy_work"]["comparisons"])
+        self.assertTrue(result["fuzzy_work"]["budget_exhausted"])
+        self.assertLessEqual(result["fuzzy_work"]["work_units"],match.MAX_FUZZY_WORK)
+        incomplete=[r for r in result["results"] if r["reason"]=="fuzzy_budget_exhausted_incomplete"]
+        self.assertTrue(incomplete)
+        self.assertTrue(all(r["state"]=="manual_review" and r["suggestion_count"] is None for r in incomplete))
+        print(f"30k adversarial fuzzy rows, {result['fuzzy_work']['comparisons']} scoring calls, {time.perf_counter()-start:.2f}s")
+
+    def test_duplicate_fuzzy_candidates_skip_scoring(self):
+        a=[entry("Common Candidate") for _ in range(200)]
+        b=[entry(f"Common Reference {i}") for i in range(200)]
+        with patch.object(match,"SequenceMatcher",side_effect=AssertionError("duplicate scoring prohibited")):
+            result=self.run_match(a,b)
+        self.assertEqual(result["counts"]["manual_review"],200)
+        self.assertEqual(result["fuzzy_work"]["comparisons"],0)
 
     def test_30k_rows_synthetic(self):
         a = [entry(f"Lodging {i} Otel") for i in range(15000)]

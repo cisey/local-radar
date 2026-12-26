@@ -36,6 +36,7 @@ class MatchWindow:
         scopebar.pack(fill="x", pady=2)
         ttk.Label(scopebar, text=self.t("İlçesiz referans kapsamı (isteğe bağlı):", "Reference scope if district absent (optional):")).pack(side="left")
         self.scope_province, self.scope_district = tk.StringVar(), tk.StringVar()
+        self.scope_confirmed = tk.BooleanVar()
         province = ttk.Combobox(scopebar, textvariable=self.scope_province, values=[""] + sorted(m.IL_ILCE), state="readonly", width=12)
         province.pack(side="left", padx=3)
         district = ttk.Combobox(scopebar, textvariable=self.scope_district, values=[""], state="readonly", width=12)
@@ -43,7 +44,12 @@ class MatchWindow:
         def update_district(event=None):
             district["values"] = [""] + m.IL_ILCE.get(self.scope_province.get(), "").split(",")
             self.scope_district.set("")
+            self.scope_confirmed.set(False)
         province.bind("<<ComboboxSelected>>", update_district)
+        district.bind("<<ComboboxSelected>>", lambda event: self.scope_confirmed.set(False))
+        ttk.Checkbutton(body, variable=self.scope_confirmed, text=self.t(
+            "Referans dosyası önceden bu tek ilçe için filtrelendi (beyan; doğrulanmadı).",
+            "Reference file was prefiltered to this single district (declared, unverified).")).pack(anchor="w")
         self.authorized = tk.BooleanVar()
         ttk.Checkbutton(body, variable=self.authorized, text=self.t("Her iki kaynağı bu özel yerel işlemde kullanma iznim var.",
                                                                       "I am authorized to use both sources for this private local operation.")).pack(anchor="w")
@@ -98,6 +104,8 @@ class MatchWindow:
         value = filedialog.askopenfilename(parent=self.window, filetypes=[("CSV / JSON / GeoJSON", "*.csv *.json *.geojson")])
         if value:
             variable.set(value)
+            if variable is self.paths[1]:
+                self.scope_confirmed.set(False)
 
     def start(self):
         if self.busy:
@@ -111,6 +119,11 @@ class MatchWindow:
             messagebox.showwarning(self.window.title(), self.t("İl ve ilçe birlikte seçilmeli.", "Select both province and district."), parent=self.window)
             return
         scope = (self.scope_province.get(), self.scope_district.get()) if self.scope_province.get() else None
+        confirmed = self.scope_confirmed.get()
+        if bool(scope) != confirmed:
+            messagebox.showwarning(self.window.title(), self.t("Tek ilçe kapsamı ve önceden filtreleme beyanı birlikte gerekli.",
+                         "Single district scope and prefilter confirmation must be provided together."), parent=self.window)
+            return
         self.busy = True
         self.report = None
         self.refresh()
@@ -120,7 +133,7 @@ class MatchWindow:
         result = queue.Queue()
         def work():
             try:
-                result.put((m.run(*args, authorized=True, reference_scope=scope), None))
+                result.put((m.run(*args, authorized=True, reference_scope=scope, reference_scope_confirmed=confirmed), None))
             except Exception as exc:
                 # Ensure worker completion on malformed or unexpected input; no private traceback.
                 result.put((None, str(exc) if isinstance(exc, (OSError, ValueError, csv.Error)) else
@@ -139,7 +152,11 @@ class MatchWindow:
                 messagebox.showerror(self.window.title(), error, parent=self.window)
             else:
                 self.export_btn.configure(state="normal")
-                self.info.set(" · ".join(f"{self.status_label(k)}: {v}" for k, v in self.report["counts"].items()))
+                summary = " · ".join(f"{self.status_label(k)}: {v}" for k, v in self.report["counts"].items())
+                scope_meta = self.report["reference_source"].get("declared_scope")
+                if scope_meta:
+                    summary += "\n" + self.t("Beyanlı referans kapsamı (doğrulanmadı): ", "Declared reference scope (unverified): ") + " / ".join(scope_meta)
+                self.info.set(summary)
             self.refresh()
         poll()
 
@@ -163,15 +180,22 @@ class MatchWindow:
             iid = str(row["candidate_row"])
             self.displayed[iid] = row
             self.tree.insert("", "end", iid=iid, values=(row["province"], row["district"], row["category"], row["name"],
-                                                              self.status_label(row["state"]), row["suggestion_count"]))
+                                                              self.status_label(row["state"]), row["suggestion_count"] if row["suggestion_count"] is not None else self.t("Eksik", "Incomplete")))
 
     def detail(self, event=None):
         selection = self.tree.selection()
         if not selection:
             return
         row = self.displayed[selection[0]]
+        reason = row["reason"]
+        if reason.startswith("declared_scope_"):
+            reason = self.t("Beyanlı ilçede ad önerisi; kapsam doğrulanmadı.", "Name proposal in declared district; scope unverified.")
+        elif reason == "fuzzy_budget_exhausted_incomplete":
+            reason = self.t("Benzerlik işlem sınırı doldu; inceleme eksik.", "Similarity work limit reached; incomplete review.")
+        elif reason == "too_many_possible_rows":
+            reason = self.t("Çok geniş aday grubu; elle incele.", "Too broad a candidate block; manual review.")
         self.details.set(self.t("Yalnız aday; kimlik veya konum doğrulanmadı. ", "Proposal only; identity/location unverified. ") +
-                         f"{row['reason']} · {len(row['suggestions'])}/{row['suggestion_count']} · " +
+                         f"{reason} · {len(row['suggestions'])}/{row['suggestion_count'] if row['suggestion_count'] is not None else self.t('eksik', 'incomplete')} · " +
                          " · ".join(f"#{r['reference_row']} {r['name']} ({r['province']}/{r['district']}, {r['category']})" +
                                   (f" [GERS: {r['source_details']['reported_gers_id']}; confidence: {r['source_details']['source_confidence']}]" if r.get("source_details") else "") for r in row["suggestions"]))
 
