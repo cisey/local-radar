@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f3f5f4">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+  <title data-en="Local Radar — Local place data, organized" data-tr="Local Radar — Düzenli yerel mekân verisi">Local Radar — Local place data, organized</title>
+  <meta name="description" content="Local Radar is an open-source Python desktop toolkit for organizing location datasets, local review, and interactive guide exports.">
+  <meta property="og:title" content="Local Radar — Local place data, organized">
+  <meta property="og:description" content="Open-source desktop toolkit for place data, review, and guide export. Genuine Windows development screenshots.">
+  <link rel="icon" href="assets/radar.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/showcase.css">
+  <script src="assets/showcase.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main" data-en="Skip to content" data-tr="İçeriğe geç">Skip to content</a>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="Local Radar">
+        <img src="assets/radar.svg" width="39" height="39" alt="">
+        <span>Local Radar<small data-en="DESKTOP TOOLKIT" data-tr="MASAÜSTÜ ARAÇLARI">DESKTOP TOOLKIT</small></span>
+      </a>
+      <nav aria-label="Main navigation" data-label-en="Main navigation" data-label-tr="Ana menü">
+        <a href="#features" data-en="Features" data-tr="Özellikler">Features</a>
+        <a href="#workflow" data-en="Workflow" data-tr="İş akışı">Workflow</a>
+        <a href="#local" data-en="Offline tools" data-tr="Çevrimdışı araçlar">Offline tools</a>
+      </nav>
+      <div class="toggles">
+        <button id="language" type="button" aria-label="Türkçe" title="Türkçe">TR</button>
+        <button id="theme" type="button" aria-label="Switch to dark theme" title="Switch to dark theme"><span aria-hidden="true">☾</span></button>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="wrap">
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <div class="eyebrow"><span class="signal" aria-hidden="true"></span><span data-en="OPEN SOURCE / PYTHON DESKTOP" data-tr="AÇIK KAYNAK / PYTHON MASAÜSTÜ">OPEN SOURCE / PYTHON DESKTOP</span></div>
+        <div class="version">v2.0.0 <span>·</span> MIT</div>
+        <h1 id="hero-title"><span data-en="Bring local place data" data-tr="Yerel mekân verisini">Bring local place data</span> <em data-en="into focus." data-tr="anlamlı hale getirin.">into focus.</em></h1>
+        <p class="lead" data-en="A desktop toolkit for collecting permitted place information, organizing district-level datasets, reviewing candidates, and creating interactive guides. Built for a practical, local workflow." data-tr="İzinli mekân bilgilerini toplamak, ilçe bazlı veri kümelerini düzenlemek, adayları incelemek ve etkileşimli rehberler hazırlamak için masaüstü araç seti. Pratik, yerel bir çalışma akışı için geliştirildi.">A desktop toolkit for collecting permitted place information, organizing district-level datasets, reviewing candidates, and creating interactive guides. Built for a practical, local workflow.</p>
+        <div class="actions">
+          <a class="button primary" href="https://github.com/cisey/local-radar" data-en="View source on GitHub ↗" data-tr="GitHub'da kaynak kodu ↗">View source on GitHub ↗</a>
+          <a class="button secondary" href="#workflow" data-en="Explore the workflow" data-tr="İş akışını keşfet">Explore the workflow</a>
+        </div>
+        <p class="hero-note" data-en="Python 3.10+ · English / Turkish interface · Local files" data-tr="Python 3.10+ · Türkçe / İngilizce arayüz · Yerel dosyalar">Python 3.10+ · English / Turkish interface · Local files</p>
+      </div>
+      <figure class="hero-screen">
+        <div class="frame-label"><span class="signal"></span><span data-en="ACTUAL WINDOWS INTERFACE" data-tr="GERÇEK WINDOWS ARAYÜZÜ">ACTUAL WINDOWS INTERFACE</span><span>v2.0.0</span></div>
+        <img src="assets/local-radar-desktop.png" width="1016" height="889" alt="Local Radar v2.0.0 desktop window showing location, categories, scan options and the offline accommodation buttons" data-alt-en="Local Radar v2.0.0 desktop window showing location, categories, scan options and the offline accommodation buttons" data-alt-tr="Local Radar v2.0.0 konum, kategori, tarama seçenekleri ve çevrimdışı konaklama düğmelerini içeren masaüstü penceresi">
+        <figcaption><span data-en="Current desktop interface, empty workspace. No search or collection was performed for this screenshot." data-tr="Güncel masaüstü arayüzü, boş çalışma alanı. Bu görüntü için arama veya veri toplama yapılmadı.">Current desktop interface, empty workspace. No search or collection was performed for this screenshot.</span> <a href="assets/local-radar-desktop.png" data-en="View full size ↗" data-tr="Tam boy görüntüle ↗">View full size ↗</a></figcaption>
+      </figure>
+    </section>
+    <div class="proof" aria-label="Product details" data-label-en="Product details" data-label-tr="Ürün bilgileri">
+      <div><strong>5</strong><span data-en="Export formats" data-tr="Çıktı biçimi">Export formats</span></div>
+      <div><strong>2</strong><span data-en="Desktop languages" data-tr="Masaüstü dili">Desktop languages</span></div>
+      <div><strong>3</strong><span data-en="Offline lodging tools" data-tr="Çevrimdışı konaklama aracı">Offline lodging tools</span></div>
+      <div><strong>MIT</strong><span data-en="Source code license" data-tr="Kaynak kod lisansı">Source code license</span></div>
+    </div>
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="section-head"><p class="eyebrow" data-en="WHAT IT DOES" data-tr="NELER YAPAR">WHAT IT DOES</p><h2 id="features-title" data-en="From district to dataset." data-tr="İlçeden veri kümesine.">From district to dataset.</h2><p data-en="Keep the workflow in your hands, from scope selection to review and export." data-tr="Kapsam seçiminden incelemeye ve dışa aktarıma kadar süreç sizin kontrolünüzde.">Keep the workflow in your hands, from scope selection to review and export.</p></div>
+      <div class="feature-grid">
+        <article class="feature"><span class="feature-icon" aria-hidden="true">01</span><h3 data-en="Choose a clear scope" data-tr="Kapsamı belirleyin">Choose a clear scope</h3><p data-en="Province, district, neighborhood and category filters, plus configurable search settings. Resume interrupted work when appropriate." data-tr="İl, ilçe, mahalle ve kategori filtreleri, yapılandırılabilir arama ayarları. Uygun olduğunda yarım kalan çalışmaya devam edin.">Province, district, neighborhood and category filters, plus configurable search settings. Resume interrupted work when appropriate.</p></article>
+        <article class="feature"><span class="feature-icon" aria-hidden="true">02</span><h3 data-en="Organize place records" data-tr="Mekân kayıtlarını düzenleyin">Organize place records</h3><p data-en="Local pools, filters, boundary-based district assignment, duplicate handling and manual entry help organize source records. Uncertain data still needs human review." data-tr="Yerel havuz, filtreler, sınıra dayalı ilçe eşleştirmesi, tekrar kontrolü ve elle ekleme kaynak kayıtlarını düzenlemeye yardımcı olur. Belirsiz veriler insan incelemesi gerektirir.">Local pools, filters, boundary-based district assignment, duplicate handling and manual entry help organize source records. Uncertain data still needs human review.</p></article>
+        <article class="feature"><span class="feature-icon" aria-hidden="true">03</span><h3 data-en="Review offline" data-tr="Çevrimdışı inceleyin">Review offline</h3><p data-en="Accommodation planning, snapshot audit and local file matching work without automated web requests. Candidate suggestions stay unverified; ambiguous results require manual review." data-tr="Konaklama planlama, anlık görüntü denetimi ve yerel dosya eşleştirme otomatik web isteği olmadan çalışır. Aday önerileri doğrulanmış sayılmaz; belirsiz sonuçlar manuel inceleme gerektirir.">Accommodation planning, snapshot audit and local file matching work without automated web requests. Candidate suggestions stay unverified; ambiguous results require manual review.</p></article>
+        <article class="feature"><span class="feature-icon" aria-hidden="true">04</span><h3 data-en="Create usable outputs" data-tr="Kullanılabilir çıktılar hazırlayın">Create usable outputs</h3><p data-en="Generate interactive HTML guides, CSV, XLSX, JSON and KML. Review source rights and contents before sharing or enabling optional publishing." data-tr="Etkileşimli HTML rehberleri, CSV, XLSX, JSON ve KML üretin. Paylaşmadan veya isteğe bağlı yayını etkinleştirmeden önce kaynak haklarını ve içeriği kontrol edin.">Generate interactive HTML guides, CSV, XLSX, JSON and KML. Review source rights and contents before sharing or enabling optional publishing.</p></article>
+      </div>
+    </section>
+    <section class="section workflow" id="workflow" aria-labelledby="workflow-title">
+      <div class="section-head"><p class="eyebrow" data-en="A PRACTICAL PROCESS" data-tr="PRATİK BİR SÜREÇ">A PRACTICAL PROCESS</p><h2 id="workflow-title" data-en="Plan. Review. Export." data-tr="Planlayın. İnceleyin. Dışa aktarın.">Plan. Review. Export.</h2><p data-en="Work with a permitted source, not an assumption that every web record can be reused." data-tr="Her internet kaydının yeniden kullanılabileceği varsayımıyla değil, izinli kaynaklarla çalışın.">Work with a permitted source, not an assumption that every web record can be reused.</p></div>
+      <ol class="steps">
+        <li><span class="step-no">01</span><div><h3 data-en="Select input and area" data-tr="Girdiyi ve alanı seçin">Select input and area</h3><p data-en="Choose the location and category or select authorized files for the offline tools." data-tr="Konum ve kategoriyi seçin veya çevrimdışı araçlara izinli dosyalar verin.">Choose the location and category or select authorized files for the offline tools.</p></div></li>
+        <li><span class="step-no">02</span><div><h3 data-en="Review candidates" data-tr="Adayları inceleyin">Review candidates</h3><p data-en="Check duplicate, location and type uncertainty. Similar names alone do not establish identity." data-tr="Tekrarları, konum ve tür belirsizliğini inceleyin. Benzer adlar tek başına kimliği doğrulamaz.">Check duplicate, location and type uncertainty. Similar names alone do not establish identity.</p></div></li>
+        <li><span class="step-no">03</span><div><h3 data-en="Export the result" data-tr="Sonucu dışa aktarın">Export the result</h3><p data-en="Keep private reports local; publish only data whose reuse and attribution requirements you have checked." data-tr="Özel raporları yerelde tutun; sadece yeniden kullanım ve atıf koşullarını kontrol ettiğiniz verileri yayımlayın.">Keep private reports local; publish only data whose reuse and attribution requirements you have checked.</p></div></li>
+      </ol>
+    </section>
+    <section class="section offline" id="local" aria-labelledby="local-title">
+      <div class="offline-copy">
+        <p class="eyebrow" data-en="OFFLINE ACCOMMODATION TOOLS" data-tr="ÇEVRİMDIŞI KONAKLAMA ARAÇLARI">OFFLINE ACCOMMODATION TOOLS</p>
+        <h2 id="local-title" data-en="Compare locally. Keep uncertainty visible." data-tr="Yerelde karşılaştırın. Belirsizliği görünür tutun.">Compare locally. Keep uncertainty visible.</h2>
+        <p data-en="Compare two separately authorized CSV, JSON or minimalist GeoJSON files. Filter by province, district, category and review status, with distinct exact-name, alias, fuzzy, manual and no-match results." data-tr="Ayrı ayrı izinli iki CSV, JSON veya sade GeoJSON dosyasını karşılaştırın. İl, ilçe, tür ve inceleme durumuna göre filtreleyin; tam ad, takma ad, benzer ad, manuel inceleme ve eşleşmeyen adayları ayrı görün.">Compare two separately authorized CSV, JSON or minimalist GeoJSON files. Filter by province, district, category and review status, with distinct exact-name, alias, fuzzy, manual and no-match results.</p>
+        <ul class="checks">
+          <li data-en="District planning and snapshot quality audit" data-tr="İlçe planlama ve anlık görüntü kalite denetimi">District planning and snapshot quality audit</li>
+          <li data-en="Source labels, license declarations and file hashes" data-tr="Kaynak etiketleri, lisans beyanları ve dosya özetleri">Source labels, license declarations and file hashes</li>
+          <li data-en="Private CSV / JSON report export; no automatic publication" data-tr="Özel CSV / JSON rapor çıktısı; otomatik yayın yok">Private CSV / JSON report export; no automatic publication</li>
+        </ul>
+        <aside class="note" data-en="A match is a proposal, not a verified facility, operating status, permit, address, entrance or route. Ambiguous records stay in manual review." data-tr="Eşleşme bir öneridir; tesisin kimliği, aktifliği, ruhsatı, adresi, girişi veya rotası doğrulanmış sayılmaz. Belirsiz kayıtlar manuel incelemede kalır.">A match is a proposal, not a verified facility, operating status, permit, address, entrance or route. Ambiguous records stay in manual review.</aside>
+      </div>
+      <figure class="offline-screen">
+        <div class="frame-label"><span class="signal"></span><span data-en="ACTUAL OFFLINE MATCHING WINDOW" data-tr="GERÇEK YEREL EŞLEŞTİRME PENCERESİ">ACTUAL OFFLINE MATCHING WINDOW</span></div>
+        <img src="assets/local-radar-matching.png" width="916" height="629" alt="Actual Local Radar matching window with six fictional candidate names and different proposal statuses" data-alt-en="Actual Local Radar matching window with six fictional candidate names and different proposal statuses" data-alt-tr="Altı kurgusal aday adı ve farklı öneri durumlarıyla gerçek Local Radar eşleştirme penceresi" loading="lazy">
+        <figcaption><span data-en="Actual application output on six explicitly fictional candidates. All records in this screenshot are synthetic; no online lookup took place." data-tr="Altı tamamen kurgusal adayla gerçek uygulama sonucu. Bu görüntüdeki tüm kayıtlar sentetiktir; çevrimiçi sorgu yapılmadı.">Actual application output on six explicitly fictional candidates. All records in this screenshot are synthetic; no online lookup took place.</span> <a href="assets/local-radar-matching.png" data-en="View full size ↗" data-tr="Tam boy görüntüle ↗">View full size ↗</a></figcaption>
+      </figure>
+    </section>
+    <section class="section use" aria-labelledby="use-title">
+      <div><p class="eyebrow" data-en="START WITH THE SOURCE" data-tr="KAYNAK KODLA BAŞLAYIN">START WITH THE SOURCE</p><h2 id="use-title" data-en="A transparent desktop project." data-tr="Şeffaf bir masaüstü projesi.">A transparent desktop project.</h2><p data-en="Python 3.10+ and the dependencies listed in the technical README are required. On Windows, the supplied .pyw launcher opens the GUI without a separate console. The source repository contains the full setup and workflow instructions." data-tr="Python 3.10+ ve teknik README'de listelenen bağımlılıklar gerekir. Windows'ta sağlanan .pyw başlatıcısı arayüzü ayrı konsol olmadan açar. Ayrıntılı kurulum ve iş akışı kaynak depoda yer alır.">Python 3.10+ and the dependencies listed in the technical README are required. On Windows, the supplied .pyw launcher opens the GUI without a separate console. The source repository contains the full setup and workflow instructions.</p></div>
+      <div class="actions"><a class="button primary" href="https://github.com/cisey/local-radar#readme" data-en="Setup and technical README ↗" data-tr="Kurulum ve teknik README ↗">Setup and technical README ↗</a><a class="button secondary" href="https://github.com/cisey/local-radar/releases" data-en="Releases ↗" data-tr="Sürümler ↗">Releases ↗</a></div>
+    </section>
+    <section class="section responsible" aria-labelledby="privacy-title">
+      <div class="section-head"><p class="eyebrow" data-en="RESPONSIBLE USE" data-tr="SORUMLU KULLANIM">RESPONSIBLE USE</p><h2 id="privacy-title" data-en="Your files. Your source obligations." data-tr="Dosyalarınız. Kaynak sorumluluklarınız.">Your files. Your source obligations.</h2></div>
+      <div class="responsible-grid">
+        <article><h3 data-en="Local reports" data-tr="Yerel raporlar">Local reports</h3><p data-en="Offline planning, audit and matching keep their reports on your computer. Online collection and optional batch publishing are separate features; configured batch workflows may push guide data to GitHub and send optional Telegram notifications. Keep credentials and confidential inputs out of public repositories." data-tr="Çevrimdışı planlama, denetim ve eşleştirme raporlarını bilgisayarınızda tutar. Çevrimiçi veri toplama ve isteğe bağlı toplu yayın ayrı özelliklerdir; yapılandırılmış toplu iş akışları GitHub'a rehber verisi gönderebilir ve isteğe bağlı Telegram bildirimi iletebilir. Gizli anahtarları ve özel girdileri public depolardan uzak tutun.">Offline planning, audit and matching keep their reports on your computer. Online collection and optional batch publishing are separate features; configured batch workflows may push guide data to GitHub and send optional Telegram notifications. Keep credentials and confidential inputs out of public repositories.</p></article>
+        <article><h3 data-en="Third-party terms" data-tr="Üçüncü taraf koşulları">Third-party terms</h3><p data-en="Local Radar is independent and not affiliated with Google. Use only sources and access methods you are authorized to use; respect provider terms, rate limits, licensing and attribution. The MIT license covers the project's code, not third-party place information." data-tr="Local Radar bağımsızdır, Google ile bağlantılı değildir. Yalnızca kullanmaya yetkili olduğunuz kaynak ve erişim yöntemlerini kullanın; sağlayıcı koşullarına, istek sınırlarına, lisanslara ve atıflara uyun. MIT lisansı proje kodunu kapsar, üçüncü taraf mekân bilgilerini değil.">Local Radar is independent and not affiliated with Google. Use only sources and access methods you are authorized to use; respect provider terms, rate limits, licensing and attribution. The MIT license covers the project's code, not third-party place information.</p></article>
+        <article><h3 data-en="Maps and attribution" data-tr="Haritalar ve atıf">Maps and attribution</h3><p data-en="Interactive guide features use Leaflet and OpenStreetMap. Source licenses and attribution requirements remain applicable. External maps, availability and accuracy are not guaranteed; candidates must not be treated as verified locations." data-tr="Etkileşimli rehber özellikleri Leaflet ve OpenStreetMap kullanır. Kaynak lisansları ve atıf yükümlülükleri geçerlidir. Harici haritaların erişilebilirliği ve doğruluğu garanti edilmez; adaylar doğrulanmış konum sayılmaz.">Interactive guide features use Leaflet and OpenStreetMap. Source licenses and attribution requirements remain applicable. External maps, availability and accuracy are not guaranteed; candidates must not be treated as verified locations.</p></article>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer"><div class="wrap footer-inner"><div><strong>Local Radar</strong><p data-en="Independent, open-source desktop project. Showcase screenshots: Windows v2.0.0, source revision a7e7f5e." data-tr="Bağımsız, açık kaynak masaüstü projesi. Vitrin görüntüleri: Windows v2.0.0, kaynak sürümü a7e7f5e.">Independent, open-source desktop project. Showcase screenshots: Windows v2.0.0, source revision a7e7f5e.</p></div><div class="footer-links"><a href="https://github.com/cisey/local-radar">GitHub</a><a href="https://github.com/cisey/local-radar/blob/main/LICENSE" data-en="MIT license" data-tr="MIT lisansı">MIT license</a><a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a><a href="https://leafletjs.com/">Leaflet</a><a href="https://cisey.github.io/" data-en="Other projects" data-tr="Diğer projeler">Other projects</a></div></div></footer>
+</body>
+</html>
