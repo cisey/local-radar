@@ -20,12 +20,12 @@ class QueueTests(unittest.TestCase):
         return self.csv
 
     def test_summary_aggregate_and_status(self):
-        self.write(["Il", "Ilce", "Tesis_Turu", "Eslesmeyen_Aday", "Arama_Onerisi"],
-                   [["Sakarya", "Sapanca", "Otel", 3, "private-source"],
-                    ["sakarya", "sapanca", "Butik Otel", 2, "private-source"],
-                    ["Kocaeli", "Kandıra", "Bungalov", 4, "private-source"],
-                    ["Kocaeli", "Kandıra", "Öğrenci Yurdu", 5, "private-source"],
-                    ["Kocaeli", "Kandıra", "Polisevi", 6, "private-source"]])
+        self.write(["Il", "Ilce", "Tesis_Turu", "Eslesmeyen_Aday", "Arama_Onerisi", "Durum"],
+                   [["Sakarya", "Sapanca", "Otel", 3, "private-source", "private-status"],
+                    ["sakarya", "sapanca", "Hotel", 2, "private-source", "private-status"],
+                    ["Kocaeli", "Kandıra", "Bungalov", 4, "private-source", "private-status"],
+                    ["Kocaeli", "Kandıra", "Öğrenci Yurdu", 5, "private-source", "private-status"],
+                    ["Kocaeli", "Kandıra", "Polisevi", 6, "private-source", "private-status"]])
         rows, excluded = q.read_csv(self.csv)
         self.assertEqual(excluded, 11)
         self.assertEqual([r["adet"] for r in rows], [5, 4])
@@ -35,17 +35,24 @@ class QueueTests(unittest.TestCase):
         self.assertEqual(q.load(self.state), rows)
         self.assertNotIn("private-source", self.state.read_text(encoding="utf-8"))
         fresh, _ = q.read_csv(self.csv)
-        self.assertEqual(q.preserve_status(rows, fresh)[0]["durum"], "İncelendi")
-        fresh[0]["adet"] += 1
-        self.assertEqual(q.preserve_status(rows, fresh)[0]["durum"], "Bekliyor")
+        self.assertTrue(all(r["durum"] == "Bekliyor" for r in fresh))
 
-    def test_candidate_csv_never_persists_facility(self):
-        self.write(["TGA_Satir", "Sehir", "Ilce", "TesisTur", "TesisAdi", "BelgeNo", "OSM_Aday_ID"],
-                   [["1", "Kocaeli", "İzmit", "Apart Otel", "private-name", "private-123", "private-id"]])
-        rows, _ = q.read_csv(self.csv)
+    def test_facility_candidate_csv_rejected(self):
+        self.write(["TGA_Satir", "Sehir", "Ilce", "TesisTur", "TesisAdi", "BelgeNo", "Durum"],
+                   [["1", "Kocaeli", "İzmit", "Apart Otel", "private-name", "private-123", "unmatched"],
+                    ["2", "Kocaeli", "İzmit", "Otel", "private-name", "private-123", "matched"]])
+        with self.assertRaises(ValueError):
+            q.read_csv(self.csv)
+        self.assertFalse(self.state.exists())
+
+    def test_distinct_categories(self):
+        self.write(["Il", "Ilce", "Tesis_Turu", "Eslesmeyen_Aday", "Arama_Onerisi", "Durum"],
+                   [["Kocaeli", "İzmit", tur, 1, "private", "private"]
+                    for tur in ("Otel", "Butik Otel", "Pansiyon", "Hostel", "Bungalov", "Dağ Evi")])
+        rows, excluded = q.read_csv(self.csv)
+        self.assertEqual(excluded, 0)
+        self.assertEqual({r["tur"] for r in rows}, {"Otel", "Butik otel", "Pansiyon", "Hostel", "Bungalov", "Dağ evi"})
         q.save(rows, self.state)
-        self.assertEqual(rows[0]["tur"], "Apart")
-        self.assertEqual(q.manual_term(rows[0]), "Kocaeli İzmit Apart")
         self.assertNotIn("private", self.state.read_text(encoding="utf-8"))
 
     def test_invalid_csv_and_duplicates(self):
@@ -53,7 +60,7 @@ class QueueTests(unittest.TestCase):
                         [["../x", "İzmit", "Otel", 2]],
                         [["Kocaeli", "İzmit", "Otel", 2], ["KOCAELİ", "İZMİT", "OTEL", 2]],
                         [["Kocaeli", "İzmit", "Otel"]]):
-            self.write(["Il", "Ilce", "Tesis_Turu", "Eslesmeyen_Aday"], records)
+            self.write(["Il", "Ilce", "Tesis_Turu", "Eslesmeyen_Aday", "Arama_Onerisi", "Durum"], [r+["",""] for r in records])
             with self.assertRaises(ValueError):
                 q.read_csv(self.csv)
         self.write(["TGA_Satir", "Sehir", "Ilce", "TesisTur"],

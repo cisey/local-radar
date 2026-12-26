@@ -15,7 +15,7 @@ class Planner:
         body = ttk.Frame(self.window, padding=10)
         body.pack(fill="both", expand=True)
         ttk.Label(body, text="Yerel ilçe / tür planı — tarama veya yayın yapılmaz.").pack(anchor="w")
-        ttk.Button(body, text="Yerel CSV seç", command=self.import_csv).pack(anchor="w", pady=5)
+        ttk.Button(body, text="İlçe-tür öncelik CSV seç", command=self.import_csv).pack(anchor="w", pady=5)
         filters = ttk.Frame(body)
         filters.pack(fill="x")
         self.vars, self.boxes = {}, {}
@@ -70,7 +70,7 @@ class Planner:
         self.displayed = rows
         for i, r in enumerate(rows):
             self.tree.insert("", "end", iid=str(i), values=[r[k] for k in ("il", "ilce", "tur", "adet", "durum")])
-        self.info.set(f"{len(rows)} grup · {sum(r['adet'] for r in rows)} aday / toplam {sum(r['adet'] for r in self.rows)}")
+        self.info.set(f"{len(rows)} grup · {sum(r['adet'] for r in rows)} eşleşmeyen aday / toplam {sum(r['adet'] for r in self.rows)}")
 
     def import_csv(self):
         path = filedialog.askopenfilename(parent=self.window, filetypes=[("CSV", "*.csv")])
@@ -78,12 +78,11 @@ class Planner:
             return
         try:
             rows, excluded = q.read_csv(path)
-            if self.rows and not messagebox.askyesno("Yeni plan", "Mevcut kuyruk değişecek. Aday sayısı değişmeyen grupların durumu korunacak. Devam edilsin mi?", parent=self.window):
+            if self.rows and not messagebox.askyesno("Yeni plan", "Mevcut kuyruk değişecek ve tüm grup durumları sıfırlanacak. Devam edilsin mi?", parent=self.window):
                 return
-            rows = q.preserve_status(self.rows, rows)
             q.save(rows, self.path)
         except (OSError, ValueError, csv.Error) as exc:
-            messagebox.showerror("CSV", "CSV içe alınamadı; mevcut kuyruk korunuyor.", parent=self.window)
+            messagebox.showerror("CSV", "CSV içe alınamadı. İlçe-tür öncelik CSV dosyasını seçin; mevcut kuyruk korunuyor.", parent=self.window)
             return
         self.rows = rows
         self.refresh()
