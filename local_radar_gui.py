@@ -287,13 +287,13 @@ class Pencere:
         if 'g' in globals():
             g.LOG = lambda m: self.kuyruk.put(("log", str(m)))
 
-        ana = ttk.Frame(kok, padding=(16, 12, 16, 14))
+        ana = ttk.Frame(kok, padding=(16, 8, 16, 8))
         ana.pack(fill="both", expand=True)
         ana.columnconfigure(0, weight=1)
 
         # ── 1. ÜST BAŞLIK (HEADER) ──
         ust = ttk.Frame(ana)
-        ust.grid(row=0, column=0, sticky="ew", pady=(0, 8))
+        ust.grid(row=0, column=0, sticky="ew", pady=(0, 4))
         ust.columnconfigure(0, weight=1)
 
         baslik_sol = ttk.Frame(ust)
@@ -311,8 +311,8 @@ class Pencere:
         self.dil_kutu.bind("<<ComboboxSelected>>", self.dil_degisti)
 
         # ── 2. KONUM VE FİLTRE KARTI ──
-        konum_kart = ttk.LabelFrame(ana, text=f"  {t('konum_grup')}  ", padding=(12, 8))
-        konum_kart.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+        konum_kart = ttk.LabelFrame(ana, text=f"  {t('konum_grup')}  ", padding=(12, 4))
+        konum_kart.grid(row=1, column=0, sticky="ew", pady=(0, 4))
         for c in (1, 3):
             konum_kart.columnconfigure(c, weight=1)
 
@@ -365,8 +365,8 @@ class Pencere:
         ilce_doldur()
 
         # ── 3. KATEGORİLER VE TARAMA MODU KARTI ──
-        kat_frame = ttk.LabelFrame(ana, text=f"  {t('kategoriler')}  ", padding=(12, 8))
-        kat_frame.grid(row=2, column=0, sticky="ew", pady=(0, 8))
+        kat_frame = ttk.LabelFrame(ana, text=f"  {t('kategoriler')}  ", padding=(12, 4))
+        kat_frame.grid(row=2, column=0, sticky="ew", pady=(0, 4))
         for c in range(4):
             kat_frame.columnconfigure(c, weight=1)
 
@@ -447,8 +447,8 @@ class Pencere:
             v.trace_add("write", kategori_degisti)
 
         # ── 4. TARAMA SEÇENEKLERİ KARTI ──
-        sec_kart = ttk.LabelFrame(ana, text=f"  {t('secenekler_grup')}  ", padding=(12, 8))
-        sec_kart.grid(row=3, column=0, sticky="ew", pady=(0, 8))
+        sec_kart = ttk.LabelFrame(ana, text=f"  {t('secenekler_grup')}  ", padding=(12, 4))
+        sec_kart.grid(row=3, column=0, sticky="ew", pady=(0, 4))
         for c in range(3):
             sec_kart.columnconfigure(c, weight=1)
 
@@ -494,7 +494,7 @@ class Pencere:
         self.havuz_sifirla = ttk.Button(aksiyon_bar, text=t("havuz_sifirla"), command=self.havuz_temizle)
         self.havuz_sifirla.pack(side="left")
         self.konaklama_bar = ttk.Frame(ana)
-        self.konaklama_bar.grid(row=9, column=0, sticky="ew", pady=(6, 0))
+        self.konaklama_bar.grid(row=7, column=0, sticky="e", pady=(0, 4))
         self.konaklama_btn = ttk.Button(self.konaklama_bar, text=t("konaklama_denetim"), command=self.konaklama_denetim_penceresi)
         self.konaklama_btn.pack(side="right")
         self.konaklama_plan_btn = ttk.Button(self.konaklama_bar, text="Konaklama planı" if _aktif_dil == "tr" else "Lodging plan",
@@ -502,8 +502,8 @@ class Pencere:
         self.konaklama_plan_btn.pack(side="right", padx=(0, 8))
 
 
-        cikti_kart = ttk.LabelFrame(ana, text=f"  {t('cikti_grup')}  ", padding=(12, 8))
-        cikti_kart.grid(row=5, column=0, sticky="ew", pady=(0, 8))
+        cikti_kart = ttk.LabelFrame(ana, text=f"  {t('cikti_grup')}  ", padding=(12, 4))
+        cikti_kart.grid(row=5, column=0, sticky="ew", pady=(0, 4))
 
         self.rehber = ttk.Button(cikti_kart, text=t("ilce_rehberi"), style="Primary.TButton", command=lambda: self.ac("html"), state="disabled")
         self.rehber.pack(side="left", padx=(0, 6))
@@ -539,7 +539,7 @@ class Pencere:
 
         self.gunluk = tk.Text(
             log_cerceve,
-            height=9,
+            height=5,
             state="disabled",
             wrap="word",
             bg="#1e293b",
