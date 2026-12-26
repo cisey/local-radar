@@ -39,7 +39,7 @@ def category(value):
 
 def location(value):
     value = " ".join(unicodedata.normalize("NFC", value).split())
-    if not value or len(value) > 80 or any(not(c.isalpha() or c in " -'") for c in value):
+    if not value or len(value) > 80 or any(not(c.isalpha() or c in "0123456789 -'") for c in value):
         raise ValueError("Geçersiz il veya ilçe.")
     return value
 

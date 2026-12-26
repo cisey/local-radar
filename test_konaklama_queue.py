@@ -85,6 +85,23 @@ class QueueTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             q.save(rows, self.state)
 
+    def test_all_canonical_province_district_pairs(self):
+        count = 0
+        for province, districts in q.IL_ILCE.items():
+            for district in districts.split(","):
+                district = district.strip()
+                self.assertEqual(q.canonical_location(province, district), (province, district))
+                count += 1
+        self.assertEqual(len(q.IL_ILCE), 81)
+        self.assertEqual(count, 974)
+        self.assertEqual(q.canonical_location("Samsun", "19 Mayıs"), ("Samsun", "19 Mayıs"))
+        for province, district in (("Samsun", "19 Mayıs; test"), ("Samsun", "19 Mayıs/../x"),
+                                   ("Samsun", "99 Mayıs"), ("Samsun", "19 Mayıs 1"),
+                                   ("Samsun", "19 Mayıs=cmd"), ("Kocaeli", "19 Mayıs")):
+            with self.subTest(province=province, district=district):
+                with self.assertRaises(ValueError):
+                    q.canonical_location(province, district)
+
     def test_camp_area_priority_alias(self):
         self.write(["Il", "Ilce", "Tesis_Turu", "Eslesmeyen_Aday", "Arama_Onerisi", "Durum"],
                    [["Kocaeli", "Kandıra", "kamp alanı", 16, "", ""]])
