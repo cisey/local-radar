@@ -189,83 +189,11 @@ from local_radar.locations import IL_ILCE
 ILLER = sorted(IL_ILCE.keys())
 
 
+from local_radar.appearance import PALETTE, apply_palette
+
+
 def tema_uygula(kok):
-    stil = ttk.Style(kok)
-    try:
-        stil.theme_use("clam")
-    except Exception:
-        pass
-
-    bg = "#f4f6f9"
-    card = "#ffffff"
-    ink = "#1f2937"
-    mut = "#6b7280"
-    line = "#dce1e8"
-    primary = "#1a73e8"
-    primary_hover = "#1557b0"
-    green = "#0b8043"
-    green_hover = "#086333"
-    danger = "#d93025"
-
-    kok.configure(bg=bg)
-
-    stil.configure(".", background=bg, foreground=ink, font=("Segoe UI", 9))
-    stil.configure("TFrame", background=bg)
-    stil.configure("Card.TFrame", background=card)
-    stil.configure("TLabel", background=bg, foreground=ink, font=("Segoe UI", 9))
-    stil.configure("Card.TLabel", background=card, foreground=ink, font=("Segoe UI", 9, "bold"))
-    stil.configure("Hint.TLabel", background=card, foreground=mut, font=("Segoe UI", 8))
-    stil.configure("Header.TLabel", background=bg, foreground=primary, font=("Segoe UI", 16, "bold"))
-    stil.configure("SubHeader.TLabel", background=bg, foreground=mut, font=("Segoe UI", 9))
-    stil.configure("Status.TLabel", background=bg, foreground=ink, font=("Segoe UI", 9, "bold"))
-
-    stil.configure("TLabelframe", background=card, bordercolor=line, relief="solid", borderwidth=1)
-    stil.configure("TLabelframe.Label", background=card, foreground=primary, font=("Segoe UI", 9, "bold"))
-
-    stil.configure("TCheckbutton", background=card, foreground=ink, font=("Segoe UI", 9))
-    stil.map("TCheckbutton", background=[("active", card)])
-
-    stil.configure("TEntry", fieldbackground="#f9fafb", bordercolor=line, lightcolor=line, darkcolor=line, padding=5)
-    stil.map("TEntry", bordercolor=[("focus", primary)], lightcolor=[("focus", primary)])
-
-    stil.configure("TCombobox", fieldbackground="#f9fafb", background="#ffffff", bordercolor=line, lightcolor=line, darkcolor=line, padding=4)
-    stil.map("TCombobox", bordercolor=[("focus", primary)], fieldbackground=[("readonly", "#f9fafb")])
-
-    stil.configure("TSpinbox", fieldbackground="#f9fafb", bordercolor=line, padding=3)
-
-    # Standart Buton
-    stil.configure("TButton", background="#ffffff", foreground=ink, bordercolor=line, lightcolor="#ffffff", darkcolor=line,
-                   font=("Segoe UI", 9, "bold"), padding=(10, 5), relief="solid")
-    stil.map("TButton",
-             background=[("active", "#e8f0fe"), ("disabled", "#f1f3f4")],
-             foreground=[("active", primary), ("disabled", "#9aa0a6")],
-             bordercolor=[("active", primary), ("disabled", "#e0e0e0")])
-
-    # Başlat Butonu (Yeşil)
-    stil.configure("Start.TButton", background=green, foreground="#ffffff", bordercolor=green,
-                   lightcolor=green, darkcolor=green, font=("Segoe UI", 9, "bold"), padding=(16, 6))
-    stil.map("Start.TButton",
-             background=[("active", green_hover), ("disabled", "#a8dab5")],
-             foreground=[("disabled", "#ffffff")])
-
-    # Durdur Butonu (Kırmızı)
-    stil.configure("Stop.TButton", background=danger, foreground="#ffffff", bordercolor=danger,
-                   lightcolor=danger, darkcolor=danger, font=("Segoe UI", 9, "bold"), padding=(12, 6))
-    stil.map("Stop.TButton",
-             background=[("active", "#b3261e"), ("disabled", "#f1f3f4")],
-             foreground=[("disabled", "#9aa0a6")],
-             bordercolor=[("disabled", "#e0e0e0")])
-
-    # Vurgulu Rehber Butonu (Mavi)
-    stil.configure("Primary.TButton", background=primary, foreground="#ffffff", bordercolor=primary,
-                   lightcolor=primary, darkcolor=primary, font=("Segoe UI", 9, "bold"), padding=(11, 5))
-    stil.map("Primary.TButton",
-             background=[("active", primary_hover), ("disabled", "#f1f3f4")],
-             foreground=[("disabled", "#9aa0a6")],
-             bordercolor=[("disabled", "#e0e0e0")])
-
-    stil.configure("Horizontal.TProgressbar", troughcolor="#e2e8f0", background=primary, bordercolor="#e2e8f0", lightcolor=primary, darkcolor=primary, thickness=8)
-
+    apply_palette(kok)
 
 class Pencere:
     def __init__(self, kok):
@@ -287,7 +215,7 @@ class Pencere:
         if 'g' in globals():
             g.LOG = lambda m: self.kuyruk.put(("log", str(m)))
 
-        ana = ttk.Frame(kok, padding=(16, 8, 16, 8))
+        ana = ttk.Frame(kok, padding=(12, 6, 12, 6))
         ana.pack(fill="both", expand=True)
         ana.columnconfigure(0, weight=1)
 
@@ -365,13 +293,13 @@ class Pencere:
         ilce_doldur()
 
         # ── 3. KATEGORİLER VE TARAMA MODU KARTI ──
-        kat_frame = ttk.LabelFrame(ana, text=f"  {t('kategoriler')}  ", padding=(12, 4))
+        kat_frame = ttk.LabelFrame(ana, text=f"  {t('kategoriler')}  ", style="Scope.TLabelframe", padding=(12, 4))
         kat_frame.grid(row=2, column=0, sticky="ew", pady=(0, 4))
         for c in range(4):
             kat_frame.columnconfigure(c, weight=1)
 
         mod_frame = ttk.Frame(kat_frame, style="Card.TFrame")
-        mod_frame.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 8))
+        mod_frame.grid(row=0, column=0, columnspan=4, sticky="ew", pady=(0, 4))
         ttk.Label(mod_frame, text=t("tarama_modu"), style="Card.TLabel").pack(side="left", padx=(0, 8))
         self.mod_var = tk.StringVar(value=t("mod_ozel"))
         self.mod_kutu = ttk.Combobox(
@@ -402,23 +330,23 @@ class Pencere:
                             "banka": self.banka}
         self.tumu = tk.BooleanVar(value=False)
 
-        ttk.Checkbutton(kat_frame, text=t("yemek"), variable=self.yemek).grid(row=1, column=0, sticky="w", pady=3)
-        ttk.Checkbutton(kat_frame, text=t("gezi"), variable=self.gezi).grid(row=1, column=1, sticky="w", pady=3)
-        ttk.Checkbutton(kat_frame, text=t("alisveris"), variable=self.alisveris).grid(row=1, column=2, sticky="w", pady=3)
-        ttk.Checkbutton(kat_frame, text=t("saglik"), variable=self.saglik).grid(row=1, column=3, sticky="w", pady=3)
-        ttk.Checkbutton(kat_frame, text=t("oto"), variable=self.oto).grid(row=2, column=0, sticky="w", pady=3)
-        ttk.Checkbutton(kat_frame, text=t("konaklama"), variable=self.konaklama).grid(row=2, column=1, sticky="w", pady=3)
-        ttk.Checkbutton(kat_frame, text=t("banka"), variable=self.banka).grid(row=2, column=2, sticky="w", pady=3)
+        ttk.Checkbutton(kat_frame, style="Food.Card.TCheckbutton", text=t("yemek"), variable=self.yemek).grid(row=1, column=0, sticky="w", pady=3)
+        ttk.Checkbutton(kat_frame, style="Attraction.Card.TCheckbutton", text=t("gezi"), variable=self.gezi).grid(row=1, column=1, sticky="w", pady=3)
+        ttk.Checkbutton(kat_frame, style="Card.TCheckbutton", text=t("alisveris"), variable=self.alisveris).grid(row=1, column=2, sticky="w", pady=3)
+        ttk.Checkbutton(kat_frame, style="Card.TCheckbutton", text=t("saglik"), variable=self.saglik).grid(row=1, column=3, sticky="w", pady=3)
+        ttk.Checkbutton(kat_frame, style="Card.TCheckbutton", text=t("oto"), variable=self.oto).grid(row=2, column=0, sticky="w", pady=3)
+        ttk.Checkbutton(kat_frame, style="Lodging.Card.TCheckbutton", text=t("konaklama"), variable=self.konaklama).grid(row=2, column=1, sticky="w", pady=3)
+        ttk.Checkbutton(kat_frame, style="Card.TCheckbutton", text=t("banka"), variable=self.banka).grid(row=2, column=2, sticky="w", pady=3)
 
         tumu_satir = ttk.Frame(kat_frame, style="Card.TFrame")
         tumu_satir.grid(row=3, column=0, columnspan=4, sticky="w", pady=(6, 0))
-        self.tumu_cb = ttk.Checkbutton(tumu_satir, text="", variable=self.tumu)
+        self.tumu_cb = ttk.Checkbutton(tumu_satir, style="Card.TCheckbutton", text="", variable=self.tumu)
         self.tumu_cb.pack(side="left")
         self.tumu_etiket = tk.Label(
             tumu_satir,
             text=t("tumu"),
-            fg="#d93025",
-            bg="#ffffff",
+            fg=PALETTE["bad"],
+            bg=PALETTE["surface"],
             font=("Segoe UI", 9, "bold"),
             cursor="hand2",
         )
@@ -447,7 +375,7 @@ class Pencere:
             v.trace_add("write", kategori_degisti)
 
         # ── 4. TARAMA SEÇENEKLERİ KARTI ──
-        sec_kart = ttk.LabelFrame(ana, text=f"  {t('secenekler_grup')}  ", padding=(12, 4))
+        sec_kart = ttk.LabelFrame(ana, text=f"  {t('secenekler_grup')}  ", style="Options.TLabelframe", padding=(12, 4))
         sec_kart.grid(row=3, column=0, sticky="ew", pady=(0, 4))
         for c in range(3):
             sec_kart.columnconfigure(c, weight=1)
@@ -462,16 +390,16 @@ class Pencere:
         self.tekrar = tk.BooleanVar(value=False)
         self.verimsiz = tk.BooleanVar(value=False)
 
-        ttk.Checkbutton(sec_kart, text=t("mahalle_bul"), variable=self.mahalle_bul).grid(row=0, column=0, sticky="w", pady=2)
-        ttk.Checkbutton(sec_kart, text=t("goster"), variable=self.goster).grid(row=0, column=1, sticky="w", pady=2)
-        ttk.Checkbutton(sec_kart, text=t("izgara"), variable=self.izgara).grid(row=0, column=2, sticky="w", pady=2)
+        ttk.Checkbutton(sec_kart, style="Card.TCheckbutton", text=t("mahalle_bul"), variable=self.mahalle_bul).grid(row=0, column=0, sticky="w", pady=2)
+        ttk.Checkbutton(sec_kart, style="Card.TCheckbutton", text=t("goster"), variable=self.goster).grid(row=0, column=1, sticky="w", pady=2)
+        ttk.Checkbutton(sec_kart, style="Card.TCheckbutton", text=t("izgara"), variable=self.izgara).grid(row=0, column=2, sticky="w", pady=2)
 
-        ttk.Checkbutton(sec_kart, text=t("ham_kullan"), variable=self.ham).grid(row=1, column=0, sticky="w", pady=2)
-        ttk.Checkbutton(sec_kart, text=t("devam"), variable=self.devam).grid(row=1, column=1, sticky="w", pady=2)
-        ttk.Checkbutton(sec_kart, text=t("hizli"), variable=self.hizli).grid(row=1, column=2, sticky="w", pady=2)
+        ttk.Checkbutton(sec_kart, style="Card.TCheckbutton", text=t("ham_kullan"), variable=self.ham).grid(row=1, column=0, sticky="w", pady=2)
+        ttk.Checkbutton(sec_kart, style="Card.TCheckbutton", text=t("devam"), variable=self.devam).grid(row=1, column=1, sticky="w", pady=2)
+        ttk.Checkbutton(sec_kart, style="Card.TCheckbutton", text=t("hizli"), variable=self.hizli).grid(row=1, column=2, sticky="w", pady=2)
 
-        ttk.Checkbutton(sec_kart, text=t("tekrar"), variable=self.tekrar).grid(row=2, column=0, sticky="w", pady=2)
-        ttk.Checkbutton(sec_kart, text=t("verimsiz"), variable=self.verimsiz).grid(row=2, column=1, sticky="w", pady=2)
+        ttk.Checkbutton(sec_kart, style="Card.TCheckbutton", text=t("tekrar"), variable=self.tekrar).grid(row=2, column=0, sticky="w", pady=2)
+        ttk.Checkbutton(sec_kart, style="Card.TCheckbutton", text=t("verimsiz"), variable=self.verimsiz).grid(row=2, column=1, sticky="w", pady=2)
 
         p_kutu = ttk.Frame(sec_kart, style="Card.TFrame")
         p_kutu.grid(row=2, column=2, sticky="w", pady=2)
@@ -483,7 +411,7 @@ class Pencere:
         aksiyon_bar.grid(row=4, column=0, sticky="ew", pady=(2, 6))
 
         self.baslat = ttk.Button(aksiyon_bar, text=t("baslat"), style="Start.TButton", command=self.baslat_tikla)
-        self.baslat.pack(side="left")
+        self.baslat.pack(side="left", ipadx=8)
         self.dur = ttk.Button(aksiyon_bar, text=t("durdur"), style="Stop.TButton", command=self.durdur_tikla, state="disabled")
         self.dur.pack(side="left", padx=(8, 16))
 
@@ -495,18 +423,18 @@ class Pencere:
         self.havuz_sifirla.pack(side="left")
         self.konaklama_bar = ttk.Frame(ana)
         self.konaklama_bar.grid(row=7, column=0, sticky="e", pady=(0, 4))
-        self.konaklama_btn = ttk.Button(self.konaklama_bar, text=t("konaklama_denetim"), command=self.konaklama_denetim_penceresi)
+        self.konaklama_btn = ttk.Button(self.konaklama_bar, text=t("konaklama_denetim"), style="Offline.TButton", command=self.konaklama_denetim_penceresi)
         self.konaklama_btn.pack(side="right")
-        self.konaklama_plan_btn = ttk.Button(self.konaklama_bar, text="Konaklama planı" if _aktif_dil == "tr" else "Lodging plan",
+        self.konaklama_plan_btn = ttk.Button(self.konaklama_bar, style="Offline.TButton", text="Konaklama planı" if _aktif_dil == "tr" else "Lodging plan",
                                                command=self.konaklama_plan_penceresi)
         self.konaklama_plan_btn.pack(side="right", padx=(0, 8))
-        self.konaklama_match_btn = ttk.Button(self.konaklama_bar,
+        self.konaklama_match_btn = ttk.Button(self.konaklama_bar, style="Offline.TButton",
             text="Yerel eşleştirme" if _aktif_dil == "tr" else "Local matching",
             command=self.konaklama_match_penceresi)
         self.konaklama_match_btn.pack(side="right", padx=(0, 8))
 
 
-        cikti_kart = ttk.LabelFrame(ana, text=f"  {t('cikti_grup')}  ", padding=(12, 4))
+        cikti_kart = ttk.LabelFrame(ana, text=f"  {t('cikti_grup')}  ", style="Output.TLabelframe", padding=(12, 4))
         cikti_kart.grid(row=5, column=0, sticky="ew", pady=(0, 4))
 
         self.rehber = ttk.Button(cikti_kart, text=t("ilce_rehberi"), style="Primary.TButton", command=lambda: self.ac("html"), state="disabled")
@@ -546,10 +474,10 @@ class Pencere:
             height=5,
             state="disabled",
             wrap="word",
-            bg="#1e293b",
-            fg="#e2e8f0",
+            bg=PALETTE["log"],
+            fg=PALETTE["log_text"],
             insertbackground="#ffffff",
-            selectbackground="#3b82f6",
+            selectbackground=PALETTE["primary"],
             font=("Consolas", 9),
             relief="flat",
             padx=10,
