@@ -517,3 +517,26 @@ or changes to existing night scan. The optional CLI uses the same core:
 ```sh
 python -m local_radar.konaklama_match candidates.csv reference.json --candidate-source "Authorized local candidate list" --reference-source "Authorized reference" --authorized-local-use
 ```
+
+Overture Places: yerel minimalist CSV veya GeoJSON FeatureCollection
+(`properties` içinde düz alanlar) kullanılabilir: `id,name,category,confidence,sources,licenses,release`
+ve biliniyorsa `province,district`. İl/ilçe sütunu olmayan tek ilçelik
+önceden filtrelenmiş projeksiyon için arayüzde referans il/ilçe seçin
+(CLI: `--reference-province Sakarya --reference-district Sapanca`).
+Bu kapsam kullanıcı beyanıdır, geometrik doğrulama değildir; başka
+ilçedeki adaylar incelenmemiş olarak işaretlenir. GERS ID, kaynak,
+lisans, tarihli sürüm ve kaynak confidence değeri kayıt önerisinde ayrı
+gösterilir; bunların doğruluğu uygulama tarafından onaylanmaz. Çok geniş
+Overture türleri manuel inceleme kategorisinde kalır. Koordinatlar, ham
+geometri, puan ve yorumlar dışa aktarılmaz. Aynı kaynak kimliği veya
+aynı referansa birden çok aday manuel incelemedir. Büyük eşleşme
+bloklarında toplam öneri sayısı ve en fazla beş örnek kayıt gösterilir;
+geniş fuzzy bloklar manuel incelemeye gider. Uygulama veri indirmez.
+
+
+Overture minimalist CSV/GeoJSON projection: use the same local comparison
+with explicit source/permission labels and optional single-district
+scope for prefiltered files lacking district columns. GERS source ID,
+release, confidence and declared license/source information are separate
+from matching similarity and remain unverified. Geometry is not carried
+into the report; no downloads or publishing.

@@ -32,6 +32,18 @@ class MatchWindow:
             ttk.Entry(inputs, textvariable=source).grid(row=i, column=2, sticky="ew")
         ttk.Label(body, text=self.t("Sağdaki alanlara kaynak ve kullanım izni açıklamasını yazın.",
                                     "Enter source and permission descriptions in the fields on the right.")).pack(anchor="w")
+        scopebar = ttk.Frame(body)
+        scopebar.pack(fill="x", pady=2)
+        ttk.Label(scopebar, text=self.t("İlçesiz referans kapsamı (isteğe bağlı):", "Reference scope if district absent (optional):")).pack(side="left")
+        self.scope_province, self.scope_district = tk.StringVar(), tk.StringVar()
+        province = ttk.Combobox(scopebar, textvariable=self.scope_province, values=[""] + sorted(m.IL_ILCE), state="readonly", width=12)
+        province.pack(side="left", padx=3)
+        district = ttk.Combobox(scopebar, textvariable=self.scope_district, values=[""], state="readonly", width=12)
+        district.pack(side="left")
+        def update_district(event=None):
+            district["values"] = [""] + m.IL_ILCE.get(self.scope_province.get(), "").split(",")
+            self.scope_district.set("")
+        province.bind("<<ComboboxSelected>>", update_district)
         self.authorized = tk.BooleanVar()
         ttk.Checkbutton(body, variable=self.authorized, text=self.t("Her iki kaynağı bu özel yerel işlemde kullanma iznim var.",
                                                                       "I am authorized to use both sources for this private local operation.")).pack(anchor="w")
@@ -83,7 +95,7 @@ class MatchWindow:
             self.t("Kapsam dışı", "Excluded"))))[state]
 
     def choose(self, variable):
-        value = filedialog.askopenfilename(parent=self.window, filetypes=[("CSV / JSON", "*.csv *.json")])
+        value = filedialog.askopenfilename(parent=self.window, filetypes=[("CSV / JSON / GeoJSON", "*.csv *.json *.geojson")])
         if value:
             variable.set(value)
 
@@ -95,6 +107,10 @@ class MatchWindow:
                                                              "Two files, source descriptions and permission confirmation are required."), parent=self.window)
             return
         args = [v.get() for v in self.paths + self.labels]
+        if bool(self.scope_province.get()) != bool(self.scope_district.get()):
+            messagebox.showwarning(self.window.title(), self.t("İl ve ilçe birlikte seçilmeli.", "Select both province and district."), parent=self.window)
+            return
+        scope = (self.scope_province.get(), self.scope_district.get()) if self.scope_province.get() else None
         self.busy = True
         self.report = None
         self.refresh()
@@ -104,9 +120,11 @@ class MatchWindow:
         result = queue.Queue()
         def work():
             try:
-                result.put((m.run(*args, authorized=True), None))
-            except (OSError, ValueError, csv.Error) as exc:
-                result.put((None, str(exc)))
+                result.put((m.run(*args, authorized=True, reference_scope=scope), None))
+            except Exception as exc:
+                # Ensure worker completion on malformed or unexpected input; no private traceback.
+                result.put((None, str(exc) if isinstance(exc, (OSError, ValueError, csv.Error)) else
+                            self.t("Girdi işlenemedi.", "Input processing failed.")))
         threading.Thread(target=work, daemon=True).start()
         def poll():
             try:
@@ -153,7 +171,9 @@ class MatchWindow:
             return
         row = self.displayed[selection[0]]
         self.details.set(self.t("Yalnız aday; kimlik veya konum doğrulanmadı. ", "Proposal only; identity/location unverified. ") +
-                         " · ".join(f"#{r['reference_row']} {r['name']} ({r['province']}/{r['district']}, {r['category']})" for r in row["suggestions"]))
+                         f"{row['reason']} · {len(row['suggestions'])}/{row['suggestion_count']} · " +
+                         " · ".join(f"#{r['reference_row']} {r['name']} ({r['province']}/{r['district']}, {r['category']})" +
+                                  (f" [GERS: {r['source_details']['reported_gers_id']}; confidence: {r['source_details']['source_confidence']}]" if r.get("source_details") else "") for r in row["suggestions"]))
 
     def save(self):
         if self.report and messagebox.askyesno(self.window.title(), self.t("Tüm adaylar, adlar dahil, yerel output klasörüne kaydedilecek. Yayınlanmayacak. Devam?",

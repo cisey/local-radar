@@ -151,6 +151,52 @@ class MatchTest(unittest.TestCase):
         report = next((self.root/"output"/"konaklama-match").glob("*/comparison.json"))
         self.assertEqual(json.loads(report.read_text(encoding="utf-8"))["counts"]["alias_candidate"],1)
 
+    def test_overture_projection_scope_and_geojson(self):
+        self.a.write_text(json.dumps([entry("Zümrüt Otel"),entry("Zümrüt Otel",district="Serdivan")]),encoding="utf-8")
+        self.b.write_text("id,name,category,confidence,lon,lat,sources,licenses,operating_status,release,verified_location\n"
+                          "GERS-FAKE,Zümrüt Otel,hotel,0.8,12.34,56.78,Synthetic,CC0,unknown,2026-12-16.0,false\n",encoding="utf-8")
+        result=match.run(self.a,self.b,"candidate","reference",authorized=True,reference_scope=("Sakarya","Sapanca"))
+        self.assertEqual([r["state"] for r in result["results"]],["exact_unique","manual_review"])
+        item=result["results"][0]["suggestions"][0]["source_details"]
+        self.assertEqual(item["reported_gers_id"],"GERS-FAKE")
+        self.assertEqual(item["source_confidence"],0.8)
+        self.assertEqual(item["licenses"],"CC0")
+        self.assertFalse(item["provenance_verified"])
+        self.assertEqual(result["reference_source"]["declared_scope"],["Sakarya","Sapanca"])
+        self.assertNotIn("12.34",json.dumps(result))
+        self.assertNotIn("56.78",json.dumps(result))
+        g=self.root/"reference.geojson"
+        g.write_text(json.dumps({"type":"FeatureCollection","features":[{"type":"Feature",
+            "id":"GERS-FAKE","properties":{"name":"Zümrüt Otel","category":"hotel","confidence":0.8,
+            "sources":["Synthetic"],"licenses":["CC0"],"release":"2026-12-16.0"},
+            "geometry":{"type":"Point","coordinates":[12.34,56.78]}}]}),encoding="utf-8")
+        result2=match.run(self.a,g,"candidate","reference",authorized=True,reference_scope=("Sakarya","Sapanca"))
+        self.assertEqual(result2["results"][0]["suggestions"],result["results"][0]["suggestions"])
+        with self.assertRaises(ValueError):
+            match.run(self.a,g,"candidate","reference",authorized=True)
+
+    def test_many_to_one_and_duplicate_source_id(self):
+        result = self.run_match([entry("Zümrüt Otel"),entry("Zümrüt Hotel")],[entry("Zümrüt Hotel")])
+        self.assertEqual(result["counts"]["manual_review"],2)
+        result = self.run_match([entry("Zümrüt Otel")],[entry("Zümrüt Otel",id="SYN-ID"),entry("Mimoza",id="SYN-ID")])
+        self.assertEqual(result["results"][0]["reason"],"duplicate_reference_source_id")
+        self.assertEqual(result["results"][0]["suggestions"][0]["reference_source_id"],"SYN-ID")
+
+    def test_deep_json_fails_closed(self):
+        self.a.write_text("["*3000+"0"+"]"*3000,encoding="utf-8")
+        with self.assertRaises(ValueError):
+            match.read_input(self.a,"synthetic")
+
+    def test_duplicate_stress_30k(self):
+        a=[entry("Zümrüt Otel") for _ in range(15000)]
+        b=[entry("Zümrüt Hotel") for _ in range(15000)]
+        start=time.perf_counter()
+        result=self.run_match(a,b)
+        print(f"30k duplicate rows: {time.perf_counter()-start:.2f}s")
+        self.assertEqual(result["counts"]["manual_review"],15000)
+        self.assertEqual(result["results"][0]["suggestion_count"],15000)
+        self.assertEqual(len(result["results"][0]["suggestions"]),5)
+
     def test_30k_rows_synthetic(self):
         a = [entry(f"Lodging {i} Otel") for i in range(15000)]
         b = [entry(f"Lodging {i} Otel") for i in range(15000)]
