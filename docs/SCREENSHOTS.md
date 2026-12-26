@@ -3,9 +3,7 @@
 The current gallery was rendered by the actual Local Radar Windows Tk
 interface (application version 2.0.1) at source revision
 `dd484998b1a0d8e4dde24087be768b2690845e3c` in an isolated checkout
-on 26 December 2026. Earlier release packages may still have the previous
-appearance; the screenshots represent the updated source, not the archived
-v2.0.1 release package.
+on 26 December 2026. The same rounded interface design is included in v2.0.2. The screenshots retain their actual v2.0.1 development-build labels; the older archived v2.0.1 release package may look different.
 
 - `assets/local-radar-desktop-v2.0.1.png`: English desktop view,
   1016 × 889 pixels, example province/district (Sakarya/Sapanca) selected,
