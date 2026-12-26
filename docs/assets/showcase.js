@@ -12,6 +12,13 @@
     root.dataset.theme = theme;
     document.querySelectorAll("[data-en][data-tr]").forEach(el => { el.textContent = el.dataset[lang]; });
     document.querySelectorAll("[data-alt-en][data-alt-tr]").forEach(el => { el.alt = el.dataset[lang === "tr" ? "altTr" : "altEn"]; });
+    // Match the real desktop screenshot and its full-size link to the site language.
+    for (const attr of ["src", "href"]) {
+      document.querySelectorAll(`[data-${attr}-en][data-${attr}-tr]`).forEach(el => {
+        const target = el.getAttribute(`data-${attr}-${lang}`);
+        if (el.getAttribute(attr) !== target) el.setAttribute(attr, target);
+      });
+    }
     document.querySelectorAll("[data-label-en][data-label-tr]").forEach(el => { el.setAttribute("aria-label", el.dataset[lang === "tr" ? "labelTr" : "labelEn"]); });
     langButton.textContent = lang === "tr" ? "EN" : "TR";
     langButton.setAttribute("aria-label", lang === "tr" ? "Switch to English" : "Türkçe diline geç");
