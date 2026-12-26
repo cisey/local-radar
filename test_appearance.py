@@ -51,6 +51,7 @@ class AppearanceTest(unittest.TestCase):
             self.assertEqual(calls, [True])
 
     def test_visible_controls_compact_and_large_tr_en(self):
+        self.addCleanup(app.dil_ayarla, app.dil_al())
         for language in ("tr", "en"):
             with self.subTest(language=language), \
                  patch("socket.create_connection", side_effect=AssertionError("network forbidden")), \
@@ -123,9 +124,7 @@ class AppearanceTest(unittest.TestCase):
                     self.assertEqual(calls[-1], str(main.baslat))
                 finally:
                     self.destroy(root)
-        app.dil_ayarla("tr")
 
 
 if __name__ == "__main__":
     unittest.main()
-

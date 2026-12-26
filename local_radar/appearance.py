@@ -44,10 +44,13 @@ def _modern_theme(root, style, p):
     name = "LocalRadarLight"
     if "clam" not in style.theme_names():
         return
-    if name in style.theme_names():
-        style.theme_use(name)
-        return
     owner = root._root()
+    if name in style.theme_names():
+        if getattr(owner, "_local_radar_theme_ready", False):
+            style.theme_use(name)
+        else:
+            style.theme_use("clam")
+        return
     keep = owner._local_radar_theme_images = []
     style.theme_create(name, parent="clam")
     style.theme_use(name)
@@ -62,7 +65,8 @@ def _modern_theme(root, style, p):
                              border=10, padding=padding, sticky="nsew")
 
     def button_layout(element):
-        # Native TButton label, padding, focus and class bindings are retained.
+        # Native TButton label, padding and class bindings are retained;
+        # the rounded surface itself exposes the focus state.
         return [(element, {"sticky": "nsew", "children": [
             ("Button.padding", {"sticky": "nsew", "children": [
                 ("Button.label", {"sticky": "nsew"})]})]})]
@@ -99,6 +103,7 @@ def _modern_theme(root, style, p):
         ("Combobox.downarrow", {"side": "right", "sticky": "ns"}),
         ("Combobox.padding", {"sticky": "nsew", "children": [
             ("Combobox.textarea", {"sticky": "nsew"})]})]})])
+    owner._local_radar_theme_ready = True
 
 
 def apply_palette(root):
