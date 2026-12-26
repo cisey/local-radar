@@ -93,6 +93,25 @@ Gaziantep/Nizip:15
 
 Bu üç alanı mevcut ayarlarla birleştirin; diğer kişisel ayarları silmeyin. `python gece_tarama.py --yayin-hedefi` yalnızca hedefi, yerel yolu, origin adreslerini ve dalı kontrol eder (veri yüklemez). Yanlış origin, yanlış dal, kaydedilmemiş düzenleme veya gönderilmemiş commit varsa yayın durur. İl verileri `yemek/data/iller/` ve ilçe dizini `yemek/data/ilce_listesi.json` altında güncellenir. Ham taramalar, kişisel havuz, log ve önizlemeler Local Radar'da kalır. Kaynakların yeniden yayımlama izinlerini kontrol etmeden veri göndermeyin.
 
+### 🏨 Konaklama denetimi (çevrimdışı pilot)
+
+Yemek ve Gezi işleyişinden bağımsız **Konaklama denetimi** modu yalnızca yerel anlık görüntüyle çalışır; ağ isteği, tarama, Google sorgusu veya yayın yapmaz. Girdi dosyaları Git'e eklenmeyen `output/konaklama-pilot-input/data/` altındadır (`osm/41.json`, `osm/54.json`, `provinces.json`, `quality-index.json`, `reviews/41.json`, `favorite-retirements.json`). Kaynak anlık görüntüsü `526637c9b9588c776ca1e17ea375e0ef90f28aa8` revizyonuna sabitlenmiştir; OpenStreetMap verisi **ODbL 1.0** atfı korunur.
+
+```bash
+python konaklama_denetim.py --dry-run
+python konaklama_denetim.py --dry-run --json
+```
+
+Masaüstü arayüzde **🏨 Konaklama denetimi** düğmesi kompakt bir pencere açar. Pencere; özet, öncelik sıralı tesis kuyruğu ve seçili kayıt için OpenStreetMap, izinli site ve (yalnız normal öneride) Google Haritalar düğmelerini gösterir. Bağlantılar yalnız bireysel kullanıcı tıklamasında açılır.
+
+- **Girdi doğrulama (fail-closed):** şema, il/OSM kimliği, kalite dizini kaynak SHA-256 eşleşmesi, kayıt adedi/tutarlılık ve ODbL lisansı denetlenir; bozuk/eksik dosyada rapor üretilmez.
+- **Durum ayrımı:** `normal_oneri`, `inceleme`, `yurt`, `kapsam_disi`. Yurt, açık kapsam dışı (kamp/karavan, polisevi, öğretmenevi, misafirhane vb.) ve incelemeye ayrılan kayıtlar normal öneriden ayrılır; ham OSM kimliği, `duplicate_reasons`, `flags`, ilçe ve konum durumları korunur.
+- **Kalite/öncelik:** mevcut duplicate nedenleri/bayraklar, isim-ilçe çelişkisi, eksik kurumsal telefon/site/adres ve koordinat kaynak durumu P1–P3 önceliğine işlenir. Eksik değer **bilinmiyor** kabul edilir; otomatik silme, birleştirme, konum veya kategori doğrulaması yoktur. Askeri/polis için yeni araştırma yapılmaz.
+- **Doğrulama sınırı:** aktiflik veya konaklama girişi doğrulanmış sayılmaz; tüm kayıtlarda `route_eligible=false`. Şüpheli/istisna kayıtlarına Google Haritalar bağlantısı verilmez; Google bağlantısı yalnız ad+tür+ilçe+il ile üretilir (yorum/puan/Place ID/fiyat yoktur).
+- **Çıktılar:** her çalıştırma `output/konaklama-denetim/<tarih-saat>_<rastgele>/` altında benzersiz klasör oluşturur: `ozet.md`, `tesisler.json`, `tesisler.csv`, `manuel_inceleme_kuyrugu.csv`. CSV UTF-8 (BOM) yazılır, formül enjeksiyonuna karşı kaçışlanır; URL'ler yalnız güvenli http/https ise bağlantı olarak yazılır. Hiçbir çıktı veya anlık görüntü Git'e eklenmez.
+
+**İleride izinli kaynak adayları planı (henüz uygulanmadı):** OpenStreetMap/ODbL anlık görüntüsü; Kültür ve Turizm Bakanlığı ile TÜRSAB'ın izin/şartlarına uygun resmi tesis listeleri; belediye/valilik resmi açık verileri; işletmelerin kendi resmi siteleri. Google Haritalar kazıması, Places API, toplu sorgu, ücretli kaynak veya kişisel veri toplama planlanmaz; yeni kaynak eklenmeden önce lisans/izin ve çevrimdışı doğrulama kuralları gözden geçirilmelidir.
+
 ### 🧭 Gerçek ilçe eşleştirmesi
 
 Google Haritalar arama alanı komşu ilçeye taşabilir. `ilce_ata.py` mekân koordinatlarını geoBoundaries idari sınırlarıyla karşılaştırır. Eşleştirme, sınır yakınındaki noktalar için tolerans kullanır; her ilçe poligonuna çok uzak kalan kayıtlar ayrılır. Arama merkezinin koordinatı ilçe sınırının dışındaysa merkez sınır verisinden alınır.
@@ -130,7 +149,8 @@ Yeni bir arayüz dili eklemek için `local_radar_gui.py` içindeki `METINLER` s�
 | `local_radar/storage.py`, `local_radar/render.py`, `templates/` | Yerel veri havuzu, dosya çıktıları ve rehber şablonları |
 | `local_radar/config.py`, `text.py`, `classify.py` | Ayarlar, metin işleme ve sınıflandırma (çekirdek paket) |
 | `local_radar_core.py`, `gece_tarama.py` | Eski kullanımla uyumlu giriş noktası ve toplu tarama |
-| `requirements.txt`, `pyproject.toml`, `test_local_radar.py` | Bağımlılıklar, paket ayarları ve testler |
+| `konaklama_denetim.py` | Bağımsız çevrimdışı konaklama denetimi CLI/modülü (ağ isteği/yayın yok) |
+| `requirements.txt`, `pyproject.toml`, `test_local_radar.py`, `test_konaklama_denetim.py` | Bağımlılıklar, paket ayarları ve testler |
 
 ### 📸 Ekran görüntüsü
 
@@ -200,6 +220,25 @@ Guides for all **81 Turkish provinces and 600+ districts**, built with this tool
 The **live guide** is at [https://cisey.github.io/yemek/](https://cisey.github.io/yemek/). Legacy `cisey/LocalRadar` and `cisey/lezzet-atlasi` publishing settings migrate to `cisey/yemek`; unrelated custom destinations are preserved. The default checkout for this destination is the sibling `yemek` directory. Set `depo_klasoru` in personal `ayarlar.json` to override this location (e.g. `D:/Github/yemek`), preserving the other settings.
 
 Run `python gece_tarama.py --yayin-hedefi` for a local, non-publishing check. Publishing stops for mismatched fetch/push remotes, incorrect branch/tracking, uncommitted edits or unpushed commits. Province JSON and the district index go into the publishing checkout; raw scans, caches, personal pools and previews remain local. Publish only data you are authorized to redistribute.
+
+### 🏨 Lodging audit (offline pilot)
+
+The independent **Lodging audit** mode leaves the Food and Attractions flows unchanged and runs only against the local snapshot; it makes no network requests, scans, Google queries, or publishing. Input files live under the git-ignored `output/konaklama-pilot-input/data/` (`osm/41.json`, `osm/54.json`, `provinces.json`, `quality-index.json`, `reviews/41.json`, `favorite-retirements.json`). The snapshot revision is pinned to `526637c9b9588c776ca1e17ea375e0ef90f28aa8`; OpenStreetMap **ODbL 1.0** attribution is preserved.
+
+```bash
+python konaklama_denetim.py --dry-run
+python konaklama_denetim.py --dry-run --json
+```
+
+In the desktop GUI, the **🏨 Lodging audit** button opens a compact window with a summary, a priority-sorted facility queue, and OpenStreetMap, allowed-website, and (only for normal suggestions) Google Maps buttons for the selected record. Links open only on an individual user click.
+
+- **Fail-closed validation:** schema, province/OSM IDs, quality-index source SHA-256 match, record counts/consistency, and ODbL license are verified; corrupt or missing input produces no report.
+- **Buckets:** `normal_oneri`, `inceleme`, `yurt`, `kapsam_disi`. Student dorms, clearly out-of-scope records (camping/caravan, police/teacher guesthouses, guesthouses, etc.), and review records are separated from normal suggestions; raw OSM ID, `duplicate_reasons`, `flags`, district, and location statuses are preserved.
+- **Quality/priority:** duplicate reasons/flags, name–district conflicts, missing corporate phone/website/address, and coordinate source status map to P1–P3 priority. Missing values remain **unknown**; there is no automatic delete, merge, or location/category verification. No new military/police research is performed.
+- **Verification boundary:** activity or lodging entry is never treated as verified; every record has `route_eligible=false`. Suspicious/exception records get no Google Maps link; Google links use only name+type+district+province (no reviews/ratings/Place ID/pricing).
+- **Outputs:** each run creates a unique folder under `output/konaklama-denetim/<timestamp>_<random>/` containing `ozet.md`, `tesisler.json`, `tesisler.csv`, and `manuel_inceleme_kuyrugu.csv`. CSV is UTF-8 (BOM) with formula-injection neutralization; URLs become links only when safe http/https. Outputs and snapshots are never staged in Git.
+
+**Future allowed source candidates plan (not implemented):** OpenStreetMap/ODbL snapshot; official facility lists from the Ministry of Culture and Tourism and TÜRSAB subject to their terms; official municipal/governorate open data; businesses' own official websites. Google Maps scraping, Places API, bulk queries, paid sources, and personal data collection are out of scope; license/permission and offline verification rules must be reviewed before adding any new source.
 
 ### 🌙 Night Scan (batch mode)
 
@@ -347,9 +386,11 @@ local-radar/
 ├── local_radar_core.py      Backward-compatible facade forwarding live state to local_radar/
 ├── local_radar_gui.py       Tkinter desktop GUI (TR/EN)
 ├── gece_tarama.py           Night Scan batch runner and CLI maintenance menu
+├── konaklama_denetim.py     Offline lodging audit module/CLI (no network/publish)
 ├── ilce_ata.py              True district assignment from geoBoundaries polygons
 ├── ayarlar.ornek.json       Settings template (copy to ayarlar.json)
 ├── test_local_radar.py      Automated test suite
+├── test_konaklama_denetim.py Lodging audit synthetic/security tests
 ├── pyproject.toml           Python package configuration
 ├── requirements.txt         Python dependencies
 ├── run.bat                  Windows quick launcher

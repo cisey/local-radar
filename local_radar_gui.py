@@ -55,6 +55,26 @@ METINLER = {
         "mod_yemek": "Sadece yemek (kasap dahil)",
         "mod_kapsamli": "Kapsamlı (her şey, ızgaralı)",
         "mod_sabit": "Sabit ızgara (hücre boyutu km)",
+        "konaklama_denetim": "🏨 Konaklama denetimi",
+        "konaklama_pencere": "Konaklama Denetimi (Çevrimdışı)",
+        "konaklama_aciklama": "Yalnızca yerel Konaklama Atlası anlık görüntüsünü denetler; ağ isteği, tarama veya yayın yapmaz. Eksik değerler bilinmiyor kabul edilir; hiçbir kayıt silinmez, birleştirilmez veya doğrulanmış sayılmaz. route_eligible=false.",
+        "konaklama_calistir": "🔍 Çevrimdışı denetimi çalıştır",
+        "konaklama_rapor_ac": "📁 Rapor klasörünü aç",
+        "konaklama_ozet": "Henüz çalıştırılmadı.",
+        "konaklama_kolon_durum": "Durum",
+        "konaklama_kolon_oncelik": "Öncelik",
+        "konaklama_kolon_id": "OSM Kimliği",
+        "konaklama_kolon_ad": "Ad",
+        "konaklama_kolon_tur": "Tür",
+        "konaklama_kolon_il": "İl",
+        "konaklama_kolon_ilce": "İlçe",
+        "konaklama_kolon_sorun": "Sorunlar",
+        "konaklama_secim": "İncelemek için bir tesis seçin.",
+        "konaklama_osm_ac": "OpenStreetMap'te aç",
+        "konaklama_site_ac": "İzinli siteyi aç",
+        "konaklama_google_ac": "Google Haritalar'da aç",
+        "konaklama_google_yok": "Bu kayıt için Google Haritalar bağlantısı yok (istisna/inceleme/kapsam dışı).",
+        "konaklama_hata": "Konaklama denetimi hatası",
     },
     "en": {
         "baslik": "📡 Local Radar · v2.0.0",
@@ -98,6 +118,26 @@ METINLER = {
         "mod_yemek": "Food only (incl. butcher)",
         "mod_kapsamli": "Comprehensive (everything, grid)",
         "mod_sabit": "Fixed grid (cell size in km)",
+        "konaklama_denetim": "🏨 Lodging audit",
+        "konaklama_pencere": "Lodging Audit (Offline)",
+        "konaklama_aciklama": "Audits only the local Accommodation Atlas snapshot; no network requests, scanning, or publishing. Missing values stay unknown; nothing is deleted, merged, or marked verified. route_eligible=false.",
+        "konaklama_calistir": "🔍 Run offline audit",
+        "konaklama_rapor_ac": "📁 Open report folder",
+        "konaklama_ozet": "Not run yet.",
+        "konaklama_kolon_durum": "Status",
+        "konaklama_kolon_oncelik": "Priority",
+        "konaklama_kolon_id": "OSM ID",
+        "konaklama_kolon_ad": "Name",
+        "konaklama_kolon_tur": "Type",
+        "konaklama_kolon_il": "Province",
+        "konaklama_kolon_ilce": "District",
+        "konaklama_kolon_sorun": "Issues",
+        "konaklama_secim": "Select a facility to review.",
+        "konaklama_osm_ac": "Open in OpenStreetMap",
+        "konaklama_site_ac": "Open allowed website",
+        "konaklama_google_ac": "Open in Google Maps",
+        "konaklama_google_yok": "No Google Maps link for this record (exception/review/out of scope).",
+        "konaklama_hata": "Lodging audit error",
     }
 }
 
@@ -535,6 +575,8 @@ class Pencere:
         self.manuel_btn.pack(side="left", padx=(0, 8))
         self.havuz_sifirla = ttk.Button(aksiyon_bar, text=t("havuz_sifirla"), command=self.havuz_temizle)
         self.havuz_sifirla.pack(side="left")
+        self.konaklama_btn = ttk.Button(aksiyon_bar, text=t("konaklama_denetim"), command=self.konaklama_denetim_penceresi)
+        self.konaklama_btn.pack(side="right")
 
         cikti_kart = ttk.LabelFrame(ana, text=f"  {t('cikti_grup')}  ", padding=(12, 8))
         cikti_kart.grid(row=5, column=0, sticky="ew", pady=(0, 8))
@@ -1298,6 +1340,154 @@ class Pencere:
                 except Exception:
                     pass
         self.yaz("Havuz sıfırlandı: " + (", ".join(silinen) if silinen else "(zaten boştu)"))
+
+    def konaklama_denetim_penceresi(self):
+        try:
+            import konaklama_denetim as kd
+        except Exception as e:
+            messagebox.showerror(t("konaklama_denetim"), str(e))
+            return
+
+        pen = tk.Toplevel(self.kok)
+        pen.title(t("konaklama_pencere"))
+        pen.geometry("960x640")
+        pen.minsize(780, 520)
+        cerceve = ttk.Frame(pen, padding=10)
+        cerceve.pack(fill="both", expand=True)
+        ttk.Label(cerceve, text=t("konaklama_aciklama"), wraplength=900, justify="left").pack(anchor="w")
+
+        ust = ttk.Frame(cerceve)
+        ust.pack(fill="x", pady=(8, 6))
+        ozet_var = tk.StringVar(value=t("konaklama_ozet"))
+        detay_var = tk.StringVar(value=t("konaklama_secim"))
+        durum = {"rapor": None, "secili": None, "klasor": None}
+
+        def link_ac(url):
+            if not url or not kd.guvenli_url(url):
+                return
+            webbrowser.open(url)
+
+        rapor_btn = ttk.Button(ust, text=t("konaklama_rapor_ac"), state="disabled")
+        calistir_btn = ttk.Button(ust, text=t("konaklama_calistir"), style="Start.TButton")
+        calistir_btn.pack(side="left")
+        rapor_btn.pack(side="left", padx=(8, 0))
+        ttk.Label(cerceve, textvariable=ozet_var, style="Status.TLabel",
+                  wraplength=900, justify="left").pack(anchor="w", pady=(0, 6))
+
+        agac_cerceve = ttk.Frame(cerceve)
+        agac_cerceve.pack(fill="both", expand=True)
+        agac_cerceve.columnconfigure(0, weight=1)
+        agac_cerceve.rowconfigure(0, weight=1)
+        kolonlar = (
+            ("durum", "konaklama_kolon_durum", 105),
+            ("oncelik", "konaklama_kolon_oncelik", 60),
+            ("id", "konaklama_kolon_id", 150),
+            ("ad", "konaklama_kolon_ad", 190),
+            ("tur", "konaklama_kolon_tur", 80),
+            ("il", "konaklama_kolon_il", 80),
+            ("ilce", "konaklama_kolon_ilce", 80),
+            ("sorun", "konaklama_kolon_sorun", 220),
+        )
+        agac = ttk.Treeview(agac_cerceve, columns=[k[0] for k in kolonlar],
+                            show="headings", height=14)
+        for anahtar, metin_anahtari, genislik in kolonlar:
+            agac.heading(anahtar, text=t(metin_anahtari))
+            agac.column(anahtar, width=genislik, anchor="w", stretch=(anahtar == "sorun"))
+        dikey = ttk.Scrollbar(agac_cerceve, orient="vertical", command=agac.yview)
+        yatay = ttk.Scrollbar(agac_cerceve, orient="horizontal", command=agac.xview)
+        agac.configure(yscrollcommand=dikey.set, xscrollcommand=yatay.set)
+        agac.grid(row=0, column=0, sticky="nsew")
+        dikey.grid(row=0, column=1, sticky="ns")
+        yatay.grid(row=1, column=0, sticky="ew")
+
+        alt = ttk.Frame(cerceve)
+        alt.pack(fill="x", pady=(8, 0))
+        ttk.Label(alt, textvariable=detay_var, wraplength=900, justify="left").pack(anchor="w")
+        dugme = ttk.Frame(alt)
+        dugme.pack(anchor="w", pady=(6, 0))
+        osm_btn = ttk.Button(dugme, text=t("konaklama_osm_ac"), state="disabled",
+                             command=lambda: link_ac((durum["secili"] or {}).get("osm_url")))
+        web_btn = ttk.Button(dugme, text=t("konaklama_site_ac"), state="disabled",
+                             command=lambda: link_ac((durum["secili"] or {}).get("website_url")))
+        google_btn = ttk.Button(dugme, text=t("konaklama_google_ac"), state="disabled",
+                                command=lambda: link_ac((durum["secili"] or {}).get("google_maps_url")))
+        osm_btn.pack(side="left")
+        web_btn.pack(side="left", padx=(6, 0))
+        google_btn.pack(side="left", padx=(6, 0))
+
+        def klasor_ac():
+            if durum["klasor"] and os.path.isdir(durum["klasor"]):
+                if hasattr(os, "startfile"):
+                    os.startfile(durum["klasor"])
+                else:
+                    webbrowser.open(pathlib.Path(durum["klasor"]).resolve().as_uri())
+
+        rapor_btn.configure(command=klasor_ac)
+
+        def sec(*_):
+            sel = agac.selection()
+            if not sel or not durum["rapor"]:
+                durum["secili"] = None
+                detay_var.set(t("konaklama_secim"))
+                for b in (osm_btn, web_btn, google_btn):
+                    b.configure(state="disabled")
+                return
+            rec = next((r for r in durum["rapor"]["records"] if r["id"] == sel[0]), None)
+            durum["secili"] = rec
+            if not rec:
+                return
+            satirlar = [
+                f"{rec['name'] or '(adsız)'} · {rec['type']} · {rec['province']} / {rec['district'] or '?'}",
+                f"ID: {rec['id']} · {rec['bucket']} · {rec['priority']} · route_eligible=false",
+                f"{t('konaklama_kolon_sorun')}: {', '.join(rec['issue_codes'])}",
+                (rec.get("review_note") or "")[:400],
+            ]
+            if not rec.get("google_maps_allowed"):
+                satirlar.append(t("konaklama_google_yok"))
+            detay_var.set("\n".join(s for s in satirlar if s))
+            osm_btn.configure(state="normal" if rec.get("osm_url") else "disabled")
+            web_btn.configure(state="normal" if rec.get("website_url") else "disabled")
+            google_btn.configure(
+                state="normal" if rec.get("google_maps_allowed") and rec.get("google_maps_url") else "disabled")
+
+        def calistir():
+            calistir_btn.configure(state="disabled")
+            try:
+                rapor = kd.dry_run(project_root=KLASOR)
+            except kd.InputError as e:
+                messagebox.showerror(t("konaklama_hata"), str(e), parent=pen)
+                return
+            except Exception as e:
+                hata_yaz(f"Konaklama denetimi: {e}\n{traceback.format_exc()}")
+                messagebox.showerror(t("konaklama_hata"), str(e), parent=pen)
+                return
+            finally:
+                calistir_btn.configure(state="normal")
+            durum["rapor"] = rapor
+            durum["klasor"] = rapor["report_dir"]
+            durum["secili"] = None
+            ozet = rapor["summary"]
+            ozet_var.set(
+                f"Toplam {ozet['total']} · "
+                + " · ".join(f"{b}: {ozet['by_bucket'][b]}" for b in kd.BUCKETS)
+                + f" · Google: {ozet['google_maps_links']} · route_eligible=0")
+            for item in agac.get_children():
+                agac.delete(item)
+            for rec in rapor["records"]:
+                agac.insert("", "end", iid=rec["id"], values=(
+                    rec["bucket"], rec["priority"], rec["id"], rec["name"] or "",
+                    rec["type"], rec["province"], rec["district"] or "?",
+                    ", ".join(rec["issue_codes"])))
+            rapor_btn.configure(state="normal")
+            detay_var.set(t("konaklama_secim"))
+            for b in (osm_btn, web_btn, google_btn):
+                b.configure(state="disabled")
+            self.yaz(
+                "Konaklama denetimi raporu: "
+                + os.path.relpath(rapor["report_dir"], KLASOR))
+
+        calistir_btn.configure(command=calistir)
+        agac.bind("<<TreeviewSelect>>", sec)
 
     def ac(self, tur):
         if not self.ozet:
