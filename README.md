@@ -154,9 +154,13 @@ Yeni bir arayüz dili eklemek için `local_radar_gui.py` içindeki `METINLER` s�
 
 ### 📸 Ekran görüntüsü
 
-![Local Radar 2.0 masaüstü arayüzü](screenshot-gui-v2.0.0.png)
+![Local Radar v2.0.1 Türkçe masaüstü arayüzü](docs/assets/local-radar-desktop-tr-v2.0.1.png)
 
-*Python v2.0.0, boş örnek çalışma alanı; tarama yapılmadı.*
+*Windows v2.0.1 güncel kaynak arayüzü (dd48499). Örnek il/ilçe seçimi; tarama yapılmadı. Daha önce yayımlanan paketlerin görünümü farklı olabilir.*
+
+![Local Radar çevrimdışı eşleştirme (İngilizce örnek)](docs/assets/local-radar-matching-v2.0.1.png)
+
+*Altı kurgusal adayla çevrimdışı örnek; kimlik veya konum doğrulaması değildir.*
 
 ### 📄 Kullanım ve lisans
 
@@ -397,7 +401,7 @@ local-radar/
 ├── requirements.txt         Python dependencies
 ├── local_radar_window.pyw    Console-free Windows GUI launcher
 ├── run.bat                  Windows setup and diagnostic launcher
-├── screenshot-gui-v2.0.0.png       GUI screenshot
+├── docs/assets/                  Current interface screenshots
 ├── LICENSE                  MIT License
 └── .gitignore               Excludes personal settings, pools, caches, and outputs
 ```
@@ -418,11 +422,15 @@ Scans are stored in timestamped directories under `output/` (e.g. `output/202605
 
 ### 📸 Screenshots
 
-### GUI (Turkish interface)
+### GUI (English interface)
 
-![Local Radar 2.0 GUI](screenshot-gui-v2.0.0.png)
+![Local Radar v2.0.1 English desktop interface](docs/assets/local-radar-desktop-v2.0.1.png)
 
-*Python v2.0.0, empty workspace; no scan was run.*
+*Windows v2.0.1 current source interface (dd48499). Example province/district selected; no scan was run. Earlier release packages may look different.*
+
+![Local Radar offline matching with fictional candidates](docs/assets/local-radar-matching-v2.0.1.png)
+
+*Offline example with six fictional candidates; no identity or location verified.*
 
 ### ⚠️ Disclaimer
 
