@@ -500,6 +500,10 @@ class Pencere:
         self.konaklama_plan_btn = ttk.Button(self.konaklama_bar, text="Konaklama planı" if _aktif_dil == "tr" else "Lodging plan",
                                                command=self.konaklama_plan_penceresi)
         self.konaklama_plan_btn.pack(side="right", padx=(0, 8))
+        self.konaklama_match_btn = ttk.Button(self.konaklama_bar,
+            text="Yerel eşleştirme" if _aktif_dil == "tr" else "Local matching",
+            command=self.konaklama_match_penceresi)
+        self.konaklama_match_btn.pack(side="right", padx=(0, 8))
 
 
         cikti_kart = ttk.LabelFrame(ana, text=f"  {t('cikti_grup')}  ", padding=(12, 4))
@@ -1264,6 +1268,15 @@ class Pencere:
                 except Exception:
                     pass
         self.yaz("Havuz sıfırlandı: " + (", ".join(silinen) if silinen else "(zaten boştu)"))
+
+    def konaklama_match_penceresi(self):
+        from local_radar.konaklama_match_ui import MatchWindow
+        current = getattr(self, "_konaklama_match", None)
+        if current is not None and current.window.winfo_exists():
+            current.window.deiconify()
+            current.window.lift()
+            return
+        self._konaklama_match = MatchWindow(self.kok, _aktif_dil)
 
     def konaklama_plan_penceresi(self):
         from local_radar.konaklama_queue_ui import Planner

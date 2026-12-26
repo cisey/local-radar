@@ -1,0 +1,373 @@
+"""Offline accommodation candidate matching. No network or publishing."""
+import argparse
+import csv
+import hashlib
+import io
+import math
+import json
+from collections import Counter, defaultdict
+from difflib import SequenceMatcher
+from pathlib import Path
+import re
+import tempfile
+from .konaklama_queue import fold, category, canonical_location, CATEGORIES, IL_ILCE
+
+MAX_BYTES = 20 * 1024 * 1024
+MAX_ROWS = 30000
+MAX_FUZZY_COMPARISONS = 10000
+MAX_FUZZY_WORK = 15000000
+ALIASES = {
+    "name": {"ad", "name", "tesis_adi", "tesis_adi_ornek_yazim"},
+    "province": {"il", "province"},
+    "district": {"ilce", "district"},
+    "category": {"tur", "type", "category", "tesis_turu", "tesis_turleri"},
+}
+STATES = ("exact_unique", "alias_candidate", "fuzzy_candidate", "manual_review", "no_match", "excluded")
+GENERIC = set("otel hotel hotels pansiyon pension apart apartotel motel butik boutique hostel bungalow bungalov kamp camping karavan tatil koyu evleri evi konaklama tesisleri tesis".split())
+
+
+def normalized(value):
+    return " ".join(re.findall(r"[^\W_]+", fold(value), flags=re.UNICODE))
+
+
+def alias(value):
+    result = " ".join(token for token in value.split() if token not in GENERIC)
+    return result if len(result.replace(" ", "")) >= 5 else ""
+
+
+def _safe_name(value):
+    if not isinstance(value, str) or not value.strip() or len(value) > 250 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError("Invalid facility name")
+    return value.strip()
+
+
+def _object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+OVERTURE_TYPES = {
+    "hotel": "Otel", "motel": "Motel", "hostel": "Hostel",
+    "campground": "Kamp / karavan", "rv_park": "Kamp / karavan",
+    "service_apartment": "Apart",
+    # These broad Overture types do not imply a specific Turkish accommodation class.
+    "holiday_rental_home": "Diğer / inceleme", "cabin": "Diğer / inceleme",
+    "ski_resort": "Diğer / inceleme", "resort": "Diğer / inceleme",
+    "inn": "Diğer / inceleme", "lodging": "Diğer / inceleme",
+    "lodge": "Diğer / inceleme", "bed_and_breakfast": "Diğer / inceleme",
+}
+
+
+def _source_details(row):
+    """Retain only explicit, supplied Overture provenance, never geometry or other metadata."""
+    required = {"id", "confidence", "sources", "licenses", "release"}
+    if not required.issubset(row):
+        if "release" in row and "id" in row:
+            raise ValueError("Overture projection lacks source/license/confidence fields")
+        return None
+    ident = _safe_name(row["id"])
+    release = _safe_name(row["release"])
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}\.\d+", release):
+        raise ValueError("Invalid Overture release")
+    confidence = row["confidence"]
+    if isinstance(confidence, bool):
+        raise ValueError("Invalid confidence")
+    try:
+        confidence = float(confidence)
+    except (ValueError, TypeError) as exc:
+        raise ValueError("Invalid confidence") from exc
+    if not math.isfinite(confidence) or not 0 <= confidence <= 1:
+        raise ValueError("Invalid confidence")
+    def metadata(value):
+        if isinstance(value, list) and all(isinstance(v, str) for v in value):
+            value = "; ".join(value)
+        if not isinstance(value, str) or not value.strip() or len(value) > 1000 or any(ord(c) < 32 for c in value):
+            raise ValueError("Invalid source/license provenance")
+        return value.strip()
+    return {"reported_gers_id": ident, "release": release,
+            "source_confidence": confidence, "sources": metadata(row["sources"]),
+            "licenses": metadata(row["licenses"]), "provenance_verified": False}
+
+
+def read_input(path, source_label, *, scope=None, scope_confirmed=False):
+    """Only four selected fields are retained; extras are ignored, never exported."""
+    source_label = _safe_name(source_label)
+    if scope and scope_confirmed is not True:
+        raise ValueError("Confirm that the reference file was prefiltered to the declared single district")
+    if scope_confirmed and not scope:
+        raise ValueError("A confirmed scope requires province and district")
+    scope = canonical_location(*scope) if scope else None
+    path = Path(path)
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_BYTES + 1)
+    if len(raw) > MAX_BYTES:
+        raise ValueError("Input exceeds 20 MiB")
+    contents = raw.decode("utf-8-sig")
+    if path.suffix.lower() == ".csv":
+        reader = csv.DictReader(io.StringIO(contents), strict=True)
+        headers = reader.fieldnames or []
+        if len(set(headers)) != len(headers):
+            raise ValueError("Duplicate CSV header")
+        rows = list(reader)
+        if any(None in row or any(v is None for v in row.values()) for row in rows):
+            raise ValueError("Malformed CSV row")
+    elif path.suffix.lower() in (".json", ".geojson"):
+        try:
+            rows = json.loads(contents, object_pairs_hook=_object)
+        except RecursionError as exc:
+            raise ValueError("Input JSON nesting is too deep") from exc
+        if isinstance(rows, dict) and rows.get("type") == "FeatureCollection":
+            features = rows.get("features")
+            if not isinstance(features, list) or not all(isinstance(feature, dict) and
+                    feature.get("type") == "Feature" and isinstance(feature.get("properties"), dict) for feature in features):
+                raise ValueError("Invalid GeoJSON features")
+            rows = [dict(f["properties"], **({"id": f["id"]} if "id" in f and "id" not in f["properties"] else {})) for f in features]
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise ValueError("JSON must be an array of flat records")
+    else:
+        raise ValueError("Use UTF-8 CSV or JSON")
+    if not rows or len(rows) > MAX_ROWS:
+        raise ValueError("Invalid record count (1–30000)")
+    result = []
+    location_modes = set()
+    for i, row in enumerate(rows, 1):
+        try:
+            columns = defaultdict(list)
+            for header in row:
+                if not isinstance(header, str):
+                    raise ValueError("Invalid header")
+                columns[fold(header).replace(" ", "_")].append(header)
+            values = {}
+            location_mode = tuple(any(columns[c] for c in ALIASES[field]) for field in ("province", "district"))
+            location_modes.add(location_mode)
+            if scope and (len(location_modes) > 1 or location_mode in ((True, False), (False, True))):
+                raise ValueError("Reference scope requires both location columns in every row or neither in all rows")
+            for field, choices in ALIASES.items():
+                matches = [h for c in choices for h in columns[c]]
+                if not matches and scope and field in ("province", "district"):
+                    values[field] = scope[0 if field == "province" else 1]
+                    continue
+                if len(matches) != 1 or not isinstance(row[matches[0]], str):
+                    raise ValueError("Each record needs one name, province, district and category column")
+                values[field] = row[matches[0]]
+            il, ilce = canonical_location(values["province"], values["district"])
+            if scope and (il, ilce) != scope:
+                raise ValueError("Input district conflicts with supplied single-district scope")
+            source_details = _source_details(row)
+            source_id = _safe_name(row["id"]) if "id" in row else None
+            name = _safe_name(values["name"])
+            kind = _safe_name(values["category"])
+            norm = normalized(name)
+            if not norm:
+                raise ValueError("Empty normalized name")
+            typ = OVERTURE_TYPES.get(kind.lower(), "Diğer / inceleme") if source_details else next(
+                (c for c in CATEGORIES if fold(c) == fold(kind)), category(kind))
+            # Exclude sensitive institutional/dorm names even if the type label is generic.
+            if category(name) is None:
+                typ = None
+            result.append({"row": i, "name": name, "province": il, "district": ilce,
+                           "category": typ, "normalized": norm, "alias": alias(norm),
+                           "source_details": source_details, "source_id": source_id})
+        except (ValueError, TypeError) as exc:
+            raise ValueError(f"Record {i}: {exc}") from exc
+    return result, {"label": source_label, "sha256": hashlib.sha256(raw).hexdigest(), "rows": len(result), "declared_scope": list(scope) if scope else None, "scope_verified": False, "scope_confirmed_by_user": bool(scope_confirmed),
+                    "location_origin": "declared_scope" if location_modes == {(False, False)} else "input_columns"}
+
+
+def compare(candidates, reference, candidate_meta, reference_meta):
+    """All matches are proposals, never identity/location/permit confirmations."""
+    by_exact, by_alias, by_token = (defaultdict(list) for _ in range(3))
+    name_areas = defaultdict(lambda: defaultdict(list))
+    name_counts = Counter()
+    for ref in reference:
+        area = (ref["province"], ref["district"])
+        by_exact[(*area, ref["normalized"])].append(ref)
+        name_areas[ref["normalized"]][area].append(ref)
+        name_counts[ref["normalized"]] += 1
+        if ref["alias"]:
+            by_alias[(*area, ref["alias"])].append(ref)
+            for token in set(ref["alias"].split()):
+                if len(token) >= 4:
+                    by_token[(*area, token)].append(ref)
+    reference_ids = Counter(r["source_id"] for r in reference if r.get("source_id"))
+    candidate_ids = Counter(r["source_id"] for r in candidates if r.get("source_id"))
+    scope = tuple(reference_meta.get("declared_scope") or ())
+    candidate_dups = Counter((r["province"], r["district"], r["normalized"]) for r in candidates)
+    alias_dups = Counter((r["province"], r["district"], r["alias"]) for r in candidates if r["alias"])
+    results = []
+    fuzzy_comparisons = 0
+    fuzzy_work = 0
+    fuzzy_exhausted = False
+    for row in candidates:
+        area = (row["province"], row["district"])
+        key = (*area, row["normalized"])
+        suggestions = []
+        count = 0
+        reason = ""
+        state = "no_match"
+        if row["category"] is None:
+            state, reason = "excluded", "excluded_category_or_name"
+        elif scope and area != scope:
+            state, reason = "manual_review", "outside_declared_reference_scope"
+        else:
+            exact = by_exact[key]
+            alias_matches = by_alias[(*area, row["alias"])] if row["alias"] else []
+            cross_count = name_counts[row["normalized"]] - len(exact)
+            if exact:
+                count = len(exact)
+                suggestions = [(r, 1.0) for r in exact[:5]]
+                state, reason = ("exact_unique", "one_exact_name_same_area") if count == 1 else ("manual_review", "multiple_exact_rows")
+            elif alias_matches:
+                count = len(alias_matches)
+                suggestions = [(r, 1.0) for r in alias_matches[:5]]
+                state, reason = ("alias_candidate", "generic_words_removed") if count == 1 else ("manual_review", "multiple_alias_rows")
+            elif cross_count:
+                count = cross_count
+                for other_area, records in name_areas[row["normalized"]].items():
+                    if other_area != area:
+                        suggestions.extend((r, 1.0) for r in records[:5-len(suggestions)])
+                    if len(suggestions) == 5:
+                        break
+                state, reason = "manual_review", "same_name_other_district"
+            elif row["alias"]:
+                if candidate_dups[key] > 1 or alias_dups[(*area, row["alias"])] > 1 or (
+                        row.get("source_id") and candidate_ids[row["source_id"]] > 1):
+                    # The final duplicate reason below makes expensive fuzzy work unnecessary.
+                    blocks = []
+                else:
+                    blocks = [by_token[(*area, token)] for token in sorted(set(row["alias"].split())) if len(token) >= 4]
+                pool = {}
+                # Refuse over-broad blocks without copying/iterating every row.
+                if fuzzy_exhausted and any(blocks):
+                    state, reason = "manual_review", "fuzzy_budget_exhausted_incomplete"
+                    count = None
+                elif any(len(block) > 1000 for block in blocks):
+                    state, reason = "manual_review", "too_many_possible_rows"
+                    count = None
+                else:
+                    for block in blocks:
+                        pool.update((r["row"], r) for r in block)
+                        if len(pool) > 1000:
+                            break
+                    if len(pool) > 1000:
+                        state, reason = "manual_review", "too_many_possible_rows"
+                        count = None
+                    else:
+                        work = sum(len(row["alias"]) * len(r["alias"]) for r in pool.values())
+                        if fuzzy_comparisons + len(pool) > MAX_FUZZY_COMPARISONS or fuzzy_work + work > MAX_FUZZY_WORK:
+                            state, reason = "manual_review", "fuzzy_budget_exhausted_incomplete"
+                            count = None
+                            fuzzy_exhausted = True
+                        else:
+                            fuzzy_comparisons += len(pool)
+                            fuzzy_work += work
+                            for r in sorted(pool.values(), key=lambda item: item["row"]):
+                                score = SequenceMatcher(None, row["alias"], r["alias"], autojunk=False).ratio()
+                                if score >= 0.82:
+                                    suggestions.append((r, score))
+                            suggestions.sort(key=lambda item: (-item[1], item[0]["row"]))
+                            count = len(suggestions)
+                            suggestions = suggestions[:5]
+                            if count:
+                                state, reason = ("fuzzy_candidate", "similar_distinctive_name") if count == 1 else ("manual_review", "multiple_fuzzy_rows")
+            if row.get("source_id") and candidate_ids[row["source_id"]] > 1:
+                state, reason = "manual_review", "duplicate_candidate_source_id"
+            elif candidate_dups[key] > 1:
+                state, reason = "manual_review", "duplicate_candidate_name"
+            elif row["alias"] and alias_dups[(*area, row["alias"])] > 1:
+                state, reason = "manual_review", "duplicate_candidate_alias"
+            elif not any(len(token) >= 3 and token not in GENERIC for token in row["normalized"].split()):
+                state, reason = "manual_review", "non_distinctive_name"
+            elif row["category"] == "Diğer / inceleme":
+                state, reason = "manual_review", "unknown_candidate_category"
+            elif suggestions and any(r.get("source_id") and
+                    reference_ids[r["source_id"]] > 1 for r, _ in suggestions):
+                state, reason = "manual_review", "duplicate_reference_source_id"
+            elif suggestions and any(r["category"] != row["category"] for r, _ in suggestions):
+                state, reason = "manual_review", "category_mismatch_or_unknown"
+            elif state == "exact_unique" and cross_count:
+                state, reason = "manual_review", "same_name_also_other_district"
+            elif state in ("exact_unique", "alias_candidate", "fuzzy_candidate") and reference_meta.get("location_origin") == "declared_scope":
+                state, reason = "manual_review", "declared_scope_" + state + "_unverified"
+        results.append({"candidate_row": row["row"], "province": row["province"], "district": row["district"],
+                        "category": row["category"] or "", "name": row["name"], "candidate_source_id": row.get("source_id"), "state": state, "reason": reason,
+                        "reference_location_origin": reference_meta.get("location_origin", "input_columns"),
+                        "suggestion_count": count, "suggestions": [{"reference_row": r["row"], "name": r["name"],
+                            "province": r["province"], "district": r["district"], "category": r["category"] or "",
+                            "score": round(score, 4), "reference_source_id": r.get("source_id"), "source_details": r.get("source_details")} for r, score in suggestions],
+                        "identity_verified": False, "route_eligible": False})
+    # Any multiple candidate rows suggesting the same sole reference require manual review.
+    proposal_counts = Counter(r["suggestions"][0]["reference_row"] for r in results
+                              if r["suggestion_count"] == 1 and r["suggestions"])
+    for row in results:
+        if row["suggestion_count"] == 1 and row["suggestions"] and proposal_counts[row["suggestions"][0]["reference_row"]] > 1:
+            row["state"], row["reason"] = "manual_review", "many_candidates_one_reference"
+    return {"schema": 1, "algorithm": "district-name-v3", "candidate_source": candidate_meta,
+            "reference_source": reference_meta, "private_local_only": True,
+            "fuzzy_work": {"comparisons": fuzzy_comparisons, "work_units": fuzzy_work,
+                           "comparison_limit": MAX_FUZZY_COMPARISONS, "work_limit": MAX_FUZZY_WORK, "budget_exhausted": fuzzy_exhausted},
+            "counts": {state: sum(r["state"] == state for r in results) for state in STATES}, "results": results}
+
+
+def run(candidate_path, reference_path, candidate_label, reference_label, *, authorized=False, reference_scope=None, reference_scope_confirmed=False):
+    if authorized is not True:
+        raise ValueError("Confirm both local sources are authorized for this private use")
+    candidates, cmeta = read_input(candidate_path, candidate_label)
+    reference, rmeta = read_input(reference_path, reference_label, scope=reference_scope, scope_confirmed=reference_scope_confirmed)
+    if cmeta["sha256"] == rmeta["sha256"]:
+        raise ValueError("Choose two separate input datasets")
+    return compare(candidates, reference, cmeta, rmeta)
+
+
+def _csv_cell(value):
+    value = str(value)
+    return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
+
+
+def export(report):
+    """Unique private output folder, no overwrite, no source copy, no upload."""
+    root = Path("output/konaklama-match").resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="private-", dir=root))
+    with (folder / "comparison.json").open("x", encoding="utf-8") as stream:
+        json.dump(report, stream, ensure_ascii=False, indent=2)
+    fields = ["candidate_row", "province", "district", "category", "name", "candidate_source_id", "state", "reason",
+              "reference_location_origin", "suggestion_count", "suggestions", "identity_verified", "route_eligible"]
+    with (folder / "comparison.csv").open("x", encoding="utf-8-sig", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for row in report["results"]:
+            writer.writerow({k: _csv_cell(json.dumps(v, ensure_ascii=False) if k == "suggestions" else v) for k, v in row.items()})
+    return folder
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("candidates")
+    parser.add_argument("reference")
+    parser.add_argument("--candidate-source", required=True)
+    parser.add_argument("--reference-source", required=True)
+    parser.add_argument("--authorized-local-use", action="store_true")
+    parser.add_argument("--reference-province")
+    parser.add_argument("--reference-district")
+    parser.add_argument("--confirm-reference-prefiltered", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        if bool(args.reference_province) != bool(args.reference_district):
+            raise ValueError("Provide both reference province and district")
+        scope = (args.reference_province, args.reference_district) if args.reference_province else None
+        report = run(args.candidates, args.reference, args.candidate_source, args.reference_source,
+                     authorized=args.authorized_local_use, reference_scope=scope,
+                     reference_scope_confirmed=args.confirm_reference_prefiltered)
+        folder = export(report)
+    except (OSError, ValueError, csv.Error) as exc:
+        parser.exit(2, f"{exc}\n")
+    print(json.dumps(report["counts"]), folder)
+
+
+if __name__ == "__main__":
+    main()

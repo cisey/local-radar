@@ -479,3 +479,70 @@ yükleyebilir. Kilit, süreç kapanınca işletim sistemi tarafından bırakıl�
 kilit dosyası silinmemelidir. Eşzamanlı uygulama yazmaları bu kilidi kullanır.
 Durum özeti hem grup hem aday sayısını gösterir; adayların tek tek doğrulandığı
 anlamına gelmez.
+
+### Yerel konaklama eşleştirme / Local accommodation matching
+
+
+Local Radar'da **Yerel eşleştirme** düğmesi, iki ayrı izinli yerel dosyayı
+karşılaştırır. UTF-8 CSV başlıkları veya JSON dizi kayıtları için
+`name,province,district,category` (Türkçe: `Ad,Il,Ilce,Tesis_Turu`) alanları
+zorunludur. Aday listesinde `Tesis_Adi_Ornek_Yazim` ve `Tesis_Turleri` de
+kabul edilir. Çoklu/bilinmeyen türler elle incelenir. Kaynak ve kullanım
+izni açıklamalarını girin. Puan, yorum, koordinat, telefon ve diğer ek
+alanlar rapora alınmaz. Her dosya için 20 MiB / 30.000 satır sınırı vardır.
+
+
+İl/ilçe/tür/durum filtresiyle tek tam ad önerisi, takma ad, benzer ad,
+elle inceleme, eşleşme yok ve kapsam dışı ayrı gösterilir. Aynı adlı
+veya tür çelişkili kayıtlar otomatik birleştirilmez; "eşleşme yok" kayıt
+yokluğu ispatı değildir. Benzerlik, ortak ayırt edici kelimeye dayalı
+sınırlı bir aday taramasıdır. Kimlik, faaliyet, ruhsat, koordinat veya
+rota doğrulanmış sayılmaz. Sonuçlar isteğe bağlı olarak yalnızca
+`output/konaklama-match/private-*/` altında CSV ve JSON biçiminde yazılır;
+ihraç edilen rapor tesis adlarını içerdiğinden özeldir, Git'e eklemeyin.
+Her rapor iki giriş dosyasının SHA256 özetini, etiketini ve satır sayısını
+içerir. Hiçbir ağ isteği, gece taraması, Telegram, Git veya yayın yoktur.
+
+
+English: select two separately authorized local UTF-8 CSV files or JSON
+arrays with name, province, district and category. Provide source and
+permission labels, confirm permission, then Compare. Filter by district
+and status. Exact, alias and fuzzy results are candidate suggestions,
+not verified identities, locations, operating status, permits or routing.
+Private CSV/JSON exports keep names and source hashes, never ratings,
+coordinates or contacts. No network, scraping, automatic publishing,
+or changes to existing night scan. The optional CLI uses the same core:
+
+
+```sh
+python -m local_radar.konaklama_match candidates.csv reference.json --candidate-source "Authorized local candidate list" --reference-source "Authorized reference" --authorized-local-use
+```
+
+Overture Places: yerel minimalist CSV veya GeoJSON FeatureCollection
+(`properties` içinde düz alanlar) kullanılabilir: `id,name,category,confidence,sources,licenses,release`
+ve biliniyorsa `province,district`. İl/ilçe sütunu olmayan tek ilçelik
+önceden filtrelenmiş projeksiyon için arayüzde referans il/ilçe seçin
+(CLI: `--reference-province Sakarya --reference-district Sapanca --confirm-reference-prefiltered`).
+Dosyanın önceden bu ilçeye filtrelendiğini ayrıca onaylayın. İl/ilçe sütunları
+varsa tek ilçe kapsamı seçmek gerekmez. Bu kapsam kullanıcı beyanıdır,
+geometrik doğrulama değildir; yalnız beyanlı ilçedeki ad önerileri de
+elle inceleme kalır; başka
+ilçedeki adaylar incelenmemiş olarak işaretlenir. GERS ID, kaynak,
+lisans, tarihli sürüm ve kaynak confidence değeri kayıt önerisinde ayrı
+gösterilir; bunların doğruluğu uygulama tarafından onaylanmaz. Çok geniş
+Overture türleri manuel inceleme kategorisinde kalır. Koordinatlar, ham
+geometri, puan ve yorumlar dışa aktarılmaz. Aynı kaynak kimliği veya
+aynı referansa birden çok aday manuel incelemedir. Büyük eşleşme
+bloklarında toplam öneri sayısı ve en fazla beş örnek kayıt gösterilir;
+geniş fuzzy bloklar manuel incelemeye gider. Toplam fuzzy puanlaması
+10.000 çağrı ve 15 milyon uzunluk-çarpımı iş birimi ile sınırlandırılır.
+Bütçe aşılırsa sonuç eksik/elle inceleme olur; eşleşme yok sayılmaz.
+Tekrarlı adayların fuzzy puanlaması yapılmaz. Uygulama veri indirmez.
+
+
+Overture minimalist CSV/GeoJSON projection: use the same local comparison
+with explicit source/permission labels and optional single-district
+scope for prefiltered files lacking district columns. GERS source ID,
+release, confidence and declared license/source information are separate
+from matching similarity and remain unverified. Geometry is not carried
+into the report; no downloads or publishing.
