@@ -156,7 +156,7 @@ Yeni bir arayüz dili eklemek için `local_radar_gui.py` içindeki `METINLER` s�
 
 ![Local Radar v2.0.1 Türkçe masaüstü arayüzü](docs/assets/local-radar-desktop-tr-v2.0.1.png)
 
-*Windows v2.0.1 güncel kaynak arayüzü (dd48499). Örnek il/ilçe seçimi; tarama yapılmadı. Daha önce yayımlanan paketlerin görünümü farklı olabilir.*
+*v2.0.2 tasarımı, v2.0.1 geliştirme sürümünde çekilen ekran görüntüsü (dd48499). Örnek il/ilçe seçimi; tarama yapılmadı.*
 
 ![Local Radar çevrimdışı eşleştirme (İngilizce örnek)](docs/assets/local-radar-matching-v2.0.1.png)
 
@@ -426,7 +426,7 @@ Scans are stored in timestamped directories under `output/` (e.g. `output/202605
 
 ![Local Radar v2.0.1 English desktop interface](docs/assets/local-radar-desktop-v2.0.1.png)
 
-*Windows v2.0.1 current source interface (dd48499). Example province/district selected; no scan was run. Earlier release packages may look different.*
+*v2.0.2 design preview captured in a v2.0.1 development build (dd48499). Example province/district selected; no scan was run.*
 
 ![Local Radar offline matching with fictional candidates](docs/assets/local-radar-matching-v2.0.1.png)
 
