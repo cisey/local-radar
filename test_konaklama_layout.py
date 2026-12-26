@@ -24,7 +24,7 @@ class AccommodationLayoutTest(unittest.TestCase):
                         with self.subTest(language=language, geometry=geometry):
                             root.geometry(geometry)
                             root.update()
-                            for widget in (main.konaklama_btn, main.konaklama_plan_btn):
+                            for widget in (main.konaklama_btn, main.konaklama_plan_btn, main.konaklama_match_btn):
                                 x = widget.winfo_rootx() - root.winfo_rootx()
                                 y = widget.winfo_rooty() - root.winfo_rooty()
                                 self.assertTrue(widget.winfo_ismapped())
