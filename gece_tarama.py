@@ -11,6 +11,10 @@ local_radar_core.py ile AYNI klasöre koy, çift tıklayıp çalıştır.
 - Her şey gece_log.txt dosyasına yazılır.
 """
 import os, sys, re, json, time, shutil, subprocess, traceback, datetime
+from copy import deepcopy
+from contextlib import contextmanager
+from functools import lru_cache
+from pathlib import Path
 import urllib.request, urllib.parse, urllib.error
 
 from yayin_hedefi import ayarlari_tasi, depo_yolunu_bul, dogrula
@@ -25,6 +29,7 @@ except Exception:
     pass
 
 import local_radar_core as g
+from local_radar import scan_output, scan_state
 
 # ======================= AYARLAR =======================
 ILCE_DOSYASI = "gece_ilceler.txt"
@@ -52,30 +57,17 @@ ISTANBUL = ["Adalar", "Arnavutköy", "Ataşehir", "Avcılar", "Bağcılar", "Bah
 
 
 HEPSI_SONUNDA_YENILE = False   # kuyruk bitince "HEPSİ" dosyaları (local_radar_all.*) bir kere yenilenir
-_HEPSI_ERTELE = {"acik": False}
 
 
+@contextmanager
 def hepsi_ertele_kur():
-    """Her ilçeden sonra bütün havuzu (onbinlerce yer) yeniden CSV/XLSX/HTML yazmak
-    ilçe başına 25-30 dakika kaybettiriyordu. Gece boyunca bu yazımı atlıyoruz;
-    havuz (pool.json) yine güncelleniyor, HEPSİ dosyaları en sonda bir kere yazılıyor."""
-    hepsi = {g.DOSYA_HEPSI_CSV, g.DOSYA_HEPSI_XLSX, g.DOSYA_HEPSI_JSON,
-             g.DOSYA_HEPSI_HTML, g.DOSYA_HEPSI_KML}
-
-    def sarmala(orj, yol_sirasi):
-        def f(*a, **k):
-            yol = a[yol_sirasi] if len(a) > yol_sirasi else k.get("yol")
-            if _HEPSI_ERTELE["acik"] and yol in hepsi:
-                return None
-            return orj(*a, **k)
-        return f
-
-    g.csv_yaz = sarmala(g.csv_yaz, 1)
-    g.xlsx_yaz = sarmala(g.xlsx_yaz, 1)
-    g.json_yaz = sarmala(g.json_yaz, 1)
-    g.kml_yaz = sarmala(g.kml_yaz, 1)
-    g.html_yaz = sarmala(g.html_yaz, 2)
-    _HEPSI_ERTELE["acik"] = True
+    """Gece, havuzu her ilçede kaydet. HEPSİ çıktısını yalnız kuyruk sonunda hazırla."""
+    enabled = g.HEPSI_URET
+    g.HEPSI_URET = False
+    try:
+        yield enabled
+    finally:
+        g.HEPSI_URET = enabled
 
 
 def log(m):
@@ -235,22 +227,59 @@ def telegram_testi():
 
 
 # ---------- durum ----------
+class _GeceDurumu(dict):
+    revision = None
+
+
+def _is_digest(value):
+    return isinstance(value, str) and re.fullmatch("[a-f0-9]{64}", value)
+
+
+def _valid_approval(value):
+    return (isinstance(value, dict) and isinstance(value.get("key"), str)
+            and _is_digest(value.get("settings")) and _is_digest(value.get("receipt"))
+            and isinstance(value.get("held", []), list) and all(map(_is_digest, value.get("held", []))))
+
+
+@scan_state.scan_lock()
 def durum_oku():
     try:
-        d = json.load(open(DURUM_DOSYASI, encoding="utf-8"))
-    except Exception:
-        d = {}
-    d.setdefault("bitenler", [])
-    d.setdefault("yuklenmemis", {})
-    return d
+        d = scan_state.read_json(DURUM_DOSYASI)
+    except FileNotFoundError:
+        return _GeceDurumu(bitenler=[], yuklenmemis={}, tarama_ayarlari={})
+    except (OSError, ValueError, RecursionError) as exc:
+        raise RuntimeError("Gece durumu okunamadı. Dosya korunuyor.") from exc
+    if (not isinstance(d, dict) or not isinstance(d.get("bitenler"), list)
+            or not all(isinstance(k, str) and k for k in d["bitenler"])
+            or not isinstance(d.get("yuklenmemis"), dict)
+            or not all(isinstance(v, str) and v for v in d["yuklenmemis"].values())
+            or not isinstance(d.get("tarama_onaylari", {}), dict)
+            or not all(map(_valid_approval, d.get("tarama_onaylari", {}).values()))
+            or not isinstance(d.get("birlesik_onaylari", {}), dict)
+            or not all(map(_is_digest, d.get("birlesik_onaylari", {}).values()))
+            or not isinstance(d.get("birlesik_bekleyen", {}), dict)
+            or not all(isinstance(v, str) and v for v in d.get("birlesik_bekleyen", {}).values())
+            or not isinstance(d.get("tarama_ayarlari", {}), dict)
+            or not all(map(_is_digest, d.get("tarama_ayarlari", {}).values()))):
+        raise RuntimeError("Gece durumu geçersiz. Dosya korunuyor.")
+    result = _GeceDurumu(d)
+    result.revision = scan_state.plan_digest(d)
+    result.setdefault("tarama_ayarlari", {})
+    return result
 
 
+@scan_state.scan_lock()
 def durum_yaz(d):
-    g._atomik_json(DURUM_DOSYASI, d, indent=1)
+    if getattr(d, "revision", None) != durum_oku().revision:
+        raise RuntimeError("Gece durumu değişti. Güncel dosyayı yeniden yükleyin.")
+    g._atomik_json(scan_output.path(DURUM_DOSYASI), d, indent=1)
+    if isinstance(d, _GeceDurumu):
+        d.revision = scan_state.plan_digest(d)
 
 
 # ---------- ilçe listesi ----------
 def ilceleri_oku():
+    KONUM.clear()
     if not os.path.exists(ILCE_DOSYASI):
         with open(ILCE_DOSYASI, "w", encoding="utf-8") as f:
             f.write("# Her satıra bir ilçe yaz. Sırayla taranır. Başına # koyarsan atlanır.\n")
@@ -332,10 +361,27 @@ def anahtar_yap(il, ilce, km=None):
     return a + ("@%g" % km) if km else a
 
 
-def bitti_mi(il, ilce, km, durum):
-    if km:
-        return anahtar_yap(il, ilce, km) in durum["bitenler"]
-    return slug_yap(ilce, il) in durum["bitenler"] or eski_slug(ilce, il) in durum["bitenler"]
+def gece_imzasi(il, ilce, km, s):
+    ayarlar = {k: s.get(k) for k in ("izgara", "sabit_izgara", "hucre_km", "hizli", "puan", "oy",
+                                       "mahalle_bul", "kategori_esikleri", "alisveris", "tumu")}
+    return scan_state.plan_digest([il, ilce, km, KONUM.get((il, ilce)), kategorileri_hazirla(s),
+                                 ayarlar, TEKRAR_ONLEME_GUN])
+
+
+def bitti_mi(il, ilce, km, durum, s=None):
+    key = anahtar_yap(il, ilce, km)
+    if key not in durum["bitenler"]:
+        if km or eski_slug(ilce, il) not in durum["bitenler"]:
+            return False
+        key = eski_slug(ilce, il)
+    saved = durum.get("tarama_ayarlari", {}).get(key)
+    if s is None:
+        return True
+    if not saved:
+        # Never silently restart a potentially expensive legacy queue.
+        log(f"   {key}: eski tamamlanma kaydı, ayarları bilinmiyor. Tekrar için kuyruk kaydını gözden geçirin.")
+        return True
+    return saved == gece_imzasi(il, ilce, km, s)
 
 
 # ---------- Local Radar ayarları (pencerede en son seçtiklerin) ----------
@@ -522,11 +568,14 @@ def yukle(slug, html_yolu):
     return bekleyenleri_yukle(durum_gecici, kaydet=False)
 
 
+@scan_state.scan_lock()
 def bekleyenleri_yukle(durum, kaydet=True):
     """Bekleyen tüm il/ilçe tarama çıktılarını tek bir JSON + Git commit'inde birleştirip gönderir."""
-    bekleyen = [(s, y) for s, y in list(durum["yuklenmemis"].items()) if os.path.exists(y)]
+    bekleyen = list(_approved_queue(durum, explicit=not kaydet))
+    if len(bekleyen) < len(durum["yuklenmemis"]):
+        log("   Onayı veya kaynakları doğrulanamayan çıktılar bekletiliyor.")
     if not bekleyen:
-        return True
+        return not durum["yuklenmemis"]
     if not depo_hazirla():
         return False
     if not depo_guncelle():
@@ -626,20 +675,102 @@ def il_bul(slug):
     return _PREFIXLI.get(n) or _IL_ADI.get(n) or _TEK.get(n)
 
 
-def tarama_klasorleri():
-    """slug -> o ilçenin EN YENİ tarama sonucu (…_places.json)."""
-    kok = g.KLASOR_CIKTILAR
-    sonuc = {}
-    if not os.path.isdir(kok):
-        return sonuc
-    for ad in sorted(os.listdir(kok)):                  # adın başında tarih var; eski -> yeni sıralı
-        m = re.match(r"^\d{8}_\d{4}_(.+)$", ad)
-        if not m:
+@lru_cache(maxsize=4096)
+def _file_digest(path, version):
+    return scan_output.digest(path)
+
+
+def _digest(path):
+    st = path.stat()
+    return _file_digest(path, (st.st_ino, st.st_mtime_ns, st.st_ctime_ns, st.st_size))
+
+
+def _confirmed(durum):
+    """Only the current raw receipt may designate an export. Never guess from timestamps."""
+    result = {}
+    for path in Path(g.KLASOR_TARAMA_JSON).glob("raw_*.json.receipt"):
+        try:
+            meta = scan_state.read_json(path)
+            if not scan_state.valid_receipt(meta) or not meta.get("folder"):
+                continue
+            slug = meta["slug"]
+            folder = meta["folder"]
+            if (not re.fullmatch(r"[\w-]+", slug) or path.name != f"raw_{slug}.json.receipt"
+                    or not re.fullmatch(r"\d{8}_\d{4}_" + re.escape(slug) + r"(?:__\d{19})?", folder)
+                    or not re.fullmatch("[a-f0-9]{64}", meta["scope"])
+                    or meta["count"] <= 0 or meta["searches"] <= 0
+                    or type(meta["night"]) is not bool):
+                continue
+            if il_bul(slug) and (_nrm(il_bul(slug)) != _nrm(meta["province"])
+                                 or _nrm(slug) not in {_nrm(meta["district"]),
+                                                       _nrm(meta["province"]) + _nrm(meta["district"])}):
+                continue
+            if meta["night"]:
+                approval = durum.get("tarama_onaylari", {}).get(slug, {})
+                key = approval.get("key")
+                if (key not in durum["bitenler"] or approval.get("receipt") != meta["seal"]
+                        or not approval.get("settings")
+                        or approval["settings"] != durum["tarama_ayarlari"].get(key)):
+                    continue
+            base = Path(g.KLASOR_CIKTILAR) / folder
+            data, html = base / f"{slug}_places.json", base / f"{slug}.html"
+            if (_digest(path.with_suffix("")) == meta["raw_sha256"]
+                    and _digest(data) == meta["json_sha256"] and _digest(html) == meta["html_sha256"]):
+                result[slug] = (str(data), str(html), meta["seal"], meta["night"])
+        except (ValueError, KeyError, OSError, TypeError, AttributeError, RecursionError):
             continue
-        yol = os.path.join(kok, ad, m.group(1) + "_places.json")
-        if os.path.exists(yol):
-            sonuc[m.group(1)] = yol
-    return sonuc
+    return result
+
+
+@scan_state.scan_lock()
+def tarama_klasorleri():
+    """slug -> doğrulanmış son taramanın özel JSON tablosu."""
+    return {slug: record[0] for slug, record in _confirmed(durum_oku()).items()}
+
+
+def _disputed(durum):
+    held = g.current_disputes()
+    # An unreadable/replaced receipt must not silently clear a known conflict.
+    for approval in durum.get("tarama_onaylari", {}).values():
+        held.update(approval.get("held", []))
+    return held
+
+
+def _combined_proof(slug, path, confirmed, disputed):
+    province = _nrm(slug.removesuffix("-Tum-Ilceler"))
+    sources = {s: r[2] for s, r in confirmed.items() if il_bul(s) and _nrm(il_bul(s)) == province}
+    if len(sources) < 2:
+        return None
+    held = set()
+    if disputed:
+        for district in sources:
+            for r in _satirlar_oku(district, confirmed[district][0]):
+                key = g.source_digest(r)
+                if key in disputed:
+                    held.add(key)
+    return scan_state.plan_digest([slug, sources, sorted(held), _digest(Path(path))])
+
+
+def _approved_queue(durum, *, explicit=False):
+    saved = durum_oku()
+    if not durum["yuklenmemis"] or (not explicit and durum != saved):
+        return
+    confirmed = _confirmed(saved)
+    disputed = _disputed(saved)
+    for slug, path in durum["yuklenmemis"].items():
+        if not os.path.isfile(path):
+            continue
+        if slug.endswith("-Tum-Ilceler"):
+            expected = Path(g.KLASOR_CIKTILAR) / "birlesik" / (slug + ".html")
+            proof = saved.get("birlesik_onaylari", {}).get(slug)
+            if (proof and Path(path).resolve() == expected.resolve()
+                    and proof == _combined_proof(slug, path, confirmed, disputed)):
+                yield slug, path
+        elif (slug in confirmed and (explicit or confirmed[slug][3])
+              and Path(path).resolve() == Path(confirmed[slug][1]).resolve()):
+            if not disputed or not any(g.source_digest(row) in disputed
+                                       for row in _satirlar_oku(slug, confirmed[slug][0])):
+                yield slug, path
 
 
 # ---------- Gerçek ilçe ataması (koordinat + ilçe sınırları) ----------
@@ -662,10 +793,12 @@ def _atayici():
 
 
 def _satirlar_oku(slug, yol):
-    mtime = os.path.getmtime(yol)
+    mtime = _digest(Path(yol))
     kayit = _SATIR_ONBELLEK.get(slug)
     if kayit is None or kayit[0] != yol or kayit[1] != mtime:
-        rows = json.load(open(yol, encoding="utf-8"))
+        # Keep the original visible rows in this cache. The queue must see
+        # newly quarantined sources in old HTML and withhold the whole page.
+        rows = g.map_rows(scan_state.read_json(yol), disputed=())
         for r in rows:
             if r.get("_puansiz"):
                 r["Puan"], r["Yorum Sayısı"], r["Güvenilir Skor"] = 0.0, 0, 0.0
@@ -676,16 +809,17 @@ def _satirlar_oku(slug, yol):
 
 def _capraz_hazirla():
     """Bütün ilçe taramalarındaki mekanların gerçek ilini bulur; başka ile ait olanları o ilin listesine koyar."""
-    if _CAPRAZ["hazir"]:
+    sources = tarama_klasorleri()
+    if _CAPRAZ["hazir"] and _CAPRAZ.get("sources") == sources:
         return
-    _CAPRAZ["hazir"] = True
+    _CAPRAZ.update(hazir=False, sources=sources, il_ekstra={}, havuz={})
     at = _atayici()
     if not at:
         return
     print("   Gerçek ilçe ataması hazırlanıyor (ilk seferde birkaç dakika sürebilir)...")
     import ilce_ata
     ekstra, havuz = {}, {}
-    for slug, yol in tarama_klasorleri().items():
+    for slug, yol in sources.items():
         kaynak_il = il_bul(slug)
         if not kaynak_il:
             continue
@@ -697,7 +831,7 @@ def _capraz_hazirla():
             r["_gil"], r["_gilce"], r["_gkat"] = il2, ilce2, kat
             if kat != "uzak":                              # ilçe rehberleri için: (il, ilçe) -> mekanlar
                 kayit = havuz.setdefault((_nrm(il2), ilce_ata.ilce_anahtar(il2, ilce2)), {})
-                yid = ilce_ata._yer_id(r.get("Harita Linki")) or id(r)
+                yid = g.kayit_anahtari(r) or id(r)
                 eski = kayit.get(yid)
                 if eski is None or (r.get("Yorum Sayısı") or 0) > (eski.get("Yorum Sayısı") or 0):
                     kayit[yid] = r
@@ -706,8 +840,10 @@ def _capraz_hazirla():
     at.kaydet()
     _CAPRAZ["il_ekstra"] = ekstra
     _CAPRAZ["havuz"] = havuz
+    _CAPRAZ["hazir"] = True
 
 
+@scan_state.scan_lock()
 def il_birlestir(il):
     """İlin tüm ilçe taramalarını tek rehberde toplar, aynı mekanı bir kez yazar.
     En az 2 ilçe yoksa None. Başarılıysa (slug, html_yolu, yer_sayisi) döner."""
@@ -748,25 +884,19 @@ def il_birlestir(il):
             return 0.0
         return g.mesafe_km(m, (r["Enlem"], r["Boylam"]))
 
-    # 1) aynı Harita Linki: mekanın konumuna en yakın ilçe taramasındaki kayıt kalır
+    # Yalnız aynı bağlantı, ad, ilçe, tür ve koordinattaki tekrarlar.
     secilen = {}
     for slug, rows in satirlar.items():
         for r in rows:
-            anahtar = r.get("Harita Linki") or (g.fold(r.get("Yer", "")), r.get("Enlem"), r.get("Boylam"))
+            anahtar = g.kayit_anahtari(r) or id(r)
             d = uzaklik(slug, r)
             if anahtar not in secilen or d < secilen[anahtar][1]:
                 secilen[anahtar] = (r, d)
-    # 2) linki farklı ama adı ve konumu aynı olanlar: puanı yüksek olan kalır
-    tekil = {}
-    for r, _d in secilen.values():
-        if isinstance(r.get("Enlem"), (int, float)):
-            k = (g.fold(r.get("Yer", "")), round(r["Enlem"], 3), round(r["Boylam"], 3))
-        else:
-            k = (g.fold(r.get("Yer", "")), r.get("Mahalle"))
-        if k not in tekil or float(r.get("Güvenilir Skor") or 0) > float(tekil[k].get("Güvenilir Skor") or 0):
-            tekil[k] = r
-    kayitlar = sorted(tekil.values(), key=lambda x: -float(x.get("Güvenilir Skor") or 0))
+    kayitlar = sorted((r for r, _d in secilen.values()), key=lambda x: -float(x.get("Güvenilir Skor") or 0))
 
+    kayitlar = g.map_rows((dict(r) for r in kayitlar), _disputed(durum_oku()))
+    if not kayitlar:
+        return None
     klasor = os.path.join(g.KLASOR_CIKTILAR, "birlesik")
     os.makedirs(klasor, exist_ok=True)
     slug_b = _temiz(il) + "-Tum-Ilceler"
@@ -798,11 +928,13 @@ def ilce_rehberlerini_duzelt():
             mevcut_rehberler[d_adi] = (meta, v_dict)
 
     uretilen, atlanan, satirlar = {}, [], []
+    disputed = _disputed(durum_oku())
     for ad in sorted(mevcut_rehberler, key=str.lower):
         meta, eski_v = mevcut_rehberler[ad]
         il, ilce = harita[ad]
         anahtar = (_nrm(il), ilce_ata.ilce_anahtar(il, ilce))
         rows = [dict(r, **{"İlçe": r["_gilce"]}) for r in _CAPRAZ["havuz"].get(anahtar, {}).values()]
+        rows = g.map_rows(rows, disputed)
         eski_say = len(eski_v.get("I", []))
         kategoriler = list(eski_v.get("O", {}).keys())
         baslik = meta.get("baslik") or f"{ilce} · Local Radar"
@@ -861,6 +993,7 @@ def ilce_rehberlerini_duzelt():
     print("GitHub'a yüklendi." if ok else "Yükleme başarısız.")
 
 
+@scan_state.scan_lock()
 def il_birlestir_kuyruga_ekle(il, durum):
     """İlin birleşik rehberini yerelde hazırlar ve `durum['yuklenmemis']` kuyruğuna ekler."""
     if _nrm(il) in {_nrm(x) for x in MANUEL_TUM_KORU}:
@@ -872,10 +1005,33 @@ def il_birlestir_kuyruga_ekle(il, durum):
         slug_b, yol_b, adet = b
         log(f"   {il} birleşik rehberi hazırlandı: {adet} yer (aynı mekanlar tek kez)")
         ADETLER[slug_b] = adet
-        durum["yuklenmemis"][slug_b] = os.path.abspath(yol_b)
-        durum_yaz(durum)
+        proof = _combined_proof(slug_b, yol_b, _confirmed(durum), _disputed(durum))
+        if not proof:
+            return False
+        saved = deepcopy(durum)
+        saved["yuklenmemis"][slug_b] = os.path.abspath(yol_b)
+        saved.setdefault("birlesik_onaylari", {})[slug_b] = proof
+        durum_yaz(saved)
+        durum.update(saved)
+        durum.revision = saved.revision
     except Exception:
         log(f"   {il} birleşik rehberi hazırlanamadı (ilçe taramaları etkilenmedi):\n" + traceback.format_exc())
+        return False
+
+
+def _birlesik_bekleyenleri_hazirla(durum):
+    # Persist the follow-up in the district commit, so a crash after the ack
+    # cannot skip the province or require another browser search.
+    pending = durum.get("birlesik_bekleyen", {})
+    if not pending:
+        return
+    confirmed = _confirmed(durum)
+    for slug, il in list(pending.items()):
+        if slug not in confirmed or _nrm(il_bul(slug)) != _nrm(il):
+            continue
+        if il_birlestir_kuyruga_ekle(il, durum) is not False:
+            durum["birlesik_bekleyen"].pop(slug, None)
+            durum_yaz(durum)
 
 
 def il_birlestir_ve_yukle(il, durum):
@@ -1126,7 +1282,7 @@ def bekle(dakika, bitis_mi):
         time.sleep(20)
 
 
-def ilce_tara(il, ilce, slug, s, bitis_mi, km=None):
+def ilce_tara(il, ilce, slug, s, bitis_mi, km=None, *, on_complete=None):
     alan = alan_hesapla(il, ilce, km)
     if not alan:
         raise RuntimeError(f"'{ilce}, {il}' konumu bulunamadı.")
@@ -1144,7 +1300,7 @@ def ilce_tara(il, ilce, slug, s, bitis_mi, km=None):
     g.VERIMSIZ_ATLA = False
 
     ayar = dict(
-        baslik=f"{ilce} · Local Radar", dosya=slug, ilce=ilce,
+        baslik=f"{ilce} · Local Radar", dosya=slug, il=il, ilce=ilce,
         merkez=alanlar[0][:2], yaricap=alanlar[0][2], alanlar=alanlar, bolgeler=[""],
         kategoriler=kategoriler, bolumler=bolumler,
         tam_tarama=True, bolme=bool(s.get("izgara", True)),
@@ -1159,11 +1315,7 @@ def ilce_tara(il, ilce, slug, s, bitis_mi, km=None):
         if i % 10 == 1 or i == n:
             log(f"   [{i}/{n}] {m}")
 
-    g.json_eskileri_tasi()
-    devam = os.path.exists(f"{g.DOSYA_ARA_KAYIT_PREFIX}{slug}.json")
-    if devam:
-        log("   Yarım kalmış tarama bulundu, kaldığı yerden devam ediliyor.")
-
+    devam = None  # Continue only the exact matching job, otherwise start independently.
     atlanan = 0
     for deneme in range(len(ENGEL_BEKLEME_DAKIKA) + 2):
         try:
@@ -1171,7 +1323,7 @@ def ilce_tara(il, ilce, slug, s, bitis_mi, km=None):
                 ayar, ilerleme, bitis_mi, birlestir=True,
                 min_puan=sayi(s.get("puan", 0), 0.0), min_oy=sayi(s.get("oy", 0), 0, int),
                 mahalle_aktif=bool(s.get("mahalle_bul", True)), ekranda_goster=EKRANDA_GOSTER,
-                ham_kullan=None, devam=devam,
+                ham_kullan=None, devam=devam, on_complete=on_complete,
             )
         except RuntimeError as e:
             mesaj = str(e)
@@ -1204,9 +1356,14 @@ def uyku_engelle(ac):
         pass
 
 
+@scan_state.scan_lock()
 def gece_calistir():
+    with hepsi_ertele_kur() as enabled:
+        return _gece_calistir(enabled)
+
+
+def _gece_calistir(enabled):
     g.LOG = log
-    hepsi_ertele_kur()
     bu_calismada_biten = 0
     ilceler = ilceleri_oku()
     durum = durum_oku()
@@ -1221,7 +1378,7 @@ def gece_calistir():
         log(f"Durma zamanı: {bitis:%d.%m %H:%M}")
     bitis_mi = lambda: bool(bitis and datetime.datetime.now() >= bitis)
 
-    kalan = [(il, ilce, km) for il, ilce, km in ilceler if not bitti_mi(il, ilce, km, durum)]
+    kalan = [(il, ilce, km) for il, ilce, km in ilceler if not bitti_mi(il, ilce, km, durum, s)]
     log(f"Sırada {len(kalan)} ilçe var (listede toplam {len(ilceler)}).")
     telegram(f"📡 Gece taraması başladı. Sırada {len(kalan)} ilçe var.")
     depo_ok = depo_hazirla()
@@ -1230,8 +1387,11 @@ def gece_calistir():
 
     uyku_engelle(True)
     try:
+        _birlesik_bekleyenleri_hazirla(durum)
         bekleyenleri_yukle(durum)
         for sira, (il, ilce, km) in enumerate(kalan, 1):
+            if bitti_mi(il, ilce, km, durum, s):
+                continue
             if bitis_mi():
                 log("Sabah oldu, yeni ilçe başlatılmıyor.")
                 break
@@ -1239,51 +1399,64 @@ def gece_calistir():
             anahtar = anahtar_yap(il, ilce, km)
             if km:
                 log(f"━━ {ilce} ({il}) taraması başlıyor ━━  [yarıçap {km:g} km ile yeniden tarama]")
-                # İlk kez bu yarıçapla başlıyorsa eski yarım-kalan kaydı sil (baştan taransın);
-                # daha önce bu yarıçapla başlayıp yarım kaldıysa kaldığı yerden devam eder.
-                basladi = durum.setdefault("km_basladi", [])
-                if anahtar not in basladi:
-                    try:
-                        os.remove(f"{g.DOSYA_ARA_KAYIT_PREFIX}{slug}.json")
-                    except OSError:
-                        pass
-                    basladi.append(anahtar)
-                    durum_yaz(durum)
             else:
                 log(f"━━ {ilce} ({il}) taraması başlıyor ━━")
             telegram(f"🔎 {ilce} ({il}) taraması başladı. [{sira}/{len(kalan)}]"
                      + (f" (yarıçap {km:g} km ile yeniden tarama)" if km else ""))
+            def kaydet(ozet):
+                # A failed night-state write must leave the journal resumable.
+                saved = deepcopy(durum)
+                if anahtar not in saved["bitenler"]:
+                    saved["bitenler"].append(anahtar)
+                saved["tarama_ayarlari"][anahtar] = gece_imzasi(il, ilce, km, s)
+                approvals = saved.setdefault("tarama_onaylari", {})
+                held = set(approvals.get(slug, {}).get("held", []))
+                held.update(ozet.get("_held", []))
+                scan_state.quarantine_sources(held)
+                approvals[slug] = {
+                    "key": anahtar, "receipt": ozet["receipt"], "settings": saved["tarama_ayarlari"][anahtar],
+                    "held": sorted(held)}
+                if not ozet.get("bos") and ozet["adet"] > ozet.get("inceleme", 0):
+                    saved["yuklenmemis"][slug] = ozet["html"]
+                    saved.setdefault("birlesik_bekleyen", {})[slug] = il
+                else:
+                    saved.get("birlesik_bekleyen", {}).pop(slug, None)
+                durum_yaz(saved)
+                if scan_state.read_json(scan_output.path(DURUM_DOSYASI)) != saved:
+                    raise RuntimeError("Gece kaydı doğrulanamadı.")
+
             t0 = time.time()
             try:
-                ozet = ilce_tara(il, ilce, slug, s, bitis_mi, km)
+                ozet = ilce_tara(il, ilce, slug, s, bitis_mi, km, on_complete=kaydet)
+                if ozet:
+                    durum = durum_oku()
             except Exception:
+                if scan_output.pending():
+                    raise
                 log("   HATA, bu ilçe atlanıyor:\n" + traceback.format_exc())
                 telegram(f"⚠️ {ilce} ({il}) taranırken hata oldu, atlandı. Ayrıntı gece_log.txt içinde.")
                 continue
-            if bitis_mi():
+            if not ozet and bitis_mi():
                 log(f"   {ilce} yarım kaldı; bir sonraki çalıştırmada devam edecek.")
                 break
             if not ozet:
                 log(f"   {ilce} için sonuç çıkmadı, atlanıyor.")
                 continue
+            bu_calismada_biten += 1
+            if ozet.get("bos") or ozet["adet"] <= ozet.get("inceleme", 0):
+                log(f"   {ilce} tamamlandı. Yayımlanabilir kayıt yok, mevcut rehber korunuyor.")
+                continue
             log(f"   {ilce} bitti: {ozet['adet']} yer ({(time.time() - t0) / 3600:.1f} saat)")
             telegram(f"📍 {ilce} ({il}) taraması bitti: {ozet['adet']} yer, "
                      f"{(time.time() - t0) / 60:.0f} dakika sürdü. GitHub'a yükleniyor...")
-            if anahtar not in durum["bitenler"]:
-                durum["bitenler"].append(anahtar)
-            if km and slug not in durum["bitenler"]:
-                durum["bitenler"].append(slug)
-            bu_calismada_biten += 1
             ADETLER[slug] = ozet["adet"]
-            durum["yuklenmemis"][slug] = ozet["html"]
-            durum_yaz(durum)
-            il_birlestir_kuyruga_ekle(il, durum)  # ilin birleşik verisini de hazırla; ikisi tek commit'te gider
+            _birlesik_bekleyenleri_hazirla(durum)
             bekleyenleri_yukle(durum)
         bekleyenleri_yukle(durum)
         if HEPSI_SONUNDA_YENILE and bu_calismada_biten and not bitis_mi():
             try:
                 log("HEPSİ dosyaları (local_radar_all.*) bir kere yenileniyor, birkaç dakika sürebilir...")
-                _HEPSI_ERTELE["acik"] = False
+                g.HEPSI_URET = enabled
                 g.MIN_PUAN = sayi(s.get("puan", 0), 0.0)
                 g.MIN_OY = sayi(s.get("oy", 0), 0, int)
                 n = g.hepsi_yenile({})
@@ -1292,7 +1465,7 @@ def gece_calistir():
                 log("HEPSİ yenilenemedi (taramalar etkilenmedi):\n" + traceback.format_exc())
     finally:
         uyku_engelle(False)
-    kalan_son = [i for l, i, k in ilceler if not bitti_mi(l, i, k, durum)]
+    kalan_son = [i for l, i, k in ilceler if not bitti_mi(l, i, k, durum, s)]
     log(f"Bitti. Tamamlanan: {len(durum['bitenler'])} · Kalan: {len(kalan_son)}")
     telegram(f"🏁 Gece taraması bitti. Bu çalışmada {bu_calismada_biten} ilçe tamamlandı, listede kalan: {len(kalan_son)}.")
     if durum["yuklenmemis"]:

@@ -186,6 +186,7 @@ PROFILLER_DOSYASI = "profiles.json"
 
 # ---------- İl / İlçe verisi ----------
 from local_radar.locations import IL_ILCE
+from local_radar import scan_state
 ILLER = sorted(IL_ILCE.keys())
 
 
@@ -955,6 +956,13 @@ class Pencere:
         threading.Thread(target=self.calis, args=(v,), daemon=True).start()
 
     def calis(self, v):
+        try:
+            with scan_state.scan_lock():
+                self._calis(v)
+        except (OSError, RuntimeError) as exc:
+            self.kuyruk.put(("hata", str(exc)))
+
+    def _calis(self, v):
         import ctypes
         if os.name == "nt":
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001 | 0x00000002)
@@ -966,13 +974,18 @@ class Pencere:
             mahalleler = [m.strip() for m in v["mahalle"].split(",") if m.strip()]
             # Türkçe karakterleri İngilizceye çevirip, ilk harfleri büyüterek dosya adı oluştur
             isim_havuzu = "_".join([ilce] + mahalleler)
+            if il and sum(g.fold(ilce) in g.fold(names).split(",") for names in IL_ILCE.values()) > 1:
+                isim_havuzu = il + "_" + isim_havuzu
             slug_ham = g.fold(isim_havuzu).replace(" ", "_")
             slug = re.sub(r"[^a-zA-Z0-9_]+", "", slug_ham).title()
 
-            g.json_eskileri_tasi()
-            ham_yolu = f"{g.DOSYA_HAM_PREFIX}{slug}.json"
             ham_kullan = None
             if v["ham"]:
+                if v.get("devam"):
+                    raise RuntimeError("Ham veriyi işlemek ve taramaya devam etmek için tek bir seçenek belirleyin."
+                                       if dil_al() == "tr" else "Choose either raw replay or scan resume.")
+                g.json_eskileri_tasi()
+                ham_yolu = f"{g.DOSYA_HAM_PREFIX}{slug}.json"
                 ara_yolu = f"{g.DOSYA_ARA_KAYIT_PREFIX}{slug}.json"
                 if os.path.exists(ham_yolu):
                     ham_kullan = ham_yolu
@@ -1064,7 +1077,7 @@ class Pencere:
 
             ayar = dict(
                 baslik=(", ".join(mahalleler) + f" ({ilce})") if mahalleler else f"{ilce} · Local Radar",
-                dosya=slug, ilce=ilce,
+                dosya=slug, il=il, ilce=ilce, mahalleler=mahalleler,
                 merkez=alanlar[0][:2], yaricap=alanlar[0][2], alanlar=alanlar, bolgeler=[""],
                 kategoriler=kategoriler, bolumler=bolumler,
                 tam_tarama=not mahalleler, bolme=bool(v["izgara"]),
@@ -1085,6 +1098,9 @@ class Pencere:
                 mahalle_aktif=v["mahalle_bul"], ekranda_goster=v["goster"],
                 ham_kullan=ham_kullan, devam=v.get("devam", False),
             )
+            if self.durdur.is_set():
+                self.kuyruk.put(("log", "Tarama durduruldu. Aynı ayarlarla devam edebilirsiniz."
+                                 if dil_al() == "tr" else "Scan stopped. Resume with the same settings."))
             self.kuyruk.put(("bitti", ozet))
         except Exception as e:
             hata_yaz(traceback.format_exc())
@@ -1117,7 +1133,15 @@ class Pencere:
 
         if ozet is None:
             return
+        if ozet.get("bos"):
+            self.ozet = None
+            self.yaz("Tarama tamamlandı. Kart bulunamadı. Havuz korunuyor."
+                     if dil_al() == "tr" else "Scan complete. No cards found. The pool is unchanged.")
+            return
         self.ozet = ozet
+        if ozet.get("inceleme"):
+            self.yaz((f"{ozet['inceleme']} kayıt inceleme bekliyor. Tabloyu kontrol edin."
+                      if dil_al() == "tr" else f"{ozet['inceleme']} rows need review. Check the table."))
         self.yaz(f"\nBitti: {ozet['okunan']} yer okundu, {ozet['adet']} tanesi ölçütlere uydu.")
         self.yaz(f"Yeni: {ozet['yeni']}  |  Güncellenen: {ozet['guncellenen']}  |  Bu ilçede artık görünmeyen: {ozet.get('kayip', 0)}")
         if ozet["adet"] == 0:
@@ -1166,9 +1190,12 @@ class Pencere:
                 if vars_[k].get().strip():
                     veri[k] = vars_[k].get().strip()
             try:
-                g.manuel_mekan_kaydet(veri)
-                g.esikleri_yukle({"kategori_esikleri": self._kategori_esikleri_kayitlik()})
-                sayi = g.hepsi_yenile({"ilce": veri.get("ilce", "")})
+                with scan_state.scan_lock():
+                    if self.il.get().strip() and veri.get("ilce") == self.ilce.get().strip():
+                        veri["il"] = self.il.get().strip()
+                    g.manuel_mekan_kaydet(veri)
+                    g.esikleri_yukle({"kategori_esikleri": self._kategori_esikleri_kayitlik()})
+                    sayi = g.hepsi_yenile({"ilce": veri.get("ilce", "")})
             except Exception as e:
                 messagebox.showerror("Hata", str(e), parent=pen)
                 return
@@ -1186,6 +1213,13 @@ class Pencere:
                                    "Tüm aramaların biriktiği havuz (pool.json) ve HEPSİ dosyaları silinsin mi?\n"
                                    "Bu işlem geri alınamaz; ilçe bazlı çıktı klasörlerine dokunulmaz."):
             return
+        try:
+            with scan_state.scan_lock():
+                self._havuz_temizle()
+        except (OSError, RuntimeError) as exc:
+            messagebox.showerror("Local Radar", str(exc))
+
+    def _havuz_temizle(self):
         silinen = []
         for yol in ("pool.json", "local_radar_all.csv", "local_radar_all.xlsx",
                     "local_radar_all.kml", "local_radar_all.html", "local_radar_all_sade.html", "local_radar_all.json"):

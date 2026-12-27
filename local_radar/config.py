@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import time
+import tempfile
 
 # ======================= ÇALIŞMA ZAMANI AYARLARI =======================
 SECIM = "nizip"
@@ -101,15 +102,22 @@ def _atomik_json(yol, veri, indent=None):
     """Önce geçici dosyaya yazar, sonra yerine koyar: yazma yarıda kesilirse eski dosya bozulmaz."""
     klasor = os.path.dirname(yol) or "."
     os.makedirs(klasor, exist_ok=True)
-    gecici = yol + ".tmp"
-    with open(gecici, "w", encoding="utf-8") as f:
-        json.dump(veri, f, ensure_ascii=False, indent=indent)
-        f.flush()
-        try:
+    gecici = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=klasor,
+                                         prefix=".radar-", suffix=".tmp", delete=False) as f:
+            gecici = f.name
+            json.dump(veri, f, ensure_ascii=False, indent=indent, allow_nan=False)
+            f.flush()
             os.fsync(f.fileno())
-        except Exception:
-            pass
-    os.replace(gecici, yol)
+        os.replace(gecici, yol)
+        gecici = None
+    finally:
+        if gecici is not None:
+            try:
+                os.unlink(gecici)
+            except FileNotFoundError:
+                pass
 
 
 def _json_oku(yol, varsayilan):

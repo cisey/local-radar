@@ -2,13 +2,12 @@
 """Local Radar — Playwright tabanlı Google Haritalar tarayıcı, seçiciler ve defter yönetimi."""
 import collections
 import json
-import os
 import random
 import threading
 import time
 import urllib.parse
 
-from . import config
+from . import config, scan_state
 from .geo import (
     ZOOM_MAKS,
     _dis_orani,
@@ -188,19 +187,29 @@ def google_yapisi_saglikli_mi(sayfa):
     return rapor
 
 
-def kaydir_ve_topla(page, durdur=lambda: False, hucre=None):
+def kaydir_ve_topla(page, durdur=lambda: False, hucre=None, on_batch=None):
     toplanan, hareketsiz = {}, 0
+
+    def collect():
+        fresh = []
+        for card in page.evaluate(JS_KARTLAR):
+            key = scan_state.observation(card)
+            if key not in toplanan:
+                fresh.append(card)
+                toplanan[key] = card
+        if fresh and on_batch:
+            on_batch(fresh)
+        return fresh
+
     if not config.HIZLI_KAYDIRMA:
         for _ in range(40):
             if durdur():
                 break
-            for k in page.evaluate(JS_KARTLAR):
-                toplanan[k["link"]] = k
+            collect()
             onceki = len(toplanan)
             page.evaluate(JS_KAYDIR)
             time.sleep(1.5)
-            for k in page.evaluate(JS_KARTLAR):
-                toplanan[k["link"]] = k
+            collect()
             hareketsiz = hareketsiz + 1 if len(toplanan) == onceki else 0
             if hareketsiz >= 3:
                 break
@@ -222,11 +231,7 @@ def kaydir_ve_topla(page, durdur=lambda: False, hucre=None):
     for _ in range(80):
         if durdur():
             break
-        yeniler = []
-        for k in page.evaluate(JS_KARTLAR):
-            if k["link"] not in toplanan:
-                toplanan[k["link"]] = k
-                yeniler.append(k)
+        yeniler = collect()
         hareketsiz = 0 if yeniler else hareketsiz + 1
         if hareketsiz >= 2:
             break
@@ -265,7 +270,7 @@ def doygun_mu(kartlar, hucre):
     return _dis_orani(kartlar, hucre) <= 0.3
 
 
-def arama_yap(sayfa, url, hucre, durdur):
+def arama_yap(sayfa, url, hucre, durdur, on_batch=None):
     sayfa.goto(url, wait_until="domcontentloaded")
     if "consent" in (getattr(sayfa, "url", "") or ""):
         cerez_gec(sayfa)
@@ -288,19 +293,20 @@ def arama_yap(sayfa, url, hucre, durdur):
         time.sleep(2)
 
     rapor = google_yapisi_saglikli_mi(sayfa)
-    if rapor and not rapor.get("kart"):
-        config.LOG("   ⚠️  No cards found in this search (Google structure may have changed).")
-        return []
-
-    return list(kaydir_ve_topla(sayfa, durdur, hucre))
+    if not rapor:
+        raise RuntimeError("Search health check failed.")
+    cards = list(kaydir_ve_topla(sayfa, durdur, hucre, on_batch)) if rapor.get("kart") else []
+    if not cards and not durdur():
+        # A missing selector or unexpected page is not a confirmed empty feed.
+        lines = {fold(line.strip().rstrip(".")) for line in (sayfa.evaluate(JS_SON) or "").splitlines()}
+        if engel_var_mi(sayfa) or not lines.intersection({"sonuc bulunamadi", "no results found"}):
+            raise RuntimeError("Empty search could not be confirmed.")
+    return cards
 
 
 def _hucre_anahtari(kat, yer, alanli):
-    if alanli and isinstance(yer, tuple) and yer and yer[0] == "sabit":
-        return f"{kat}|s{yer[1]}"
-    if alanli:
-        return f"{kat}|k{yer[0]}/{yer[1]}/{yer[2]}"
-    return f"{kat}|{yer}"
+    # Include the fixed cell's actual geometry, not only its ordinal.
+    return json.dumps([kat, bool(alanli), yer], ensure_ascii=False, separators=(",", ":"))
 
 
 def _kelime_verimi_guncelle(verim, tekil):
@@ -324,21 +330,26 @@ def _verimsiz_kelimeler(kategoriler):
     return cikar
 
 
-def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: False,
-         ekranda_goster=None, devam=False):
-    from playwright.sync_api import sync_playwright
+def tarama_oturumu(ayar, devam, filters=None):
+    kategoriler = list(dict.fromkeys(ayar["kategoriler"]))
+    if config.VERIMSIZ_ATLA:
+        atlanan = set(_verimsiz_kelimeler(kategoriler))
+        kategoriler = [k for k in kategoriler if k not in atlanan]
+    return scan_state.journal(ayar, kategoriler, devam, filters)
 
+
+def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: False,
+         ekranda_goster=None, devam=False, *, oturum=None):
+    if oturum is None:
+        with tarama_oturumu(ayar, devam) as session:
+            return tara(ayar, ilerleme, durdur, ekranda_goster, devam, oturum=session)
     if ekranda_goster is None:
         ekranda_goster = config.EKRANDA_GOSTER
 
-    config.json_eskileri_tasi()
-    ara_yolu = f"{config.DOSYA_ARA_KAYIT_PREFIX}{ayar['dosya']}.json"
-    tum, bitenler, verim = {}, set(), {}
-    if devam and os.path.exists(ara_yolu):
-        veri = config._json_oku(ara_yolu, {})
-        tum, bitenler = veri.get("tum", {}), set(veri.get("biten", []))
-        if tum:
-            config.LOG(f"Resume file found: {len(bitenler)} searches will be skipped, {len(tum)} places ready.")
+    tum, bitenler, verim = oturum.cards, oturum.done, {}
+    kategoriler = oturum.keywords
+    if bitenler or tum:
+        config.LOG(f"Restored {len(bitenler)} completed searches and {len(tum)} cards.")
 
     kilit = threading.Lock()
     alanlar = ayar.get("alanlar")
@@ -350,16 +361,6 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
         hucre_km = config.HUCRE_KM
     if hucre_km <= 0:
         hucre_km = config.HUCRE_KM
-    kategoriler = list(ayar["kategoriler"])
-    if config.VERIMSIZ_ATLA:
-        atlanan = _verimsiz_kelimeler(kategoriler)
-        if atlanan:
-            kategoriler = [k for k in kategoriler if k not in atlanan]
-            config.LOG(f"{len(atlanan)} inefficient keywords skipped: {', '.join(atlanan)}")
-
-    defter = config._json_oku(config.DEFTER, {})
-    bugun = time.strftime("%Y-%m-%d")
-    havuz_kartlari = config._json_oku(config.HAM_HAVUZ, {})
 
     gorevler = collections.deque()
     gorunen_gorev = set()
@@ -381,25 +382,43 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                 gorevler.append((k, tid))
                 gorunen_gorev.add((k, tid))
     else:
-        for b in ayar["bolgeler"]:
+        for b in dict.fromkeys(ayar["bolgeler"]):
             for k in kategoriler:
                 gorevler.append((k, b))
 
-    durum = {"i": 0, "aktif": 0, "atlanan": 0, "bolunen": 0, "hata": None}
-
-    def kaydet():
-        config._json_yaz(ara_yolu, {"tum": tum, "biten": sorted(bitenler)})
+    durum = {"i": 0, "aktif": 0, "bolunen": 0, "hata": None, "eksik": 0}
 
     def bol(kat, tid):
-        with kilit:
-            if (not sabit_izgara) and bolme and alanlar and tid[0] + 2 <= ZOOM_MAKS and len(gorevler) < config.MAKS_YIGIN:
-                for ch in kare_bol(tid):
-                    if (kat, ch) not in gorunen_gorev and _kare_alanla_kesisir(ch, alanlar):
-                        gorunen_gorev.add((kat, ch))
-                        gorevler.append((kat, ch))
-                durum["bolunen"] += 1
+        for ch in kare_bol(tid):
+            if (kat, ch) not in gorunen_gorev and _kare_alanla_kesisir(ch, alanlar):
+                gorunen_gorev.add((kat, ch))
+                gorevler.append((kat, ch))
+        durum["bolunen"] += 1
+
+    # Reconstruct the dynamic frontier before opening a browser. A completed
+    # dense parent may still have unfinished children, even several levels down.
+    bekleyen = collections.deque()
+    restored = 0
+    while gorevler:
+        kat, hedef = gorevler.popleft()
+        key = _hucre_anahtari(kat, hedef, bool(alanlar))
+        if key not in bitenler:
+            bekleyen.append((kat, hedef))
+            continue
+        restored += 1
+        if bitenler[key]:
+            bol(kat, hedef)
+    gorevler = bekleyen
+    if restored != len(bitenler) or (oturum.cached and gorevler):
+        raise RuntimeError("Checkpoint does not match the search plan.")
+    if not gorevler and not bitenler:
+        raise RuntimeError("No search cells. Existing results preserved.")
+    if not gorevler or durdur():
+        oturum.complete = not gorevler
+        return tum
 
     def isci(no):
+        from playwright.sync_api import sync_playwright
         ust_uste_hata = 0
         with sync_playwright() as p:
             try:
@@ -452,29 +471,12 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                         time.sleep(0.5)
                         continue
                     kat, hedef = gorev
-                    if alanlar and isinstance(hedef, tuple) and hedef and hedef[0] == "sabit":
-                        yer = hedef[2]
-                    else:
-                        yer = tile_hucre(*hedef) if alanlar else hedef
                     try:
+                        if alanlar and hedef[0] == "sabit":
+                            yer = hedef[2]
+                        else:
+                            yer = tile_hucre(*hedef) if alanlar else hedef
                         anahtar = _hucre_anahtari(kat, hedef, bool(alanlar))
-                        with kilit:
-                            eski = defter.get(anahtar)
-                            zaten_bitti = anahtar in bitenler
-                        if zaten_bitti:
-                            continue
-                        if eski and eski.get("bitti"):
-                            if devam or (config.TEKRAR_ONLEME_GUN > 0 and config._gun_farki(eski.get("t", "")) <= config.TEKRAR_ONLEME_GUN):
-                                with kilit:
-                                    durum["atlanan"] += 1
-                                    bitenler.add(anahtar)
-                                continue
-                        if config.TEKRAR_ONLEME_GUN > 0 and eski and config._gun_farki(eski.get("t", "")) <= config.TEKRAR_ONLEME_GUN:
-                            with kilit:
-                                durum["atlanan"] += 1
-                            if eski.get("d") and alanlar and not sabit_izgara:
-                                bol(kat, hedef)
-                            continue
                         with kilit:
                             durum["i"] += 1
                             sira, kalan, top_tum = durum["i"], len(gorevler), len(tum)
@@ -486,12 +488,27 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                             sorgu = f"{kat} {yer}"
                             url = "https://www.google.com/maps/search/" + sorgu.replace(" ", "+") + "?hl=tr"
                         ilerleme(sira, sira + kalan, f"Searching: {sorgu}  (total {top_tum} places)")
+                        yeni = 0
+
+                        def save_partial(batch):
+                            nonlocal yeni
+                            with kilit:
+                                try:
+                                    yeni += oturum.record(kat, batch)
+                                except Exception:
+                                    durum["hata"] = "Cannot save scan progress. Check the local storage."
+                                    raise
+
                         try:
-                            kartlar = arama_yap(sayfa, url, yer if alanlar else None, durdur)
+                            kartlar = arama_yap(sayfa, url, yer if alanlar else None, durdur, save_partial)
                             ust_uste_hata = 0
-                        except Exception:
+                        except Exception as exc:
+                            with kilit:
+                                if durum["hata"]:
+                                    return
+                                durum["eksik"] += 1
                             ust_uste_hata += 1
-                            config.LOG("   (search failed, skipping)")
+                            config.LOG(f"   Search incomplete ({type(exc).__name__}). Resume to retry.")
                             if not bitenler and ust_uste_hata == 1 and not engel_var_mi(sayfa):
                                 try:
                                     sayfa.screenshot(path=f"{config.DOSYA_TANI}.png")
@@ -512,29 +529,21 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                                     durum["hata"] = ("Google appears to be blocking requests (CAPTCHA). Data saved; "
                                                      "wait a bit and resume with 'Resume incomplete scan'.")
                             continue
-                        doygun = bool(alanlar) and (not sabit_izgara) and doygun_mu(kartlar, yer)
+                        if durdur():
+                            save_partial(kartlar)
+                            break
+                        doygun = bool(alanlar) and not sabit_izgara and bolme and doygun_mu(kartlar, yer)
                         with kilit:
-                            yeni = 0
-                            for k in kartlar:
-                                c = tum.get(k["link"])
-                                if c is None:
-                                    k["_b"] = [kat]
-                                    tum[k["link"]] = k
-                                    yeni += 1
-                                elif kat not in c.setdefault("_b", []):
-                                    c["_b"].append(kat)
+                            split = doygun and hedef[0] + 2 <= ZOOM_MAKS and len(gorevler) < config.MAKS_YIGIN
+                            yeni += oturum.record(kat, kartlar, anahtar, split)
+                            if split:
+                                bol(kat, hedef)
                             v = verim.setdefault(kat, [0, 0, 0, 0])
                             v[0] += 1
                             v[1] += len(kartlar)
                             v[2] += yeni
                             v[3] = max(v[3], len(kartlar))
-                            bitenler.add(anahtar)
-                            defter[anahtar] = {"t": bugun, "d": doygun, "bitti": True}
-                            if len(bitenler) % config.ARA_KAYIT_SIKLIGI == 0:
-                                kaydet()
-                        config.LOG(f"   -> {len(kartlar)} places, {yeni} new" + ("  [dense: splitting]" if doygun else ""))
-                        if doygun:
-                            bol(kat, hedef)
+                        config.LOG(f"   -> {len(kartlar)} places, {yeni} new" + ("  [dense: splitting]" if split else ""))
                         time.sleep(random.uniform(0.7, 1.5) if config.HIZLI_KAYDIRMA else 2)
                     finally:
                         with kilit:
@@ -545,24 +554,31 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                 except Exception:
                     pass
 
-    n_isci = max(1, int(config.PARALEL))
-    try:
-        if n_isci == 1:
-            isci(0)
-        else:
-            config.LOG(f"{n_isci} browsers running in parallel (Google block risk slightly higher).")
-            diziler = [threading.Thread(target=isci, args=(i,), daemon=True) for i in range(n_isci)]
-            for t in diziler:
-                t.start()
-            for t in diziler:
-                t.join()
-    finally:
-        with kilit:
-            kaydet()
-        config._json_yaz(config.DEFTER, defter)
+    def guarded_worker(no):
+        try:
+            isci(no)
+        except Exception as exc:
+            with kilit:
+                durum["hata"] = f"Scan worker failed ({type(exc).__name__}): {exc}"
 
-    if durum["atlanan"]:
-        config.LOG(f"{durum['atlanan']} cells skipped (previously scanned).")
+    n_isci = max(1, min(int(config.PARALEL), len(gorevler)))
+    if n_isci == 1:
+        guarded_worker(0)
+    else:
+        config.LOG(f"{n_isci} browsers running in parallel (Google block risk slightly higher).")
+        workers = [threading.Thread(target=guarded_worker, args=(i,), daemon=True) for i in range(n_isci)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join()
+
+    if durum["hata"]:
+        raise RuntimeError(durum["hata"])
+    if durum["eksik"]:
+        raise RuntimeError(f"{durum['eksik']} incomplete searches. Resume to retry.")
+    if durdur() or gorevler or durum["i"] + restored != len(bitenler):
+        return tum
+    oturum.complete = True
     if durum["bolunen"]:
         config.LOG(f"{durum['bolunen']} dense cells automatically split.")
 
@@ -587,23 +603,4 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
         pass
     _kelime_verimi_guncelle(verim, tekil)
 
-    if durum["hata"]:
-        raise RuntimeError(durum["hata"])
-
-    for link, k in tum.items():
-        havuz_kartlari[link] = {
-            "link": k["link"], "ad": k["ad"], "metin": k["metin"], "yildiz": k["yildiz"], "_g": bugun
-        }
-    havuz_kartlari = {l: c for l, c in havuz_kartlari.items() if config._gun_farki(c.get("_g", "")) <= 180}
-    config._json_yaz(config.HAM_HAVUZ, havuz_kartlari)
-    if config.TEKRAR_ONLEME_GUN > 0:
-        for link, c in havuz_kartlari.items():
-            if link not in tum and config._gun_farki(c.get("_g", "")) <= config.TEKRAR_ONLEME_GUN:
-                tum[link] = c
-
-    if not durdur() and os.path.exists(ara_yolu):
-        try:
-            os.remove(ara_yolu)
-        except Exception:
-            pass
     return tum

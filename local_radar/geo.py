@@ -21,9 +21,19 @@ ILCE_MIN_YARICAP = 3.0
 ILCE_VARSAYILAN_YARICAP = 8.0
 
 
+def valid_point(lat, lon):
+    return (type(lat) in (int, float) and type(lon) in (int, float)
+            and -90 <= lat <= 90 and -180 <= lon <= 180 and (lat, lon) != (0, 0))
+
+
 def koordinat(link):
-    m = re.search(r"!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)", link)
-    return (float(m.group(1)), float(m.group(2))) if m else (None, None)
+    # The /@ viewport is not a place coordinate. Reject multiple conflicting pins.
+    pairs = set(re.findall(r"!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)(?=!|[/?&#]|$)", link or ""))
+    if len(pairs) == 1:
+        lat, lon = map(float, pairs.pop())
+        if valid_point(lat, lon):
+            return lat, lon
+    return None, None
 
 
 def mesafe_km(a, b):

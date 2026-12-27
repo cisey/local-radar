@@ -95,7 +95,7 @@ class MatchWindow:
         return tr if self.tr else en
 
     def status_label(self, state):
-        return dict(zip(m.STATES, (self.t("Tek tam aday", "Unique exact proposal"),
+        return dict(zip(m.STATES, (self.t("Tek ad adayı", "Unique name"),
             self.t("Takma ad adayı", "Alias proposal"), self.t("Benzer ad adayı", "Fuzzy proposal"),
             self.t("Elle incele", "Manual review"), self.t("Bulunamadı", "No match"),
             self.t("Kapsam dışı", "Excluded"))))[state]
@@ -194,7 +194,15 @@ class MatchWindow:
             reason = self.t("Benzerlik işlem sınırı doldu; inceleme eksik.", "Similarity work limit reached; incomplete review.")
         elif reason == "too_many_possible_rows":
             reason = self.t("Çok geniş aday grubu; elle incele.", "Too broad a candidate block; manual review.")
-        self.details.set(self.t("Yalnız aday; kimlik veya konum doğrulanmadı. ", "Proposal only; identity/location unverified. ") +
+        elif reason.startswith("coordinates_"):
+            reason = {"coordinates_far": self.t("Konumlar uzak", "Points far apart"),
+                      "coordinates_invalid": self.t("Geçersiz konum", "Invalid coordinates"),
+                      "coordinates_incomplete": self.t("Eksik konum", "Incomplete coordinates")}[reason]
+        elif reason in ("different_reported_ids", "reported_id_points_elsewhere"):
+            reason = self.t("Kaynak kimlikleri çelişiyor", "Conflicting source IDs")
+        elif reason == "ambiguous_reference_alias":
+            reason = self.t("Benzer adlı başka tesis var", "Ambiguous reference name")
+        self.details.set(self.t("Kimlik, konum ve bağlantı doğrulanmadı. ", "ID, location and link unverified. ") +
                          f"{reason} · {len(row['suggestions'])}/{row['suggestion_count'] if row['suggestion_count'] is not None else self.t('eksik', 'incomplete')} · " +
                          " · ".join(f"#{r['reference_row']} {r['name']} ({r['province']}/{r['district']}, {r['category']})" +
                                   (f" [GERS: {r['source_details']['reported_gers_id']}; confidence: {r['source_details']['source_confidence']}]" if r.get("source_details") else "") for r in row["suggestions"]))

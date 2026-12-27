@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """Local Radar — uçtan uca tarama, kayıt hazırlama, havuz yenileme ve CLI girişi."""
 import csv
-import json
 import os
 import time
 
-from . import config, render, scraper, storage
+from . import config, render, scan_output, scan_state, scraper, storage
 from .classify import (
     ANA,
+    _tekrarsiz,
+    harita_linki,
     BOLUMLER,
     DIGER,
     GEZI,
@@ -19,15 +20,15 @@ from .classify import (
     siniflandir,
 )
 from .geo import koordinat, mahalle_bul, mesafe_km, sinirlari_hazirla
-from .text import bilgi_ayikla, fold, kapali_mi, puan_oy
+from .text import bilgi_ayikla, kapali_mi, puan_oy
 
 YERLER = {
     "nizip": dict(
-        baslik="Nizip · Local Radar", dosya="nizip", ilce="Nizip", merkez=(37.0108, 37.7952),
+        baslik="Nizip · Local Radar", dosya="nizip", il="Gaziantep", ilce="Nizip", merkez=(37.0108, 37.7952),
         yaricap=10, bolgeler=["Nizip Gaziantep"], kategoriler=YEMEK + GEZI + DIGER, bolumler=BOLUMLER,
     ),
     "gaziantep": dict(
-        baslik="Gaziantep · Local Radar", dosya="gaziantep", ilce="Gaziantep", merkez=(37.0662, 37.3833),
+        baslik="Gaziantep · Local Radar", dosya="gaziantep", il="Gaziantep", ilce="Gaziantep", merkez=(37.0662, 37.3833),
         yaricap=15, bolgeler=["Şahinbey Gaziantep", "Şehitkamil Gaziantep", "Gaziantep Kalesi çevresi"],
         kategoriler=YEMEK + GEZI, bolumler=YEMEK_BOLUMLER + ["Gezilecek yerler"],
     ),
@@ -47,9 +48,15 @@ def kayitlari_hazirla(kartlar, ayar, min_puan=None, min_oy=None, mahalle_aktif=N
     esikler = esikleri_yukle(ayar)
 
     adaylar, puansiz, kapali = [], 0, 0
+    sources, conflicts = {}, set()
     elenen = []
     for k in kartlar:
         ad0 = (k.get("ad") or "").strip()
+        tur, adres, fiyat = bilgi_ayikla(k.get("metin", ""))
+        link = harita_linki(k.get("link") or "")
+        identity = (ad0, tur, adres)
+        if link and sources.setdefault(link, identity) != identity:
+            conflicts.add(link)
         if kapali_mi(k.get("metin", "")):
             kapali += 1
             elenen.append((ad0, "", "", "kalıcı olarak kapalı"))
@@ -65,7 +72,6 @@ def kayitlari_hazirla(kartlar, ayar, min_puan=None, min_oy=None, mahalle_aktif=N
             elenen.append((ad0, puan if puan_var else "", oy if puan_var else "", "seçilen alanın dışında"))
             continue
 
-        tur, adres, fiyat = bilgi_ayikla(k.get("metin", ""))
         bolum, grup = siniflandir(k.get("ad", ""), tur, fiyat)
         esik_grup = bolum if ANA.get(bolum, "Diğer") == "Yemek" else grup
         mp, mo, puansiz_izin = esik_al(esik_grup, min_puan, min_oy, esikler)
@@ -99,7 +105,7 @@ def kayitlari_hazirla(kartlar, ayar, min_puan=None, min_oy=None, mahalle_aktif=N
     if puansiz:
         config.LOG(f"Rating/review unreadable: {puansiz} · added as no-rating: {puansiz_listede}")
     try:
-        with open(config.DOSYA_ELENENLER, "w", newline="", encoding="utf-8-sig") as f:
+        with open(scan_output.path(config.DOSYA_ELENENLER), "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f)
             w.writerow(["Yer", "Puan", "Yorum", "Neden elendi"])
             w.writerows(elenen)
@@ -122,14 +128,18 @@ def kayitlari_hazirla(kartlar, ayar, min_puan=None, min_oy=None, mahalle_aktif=N
             w_ = max(min_oy, 10)
             skor = (oy / (oy + w_)) * puan + (w_ / (oy + w_)) * 4.0
         kayitlar.append({
-            "Yer": k.get("ad", "").strip(), "İlçe": ayar.get("ilce", ""),
+            "Yer": k.get("ad", "").strip(), "İl": ayar.get("il", ""), "İlçe": ayar.get("ilce", ""),
             "Mahalle": mahalle_bul(adres, lat, lon, onbellek, mahalle_aktif),
             "Bölüm": bolum, "Grup": grup, "Puan": puan, "Yorum Sayısı": oy,
             "Güvenilir Skor": round(skor, 3), "_puansiz": puansiz_mi,
             "Tür": tur, "Fiyat": fiyat, "Adres": adres,
             "Enlem": lat, "Boylam": lon,
-            "Harita Linki": (k.get("link", "") or "").split("?")[0],
+            "Harita Linki": harita_linki(k.get("link", "") or ""),
         })
+        if kayitlar[-1]["Harita Linki"] in conflicts:
+            kayitlar[-1]["İnceleme"] = storage.SOURCE_CONFLICT
+        elif lat is None or lon is None:
+            kayitlar[-1]["İnceleme"] = "Konum eksik veya geçersiz"
 
     if mahalle_aktif and adaylar:
         m_ = config.MAHALLE_ISTATISTIK
@@ -140,45 +150,52 @@ def kayitlari_hazirla(kartlar, ayar, min_puan=None, min_oy=None, mahalle_aktif=N
     elif adaylar:
         config.LOG("   ⏹ Mahalle araması kullanıcı tarafından durduruldu.")
 
-    benzersiz = {}
-    for r in kayitlar:
-        if r["Enlem"] is not None:
-            anahtar = (fold(r["Yer"]), round(r["Enlem"], 3), round(r["Boylam"], 3))
-        else:
-            anahtar = (fold(r["Yer"]), r["Mahalle"])
-        mevcut = benzersiz.get(anahtar)
-        if not mevcut:
-            benzersiz[anahtar] = r
-            continue
-        if float(r.get("Güvenilir Skor", 0) or 0) > float(mevcut.get("Güvenilir Skor", 0) or 0):
-            benzersiz[anahtar] = r
-
-    kayitlar = esik_uygula(list(benzersiz.values()), min_puan, min_oy, esikler=esikler)
+    benzersiz = _tekrarsiz(kayitlar, "Güvenilir Skor", "Harita Linki")
+    kayitlar = esik_uygula(benzersiz, min_puan, min_oy, esikler=esikler)
     return kayitlar, puansiz
 
 
+def _export(rows, ayar, paths, **options):
+    """Private tables retain review evidence. Public formats never receive it."""
+    visible = storage.map_rows(rows)
+    storage.csv_yaz(rows, scan_output.path(paths["csv"]), storage.HAVUZ_ALANLAR)
+    storage.xlsx_yaz(rows, scan_output.path(paths["xlsx"]), storage.HAVUZ_ALANLAR)
+    storage.json_yaz(rows, scan_output.path(paths["json"]), storage.HAVUZ_ALANLAR)
+    render.html_yaz(visible, ayar, scan_output.path(paths["html"]), **options)
+    storage.kml_yaz(visible, scan_output.path(paths["kml"]))
+    return len(visible)
+
+
+def _combined(pool, ayar, min_puan, min_oy, references=()):
+    rows = [dict(r) for r in pool.values()]
+    storage.manuel_ekle(rows, ayar, min_oy, ilce_filtre=False)
+    storage.mark_review(rows, references)
+    storage.quarantine_rows(rows)
+    rows = esik_uygula(rows, min_puan, min_oy, esikler=config.KATEGORI_ESIKLERI)
+    ilceler = sorted({r.get("İlçe", "") for r in rows if r.get("İlçe")})
+    combined = dict(ayar, baslik="Local Radar" + (" · " + ", ".join(ilceler) if ilceler else ""))
+    paths = dict(csv=config.DOSYA_HEPSI_CSV, xlsx=config.DOSYA_HEPSI_XLSX,
+                 json=config.DOSYA_HEPSI_JSON, html=config.DOSYA_HEPSI_HTML, kml=config.DOSYA_HEPSI_KML)
+    _export(rows, combined, paths)
+    return dict(toplam=len(rows), hepsi_html_sade=os.path.abspath(paths["html"]),
+                **{"hepsi_" + k: os.path.abspath(v) for k, v in paths.items()})
+
+
+@scan_state.scan_lock()
 def hepsi_yenile(ayar=None):
     if not config.HEPSI_URET:
         return 0
-    ayar = ayar or {}
-    hepsi = sorted(storage.havuz_yukle().values(), key=lambda x: -x.get("Güvenilir Skor", 0))
-    storage.manuel_ekle(hepsi, ayar, config.MIN_OY, ilce_filtre=False)
-    hepsi = esik_uygula(hepsi, config.MIN_PUAN, config.MIN_OY, esikler=config.KATEGORI_ESIKLERI)
-    if not hepsi:
-        return 0
-    ilceler = sorted({r.get("İlçe", "") for r in hepsi if r.get("İlçe")})
-    a2 = dict(ayar, baslik="Local Radar" + (" · " + ", ".join(ilceler) if ilceler else ""))
-    storage.csv_yaz(hepsi, config.DOSYA_HEPSI_CSV, storage.HAVUZ_ALANLAR)
-    storage.xlsx_yaz(hepsi, config.DOSYA_HEPSI_XLSX, storage.HAVUZ_ALANLAR)
-    storage.json_yaz(hepsi, config.DOSYA_HEPSI_JSON, storage.HAVUZ_ALANLAR)
-    render.html_yaz(hepsi, a2, config.DOSYA_HEPSI_HTML)
-    storage.kml_yaz(hepsi, config.DOSYA_HEPSI_KML)
-    return len(hepsi)
+    with scan_output.batch() as batch:
+        result = _combined(storage.havuz_yukle(), ayar or {}, config.MIN_PUAN, config.MIN_OY)
+        if result["toplam"]:
+            batch.commit()
+        return result["toplam"]
 
 
+@scan_state.scan_lock()
 def calistir(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: False,
              birlestir=True, min_puan=None, min_oy=None, mahalle_aktif=None,
-             ekranda_goster=None, ham_kullan=None, devam=False):
+             ekranda_goster=None, ham_kullan=None, devam=False, *, on_complete=None):
     if min_puan is None:
         min_puan = config.MIN_PUAN
     if min_oy is None:
@@ -188,31 +205,57 @@ def calistir(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lamb
     if ekranda_goster is None:
         ekranda_goster = config.EKRANDA_GOSTER
 
-    ham_yolu = f"{config.DOSYA_HAM_PREFIX}{ayar['dosya']}.json"
+    options = (min_puan, min_oy, mahalle_aktif, birlestir)
     if ham_kullan:
-        config.LOG(f"Scan skipped, reading raw data: {ham_kullan}")
-        try:
-            with open(ham_kullan, encoding="utf-8") as f:
-                kartlar = json.load(f)
-            if isinstance(kartlar, dict):
-                kartlar = list(kartlar.get("tum", {}).values())
-        except Exception as e:
-            raise RuntimeError(f"Raw data could not be read: {e}")
-        tum = {k["link"]: k for k in kartlar}
-    else:
-        tum = scraper.tara(ayar, ilerleme, durdur, ekranda_goster, devam)
-        if not tum:
+        with scan_output.batch() as batch:
+            tum, legacy = scan_state.raw_cards(ham_kullan, ayar)
+            if legacy:
+                config.LOG("Unscoped raw data: local preview only, no pool update.")
+            result = _sonuclar(tum, ayar, durdur, ham_kullan, birlestir and not legacy,
+                               min_puan, min_oy, mahalle_aktif, ham=True, preview=legacy)
+            if result and not result.get("bos") and not batch.commit(stopped=durdur):
+                return None
+            return result
+
+    if devam is True:
+        recovered = scan_state.recovered_result(scan_state.signature(ayar, options))
+        if recovered:
+            return recovered
+    with scraper.tarama_oturumu(ayar, devam, options) as session:
+        tum = scraper.tara(ayar, ilerleme, durdur, ekranda_goster, devam, oturum=session)
+        if not session.complete or durdur():
+            config.LOG("Scan paused. Resume with the same settings to keep the saved cards.")
             return None
-        try:
-            config._atomik_json(ham_yolu, list(tum.values()))
-            config.LOG(f"Raw data saved: {ham_yolu} (you can re-process without scanning)")
-        except Exception:
-            pass
+        ham_yolu = f"{config.DOSYA_HAM_PREFIX}{ayar['dosya']}.json"
+        with scan_output.batch() as batch:
+            ozet = _sonuclar(tum, ayar, durdur, ham_yolu, birlestir,
+                             min_puan, min_oy, mahalle_aktif)
+            if durdur() or ozet is None:
+                return None
+            seal = scan_state.save_raw(ham_yolu, ayar, session, ozet, night=on_complete is not None)
+            ozet.update(scope=session.scope, searches=len(session.done), receipt=seal)
+            if durdur():
+                return None
+            if on_complete:
+                on_complete(dict(ozet))
+            ozet.pop("_held", None)
+            session.finish()  # schedules retirement as the final step of the same batch
+            if not batch.commit(ozet, durdur):
+                return None
+        config.LOG(f"Raw data saved: {ham_yolu} (you can re-process without scanning)")
+        return ozet
+
+
+def _sonuclar(tum, ayar, durdur, ham_yolu, birlestir, min_puan, min_oy, mahalle_aktif,
+              ham=False, preview=False):
     if not tum:
-        return None
+        return {"bos": True, "okunan": 0, "adet": 0, "ham": os.path.abspath(ham_yolu),
+                "yeni": 0, "guncellenen": 0, "kayip": 0, "puansiz": 0}
 
     config.LOG("\n📡 Local Radar · Preparing results...")
     kayitlar, puansiz = kayitlari_hazirla(tum.values(), ayar, min_puan, min_oy, mahalle_aktif, durdur=durdur)
+    if durdur():
+        return None
     storage.manuel_ekle(kayitlar, ayar, min_oy, ilce_filtre=True)
     kayitlar = esik_uygula(kayitlar, min_puan, min_oy, esikler=config.KATEGORI_ESIKLERI)
 
@@ -221,57 +264,39 @@ def calistir(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lamb
 
     yeni = guncellenen = kayip = 0
     if birlestir:
-        _, yeni, guncellenen, kayip = storage.havuz_birlestir(
-            kayitlar, ayar, tam_tarama=bool(ayar.get("tam_tarama")) and not ham_kullan
+        pool, yeni, guncellenen, kayip = storage.havuz_birlestir(
+            kayitlar, ayar, tam_tarama=bool(ayar.get("tam_tarama")) and not ham
         )
 
-    klasor = os.path.join(config.KLASOR_CIKTILAR, time.strftime("%Y%m%d_%H%M") + "_" + ayar["dosya"])
-    os.makedirs(klasor, exist_ok=True)
+    root = config.KLASOR_CIKTILAR
+    if preview:
+        root = os.path.join(root, "legacy-preview")
     slug = ayar["dosya"]
-    csv_yolu = os.path.join(klasor, f"{slug}_places.csv")
-    xlsx_yolu = os.path.join(klasor, f"{slug}_places.xlsx")
-    yemek_sadece = bool(ayar.get("yemek_sadece"))
-    alisveris_acik = bool(ayar.get("alisveris_acik", True))
-    html_yolu = os.path.join(klasor, f"{slug}.html")
-    kml_yolu = os.path.join(klasor, f"{slug}_places.kml")
-    json_yolu = os.path.join(klasor, f"{slug}_places.json")
+    os.makedirs(root, exist_ok=True)
+    klasor = os.path.join(root, time.strftime("%Y%m%d_%H%M") + "_" + slug)
+    if os.path.exists(klasor):
+        klasor += f"__{time.time_ns()}"
 
-    storage.csv_yaz(kayitlar, csv_yolu, storage.HAVUZ_ALANLAR)
-    storage.xlsx_yaz(kayitlar, xlsx_yolu, storage.HAVUZ_ALANLAR)
-    storage.json_yaz(kayitlar, json_yolu, storage.HAVUZ_ALANLAR)
-    render.html_yaz(kayitlar, ayar, html_yolu, yemek_sadece=yemek_sadece, alisveris_acik=alisveris_acik)
-    storage.kml_yaz(kayitlar, kml_yolu)
-
+    files = {"csv": f"{slug}_places.csv", "xlsx": f"{slug}_places.xlsx",
+             "json": f"{slug}_places.json", "html": f"{slug}.html", "kml": f"{slug}_places.kml"}
+    paths = {k: os.path.abspath(os.path.join(klasor, name)) for k, name in files.items()}
+    visible = _export(kayitlar, ayar, paths, yemek_sadece=bool(ayar.get("yemek_sadece")),
+                      alisveris_acik=bool(ayar.get("alisveris_acik", True)))
+    if durdur():
+        return None
     ozet = {
-        "csv": os.path.abspath(csv_yolu), "xlsx": os.path.abspath(xlsx_yolu),
-        "json": os.path.abspath(json_yolu), "html": os.path.abspath(html_yolu),
-        "html_sade": os.path.abspath(html_yolu), "kml": os.path.abspath(kml_yolu),
+        **paths,
+        "html_sade": paths["html"],
         "ham": os.path.abspath(ham_yolu), "klasor": os.path.abspath(klasor),
         "okunan": len(tum), "puansiz": puansiz, "adet": len(kayitlar),
+        "inceleme": len(kayitlar) - visible,
         "yeni": yeni, "guncellenen": guncellenen, "kayip": kayip,
     }
 
+    if not ham:
+        ozet["_held"] = sorted({storage.source_digest(r) for r in kayitlar if r.get("İnceleme")})
     if birlestir and config.HEPSI_URET:
-        hepsi = sorted(storage.havuz_yukle().values(), key=lambda x: -x["Güvenilir Skor"])
-        storage.manuel_ekle(hepsi, ayar, min_oy, ilce_filtre=False)
-        hepsi = esik_uygula(hepsi, min_puan, min_oy, esikler=config.KATEGORI_ESIKLERI)
-        ilceler = sorted({r.get("İlçe", "") for r in hepsi if r.get("İlçe")})
-        a2 = dict(ayar, baslik="Local Radar" + (" · " + ", ".join(ilceler) if ilceler else ""))
-        storage.csv_yaz(hepsi, config.DOSYA_HEPSI_CSV, storage.HAVUZ_ALANLAR)
-        storage.xlsx_yaz(hepsi, config.DOSYA_HEPSI_XLSX, storage.HAVUZ_ALANLAR)
-        storage.json_yaz(hepsi, config.DOSYA_HEPSI_JSON, storage.HAVUZ_ALANLAR)
-        render.html_yaz(hepsi, a2, config.DOSYA_HEPSI_HTML)
-        storage.kml_yaz(hepsi, config.DOSYA_HEPSI_KML)
-        ozet.update(
-            hepsi_csv=os.path.abspath(config.DOSYA_HEPSI_CSV),
-            hepsi_xlsx=os.path.abspath(config.DOSYA_HEPSI_XLSX),
-            hepsi_json=os.path.abspath(config.DOSYA_HEPSI_JSON),
-            hepsi_html=os.path.abspath(config.DOSYA_HEPSI_HTML),
-            hepsi_html_sade=os.path.abspath(config.DOSYA_HEPSI_HTML),
-            hepsi_kml=os.path.abspath(config.DOSYA_HEPSI_KML),
-            toplam=len(hepsi),
-        )
-
+        ozet.update(_combined(pool, ayar, min_puan, min_oy, kayitlar))
     return ozet
 
 
@@ -279,6 +304,9 @@ def main():
     ozet = calistir(YERLER[config.SECIM])
     if not ozet:
         print("\nNo places were read. Check the messages above.")
+        return
+    if ozet.get("bos"):
+        print("Scan complete. No cards found. Saved an empty raw result.")
         return
     print("\n📡 LOCAL RADAR · Scan complete")
     print(f"   {ozet['okunan']} places read. {ozet['adet']} passed filters.")

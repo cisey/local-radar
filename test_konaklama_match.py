@@ -197,6 +197,77 @@ class MatchTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             match.read_input(self.a,"synthetic")
 
+    def test_separate_evidence_and_conflicting_ids_require_review(self):
+        left = entry("Zümrüt Otel", id="fixture-id", lat=40.70001, lon=30.20001,
+                     link="PRIVATE_LINK", phone="PRIVATE_PHONE")
+        right = dict(left, lat=40.70002)
+        report = self.run_match([left], [right])
+        result = report["results"][0]
+        evidence = result["suggestions"][0]["evidence"]
+        self.assertEqual(evidence, {"name": "exact", "id": "same_reported_id", "coordinates": "near_unverified",
+                                    "same_area": True, "same_category": True})
+        self.assertTrue(result["review_required"])
+        self.assertFalse(any(result[k] for k in ("identity_verified", "location_verified",
+                                                 "source_link_verified", "route_eligible")))
+        for value in ("PRIVATE_", "40.7000", "30.2000"):
+            self.assertNotIn(value, json.dumps(report))
+        for changes, reason in (({"id": "other"}, "different_reported_ids"),
+                                ({"lat": 40.9}, "coordinates_far"),
+                                ({"lat": "nan"}, "coordinates_invalid"),
+                                ({"lat": 30, "lon": 40}, "coordinates_invalid"),
+                                ({"lat": ""}, "coordinates_invalid"),
+                                ({"category": "Restaurant"}, "category_mismatch_or_unknown")):
+            with self.subTest(changes=changes):
+                result = self.run_match([left], [dict(right, **changes)])["results"][0]
+                self.assertEqual((result["state"], result["reason"]), ("manual_review", reason))
+        by_name = self.run_match([entry("Zümrüt Otel")], [entry("Zümrüt Otel")])["results"][0]
+        self.assertEqual(by_name["suggestions"][0]["evidence"]["coordinates"], "not_provided")
+        self.assertTrue(by_name["review_required"])
+        missing = self.run_match([left], [entry("Zümrüt Otel")])["results"][0]
+        self.assertEqual(missing["reason"], "coordinates_incomplete")
+
+    def test_distance_threshold_does_not_verify_identity_or_route(self):
+        a = entry("Örnek Otel", id="synthetic", lat=40.7, lon=30.2)
+        for metres, evidence, state in ((249, "near_unverified", "exact_unique"),
+                                         (251, "far", "manual_review")):
+            with self.subTest(metres=metres):
+                b = dict(a, lat=a["lat"] + metres / 111195)
+                row = self.run_match([a], [b])["results"][0]
+                self.assertEqual(row["suggestions"][0]["evidence"]["coordinates"], evidence)
+                self.assertEqual(row["state"], state)
+                self.assertTrue(row["review_required"])
+                self.assertFalse(any(row[key] for key in ("identity_verified", "location_verified",
+                                                          "source_link_verified", "route_eligible")))
+
+    def test_alias_other_area_wrong_kind_and_id_collision(self):
+        for candidate, refs in [
+            (entry("Kurgusal Otel"), [entry("Kurgusal Otel"), entry("Kurgusal Hotel")]),
+            (entry("Kurgusal Otel"), [entry("Kurgusal Hotel"), entry("Kurgusal Otel", "Serdivan")]),
+            (entry("Kurgusal Otel"), [entry("Kurgusal Otel", "İzmit", province="Kocaeli")]),
+            (entry("Kurgusal Restaurant"), [entry("Kurgusal Restaurant")]),
+            (entry("Kurgusal Otel", id="A"), [entry("Kurgusal Otel", id="B"), entry("Başka Otel", id="A")]),
+        ]:
+            with self.subTest(candidate=candidate, refs=refs):
+                row = self.run_match([candidate], refs)["results"][0]
+                self.assertEqual(row["state"], "manual_review")
+                self.assertTrue(row["review_required"])
+        similar = self.run_match([entry("Kurgusal Otel")], [entry("Kurgusal Hotel", "Serdivan")])
+        self.assertEqual(similar["results"][0]["state"], "no_match")
+
+    def test_geojson_coordinates_are_transient_and_duplicate_ids_fail(self):
+        name = "Sentetik Otel"
+        self.a.write_text(json.dumps([entry(name, lat=40.70001, lon=30.20001)]), encoding="utf-8")
+        other = self.root / "ref.geojson"
+        feature = {"type": "Feature", "id": "one", "properties": entry(name),
+                   "geometry": {"type": "Point", "coordinates": [30.2, 40.9]}}
+        def compare():
+            other.write_text(json.dumps({"type": "FeatureCollection", "features": [feature]}), encoding="utf-8")
+            return match.run(self.a, other, "a", "b", authorized=True)["results"][0]
+        self.assertEqual(compare()["reason"], "coordinates_far")
+        feature["properties"]["id"] = "two"
+        with self.assertRaisesRegex(ValueError, "Conflicting"):
+            compare()
+
     def test_duplicate_stress_30k(self):
         a=[entry("Zümrüt Otel") for _ in range(15000)]
         b=[entry("Zümrüt Hotel") for _ in range(15000)]

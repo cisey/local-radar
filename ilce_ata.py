@@ -9,6 +9,8 @@ Menüden: gece_tarama.py -> 8
 """
 import os, re, sys, json, math, collections, urllib.request
 
+from local_radar.geo import valid_point
+
 KLASOR = os.path.dirname(os.path.abspath(__file__))
 SINIR_KLASORU = os.path.join(KLASOR, "sinir_verisi")
 _ADRES = "https://media.githubusercontent.com/media/wmgeolab/geoBoundaries/main/releaseData/gbOpen/TUR/{k}/geoBoundaries-TUR-{k}.geojson"
@@ -130,10 +132,10 @@ class Atayici:
     def ata(self, r):
         """-> (il, ilçe, kategori)  kategori: ic / yakin / orta / uzak.  Koordinat yoksa None."""
         lat, lon = r.get("Enlem"), r.get("Boylam")
-        if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
+        if not valid_point(lat, lon):
             return None
-        yid = _yer_id(r.get("Harita Linki"))
-        anahtar = yid or f"{lat:.5f},{lon:.5f}"
+        # Assignment depends on the point, not an ID from a possibly stale URL.
+        anahtar = f"point-v2:{lat!r},{lon!r}"
         v = self.onbellek.get(anahtar)
         if v:
             return tuple(v)
