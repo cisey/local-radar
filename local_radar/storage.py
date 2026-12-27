@@ -7,16 +7,18 @@ import os
 import time
 import urllib.parse
 
-from . import config
-from .classify import siniflandir
+from . import config, scan_state
+from .classify import kayit_anahtari, siniflandir
 from .geo import koordinat
 from .text import fold
+
+SOURCE_CONFLICT = "Bağlantı aynı, mekân bilgileri çelişkili"
 
 ALANLAR = [
     "Yer", "İlçe", "Mahalle", "Bölüm", "Grup", "Puan", "Yorum Sayısı", "Güvenilir Skor",
     "Tür", "Fiyat", "Adres", "Enlem", "Boylam", "Harita Linki",
 ]
-HAVUZ_ALANLAR = ALANLAR + ["İlk Görülme", "Son Görülme", "Telefon", "Web", "Adres2", "Detay Tarihi"]
+HAVUZ_ALANLAR = ALANLAR + ["İlk Görülme", "Son Görülme", "Telefon", "Web", "Adres2", "Detay Tarihi", "İl", "İnceleme"]
 
 
 def _cikti_satiri(r):
@@ -61,6 +63,8 @@ def manuel_kayitlari_uret(ayar, min_oy=None, ilce_filtre=True):
         m_ilce = (m.get("ilce") or "").strip().lower()
         if ilce_filtre and m_ilce and m_ilce != hedef:
             continue
+        if ilce_filtre and m.get("il") and fold(m["il"]) != fold(ayar.get("il", "")):
+            continue
         try:
             puan = float(m.get("puan", 0) or 0)
         except (TypeError, ValueError):
@@ -85,6 +89,7 @@ def manuel_kayitlari_uret(ayar, min_oy=None, ilce_filtre=True):
         skor = (oy / payda) * puan + (max(min_oy, 10) / payda) * 4.0
         kayitlar.append({
             "Yer": ad,
+            "İl": m.get("il", ""),
             "İlçe": m.get("ilce") or ayar.get("ilce", ""),
             "Mahalle": m.get("mahalle") or "Bilinmiyor",
             "Bölüm": bolum_m,
@@ -107,20 +112,33 @@ def manuel_kayitlari_uret(ayar, min_oy=None, ilce_filtre=True):
 def manuel_ekle(kayitlar, ayar, min_oy=None, ilce_filtre=True):
     if min_oy is None:
         min_oy = config.MIN_OY
-    mevcut = {fold(r.get("Yer", "")) for r in kayitlar}
+    mevcut = {kayit_anahtari(r) for r in kayitlar}
     for r in manuel_kayitlari_uret(ayar, min_oy, ilce_filtre):
-        if fold(r["Yer"]) in mevcut:
+        if kayit_anahtari(r) in mevcut:
             continue
         kayitlar.append(r)
-        mevcut.add(fold(r["Yer"]))
+        mevcut.add(kayit_anahtari(r))
     kayitlar.sort(key=lambda x: -x.get("Güvenilir Skor", 0))
     return kayitlar
 
 
+@scan_state.scan_lock()
 def manuel_mekan_kaydet(veri):
-    liste = manuel_mekanlari_oku()
-    liste = [m for m in liste if fold(str(m.get("ad", ""))) != fold(veri["ad"])]
-    liste.append(veri)
+    def key(m):
+        return (fold(m["ad"]), *(m.get(k) for k in ("il", "ilce", "mahalle", "tur", "link", "adres", "enlem", "boylam")))
+
+    try:
+        liste = scan_state.read_json(config.MANUEL_DOSYASI)
+    except FileNotFoundError:
+        liste = []
+    if not isinstance(liste, list):
+        raise ValueError("Invalid manual records. File preserved.")
+    for m in liste:
+        if key(m) == key(veri):
+            m.update(veri)
+            break
+    else:
+        liste.append(veri)
     config._atomik_json(config.MANUEL_DOSYASI, liste, indent=1)
     return len(liste)
 
@@ -130,26 +148,48 @@ def havuz_yukle():
     return config._json_oku(config.HAVUZ, {})
 
 
+@scan_state.scan_lock()
 def havuz_birlestir(kayitlar, ayar, tam_tarama=False):
     bugun = time.strftime("%d.%m.%Y")
-    havuz = havuz_yukle()
+    try:
+        havuz = scan_state.read_json(config.HAVUZ)
+    except FileNotFoundError:
+        havuz = {}
+    if not isinstance(havuz, dict) or any(not isinstance(row, dict) for row in havuz.values()):
+        raise ValueError("Invalid pool. File preserved.")
     yeni = guncellenen = 0
-    bu_linkler = set()
+    bu_linkler, conflicts = {}, set()
     for r in kayitlar:
-        bu_linkler.add(r["Harita Linki"])
+        link = r["Harita Linki"]
+        evidence = kayit_anahtari(r)
+        previous = bu_linkler.setdefault(link, evidence)
+        if not link or r.get("İnceleme") or previous != evidence:
+            conflicts.add(link)
+    for r in kayitlar:
+        if r["Harita Linki"] in conflicts:
+            r.setdefault("İnceleme", SOURCE_CONFLICT)
+            continue
         eski = havuz.get(r["Harita Linki"])
-        if eski:
+        if eski is not None:
+            # Legacy pool rows had no province. Only allow an exact point and
+            # otherwise identical observation to acquire that missing field.
+            original = eski
+            if "İl" not in eski and eski.get("Enlem") is not None and eski.get("Boylam") is not None:
+                original = {**eski, "İl": r.get("İl")}
+            if kayit_anahtari(original) != kayit_anahtari(r):
+                config.LOG("Conflicting place details. Kept the pool entry and exported the new row for review.")
+                r["İnceleme"] = SOURCE_CONFLICT
+                continue
             guncellenen += 1
             r["İlk Görülme"] = eski.get("İlk Görülme", bugun)
-            if eski.get("İlçe"):
-                r["İlçe"] = eski["İlçe"]
         else:
             yeni += 1
             r["İlk Görülme"] = bugun
         r["Son Görülme"] = bugun
-        havuz[r["Harita Linki"]] = r
+        havuz[r["Harita Linki"]] = {**(eski or {}), **r}
 
-    config._atomik_json(config.HAVUZ, havuz)
+    if yeni or guncellenen:
+        config._atomik_json(config.HAVUZ, havuz)
 
     kayip = 0
     if tam_tarama and ayar.get("ilce"):
@@ -157,6 +197,7 @@ def havuz_birlestir(kayitlar, ayar, tam_tarama=False):
         kayip = sum(
             1 for link, v in havuz.items()
             if v.get("İlçe") == ayar["ilce"] and link not in bu_linkler
+            and (not ayar.get("il") or v.get("İl") == ayar["il"])
             and v.get("Son Görülme") != bugun and v.get("Grup") in taranan_gruplar
         )
     return havuz, yeni, guncellenen, kayip

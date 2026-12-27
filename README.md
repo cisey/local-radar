@@ -29,7 +29,7 @@ Atlas; Türkiye haritasından il ve ilçe seçimi, konuma göre yemek mekânı b
 1. OpenStreetMap/Nominatim ve idari sınırlar kullanılarak tarama alanı belirlenir ve hücrelere bölünür.
 2. Playwright, Google Haritalar arama sonuçlarını okur. Bulunabilen ad, puan, yorum sayısı, tür, fiyat, adres ve koordinatlar ayrıştırılır.
 3. Tarama moduna göre kayıtlar filtrelenir (örneğin yemek modunda yemek dışı yerler). Kalıcı olarak kapalı, kapsam dışı veya seçili yorum eşiğinin altındaki yerler elenir.
-4. Mekânlar kurallarla kategorilere ayrılır; mahalle eşleştirmesinde sınır verileri ve adres kullanılır. Aynı mekâna ait kayıtlar Google Place ID veya ad ve koordinatla birleştirilir.
+4. Mekânlar kurallarla kategorilere ayrılır; mahalle eşleştirmesinde sınır verileri ve adres kullanılır. Tekrarlar kaynak bağlantısı, ad, tür, ilçe, adres ve tam koordinat ile karşılaştırılır. Aynı ad veya yakın koordinat tek başına kayıt elemez.
 5. Temizlenen veriler tablo, harita verisi veya HTML rehberi olarak dışa aktarılır.
 
 ### 🚀 Kurulum ve ilk kullanım
@@ -56,6 +56,16 @@ Windows’ta bağımlılıkları kurduktan sonra **`local_radar_window.pyw`** do
 | Kapsamlı | Daha geniş kategori grubunu tarar; uzun sürebilir. |
 | Sabit ızgara | Arama hücrelerinin büyüklüğünü kilometre olarak belirlemenizi sağlar. |
 
+### Kesilen taramayı sürdürme
+
+**Yarım kalan taramaya devam et** seçeneğini aynı il, ilçe, mahalle, alan, ızgara, arama terimleri ve eşiklerle kullanın. Pencere sayısı değişebilir. Yeni bir iş için seçeneği kapatın. Aynı kapsamda yarım iş varsa üzerine yazılmaz. Gece kuyruğu eşleşen işi kendisi bulur.
+
+- `tarama_json/scan_resume_*.sqlite3` her yeni kart grubunu işlem içinde kaydeder. Yarım kalan arama tekrar denenir. Tamamlanan aramalar atlanır ve bölünmüş hücrelerin kalan alt aramaları yeniden kurulur. Kesinti anında henüz kayda geçmemiş son grup tekrar okunmalıdır.
+- Bozuk kayıt veya uyumsuz kapsamda devam durur. Dosyayı koruyun. Eski `scan_resume_*.json` ile kapsamı kanıtlanamayan ham listeler yalnız yerel önizlemeye açılır. Eski `scan_ledger.json` ve `raw_pool.json` arama atlamak için kullanılmaz. Yeni `scan_cache_*.sqlite3` yalnız aynı kapsamda ve süre dolmadan kullanılabilir.
+- Doğrulanmış boş sonuç `raw_*.json` içine `[]` yazar. Önceki dolu veri, kapsam değişiminde de olduğu gibi, `.previous` dosyasında saklanır. `.receipt` dosyası kapsamı, başlangıcı, tamamlanan arama sayısını ve içerik özetini tutar. Boş sonuç havuzu değiştirmez ve gece kuyruğuna yayın eklemez. Sayfa okuma hatası veya iptal tamamlanma sayılmaz.
+- Aynı çalışma klasöründe tek yazıcı çalışır. Gece kuyruğu sürerken başka bir tarama, elle kayıt veya havuz sıfırlama girişimi reddedilir. İşlem kapandığında kilidi işletim sistemi bırakır. `scan.lock` dosyasını silmeyin. Eski gece tamamlanma kayıtları ayarları bilinmediği için uyarıyla korunur.
+- Aynı bağlantıda çelişen mekânlar veya eksik konumlar CSV, XLSX ve JSON çıktılarında **İnceleme** sütunuyla ayrılır. Bu satırlar otomatik olarak havuza ya da haritaya eklenmez. Ham gözlemler yerelde kalır.
+
 ### 🌙 Gece Taraması ve yayın
 
 `gece_ilceler.txt` dosyasına her satıra bir ilçe yazın. `İl/İlçe` zorunludur. İsteğe bağlı `:km` tarama yarıçapını, `@enlem,boylam` tarama merkezini değiştirir.
@@ -66,7 +76,7 @@ Gaziantep/Nizip:15
 İzmir/Konak
 ```
 
-`python gece_tarama.py` komutunu çalıştırıp **1**’i seçin. Gece Taraması ilçeleri sırayla işler, yerel HTML önizlemesini `output/` altında oluşturur ve yapılandırılmış yayın deposundaki `data/iller/<İl>.json` dosyalarını günceller. İlçeler birleştirilerek il geneli kayıtlar hazırlanır. Yayın deposundaki GitHub Actions akışı, bu JSON dosyalarından web rehberlerini derler. Yarım kalan tarama devam ettirilebilir; taranan hücreler varsayılan olarak 60 gün atlanır. İsteğe bağlı Telegram bildirimi ayarlanabilir.
+`python gece_tarama.py` komutunu çalıştırıp **1**’i seçin. Gece Taraması ilçeleri sırayla işler, yerel HTML önizlemesini `output/` altında oluşturur ve yapılandırılmış yayın deposundaki `data/iller/<İl>.json` dosyalarını günceller. İlçeler birleştirilerek il geneli kayıtlar hazırlanır. Yayın deposundaki GitHub Actions akışı, bu JSON dosyalarından web rehberlerini derler. Yarım kalan tarama devam ettirilebilir; aynı ayarlarla tamamlanmış bir tarama varsayılan olarak 60 gün yeniden kullanılabilir. İsteğe bağlı Telegram bildirimi ayarlanabilir.
 
 | Tuş | İşlem |
 | --- | --- |
@@ -123,7 +133,7 @@ Google Haritalar arama alanı komşu ilçeye taşabilir. `ilce_ata.py` mekân ko
 
 `ayarlar.ornek.json` dosyasını `ayarlar.json` adıyla kopyalayın. Yayın deposu, site adresi, varsayılan il, durma saati, tarama penceresi sayısı, ilçe eşleştirme ve yeniden tarama aralığı buradan ayarlanır. Ham ilçe taramaları `tarama_json/` klasöründe tutulur.
 
-`tekrar_onleme_gun` daha önce taranan hücrelerin kaç gün atlanacağını belirler. `gercek_ilce_ata` koordinatla ilçe eşleştirmesini açıp kapatır. Paralel pencere sayısını düşük tutun. `ayarlar.json`, `gece_ilceler.txt`, `pool.json`, yerel çıktılar ve erişim bilgilerini Git’e eklemeyin.
+`tekrar_onleme_gun` aynı kapsamda tamamlanmış taramanın kaç gün yeniden kullanılacağını belirler. `gercek_ilce_ata` koordinatla ilçe eşleştirmesini açıp kapatır. Paralel pencere sayısını düşük tutun. `ayarlar.json`, `gece_ilceler.txt`, `pool.json`, yerel çıktılar ve erişim bilgilerini Git’e eklemeyin.
 
 Yeni bir arayüz dili eklemek için `local_radar_gui.py` içindeki `METINLER` sözlüğünde mevcut bir dil bölümünü örnek alın ve yeni dili arayüzün dil listesine ekleyin.
 
@@ -207,7 +217,7 @@ Guides for all **81 Turkish provinces and 600+ districts**, built with this tool
 - ▶️ **Resume support** — Interrupted scans continue where they stopped
 - ➕ **Manual add** — Insert places Google missed
 - 🌙 **Night Scan** — Queue dozens of districts and let them run unattended (see below)
-- ⚡ **Skip scanned areas** — Cells already scanned in the last 60 days are not opened again
+- ⚡ **Skip scanned areas** — A completed scan can be reused for 60 days with identical settings
 
 ### 🧠 What It Does
 
@@ -218,8 +228,16 @@ Guides for all **81 Turkish provinces and 600+ districts**, built with this tool
 5. **Filtering** — Removes permanently closed, out-of-area, non-food (in food mode), and low-review places
 6. **Categorization** — Rule-based classifier with 200+ Turkish keywords
 7. **Neighborhood detection** — OpenStreetMap boundaries (Overpass) + address parsing + Nominatim fallback
-8. **Deduplication** — Google Place ID and name + coordinates merged automatically
+8. **Deduplication** — Repeated source links are checked against name, type, district, address and full coordinates. Conflicts are held for review
 9. **Export** — CSV, XLSX, JSON, KML, and standalone HTML rendered from clean templates (`templates/`)
+
+### Recovering a scan
+
+Choose **Resume incomplete scan** with the original province, district, neighborhoods, area, grid, search terms and filters. Worker count can change. Clear the option to start a different scan. Each new batch is committed locally in `tarama_json/scan_resume_*.sqlite3`. An interrupted search runs again, including unfinished children of dense cells. Only committed batches survive a forced exit.
+
+Corrupt or mismatched checkpoints prevent resume. Keep these files intact. Legacy JSON checkpoints and raw lists without a receipt support explicit local preview only. The global legacy ledger and raw pool cannot authorize skipping a search. Only complete, unexpired, same-scope caches qualify. A confirmed empty scan writes `[]`, preserves the previous nonempty raw snapshot as `.previous` and leaves the pool and publication queue unchanged. The `.receipt` file records scope, start time, search count and digest. A failed or cancelled search remains pending.
+
+The night queue holds the folder's writer lock, including during retries. The OS releases it on exit. Leave `scan.lock` in place. Legacy district completions without settings are held with a warning. Conflicting source observations and missing coordinates stay in the private tables under **İnceleme** for review and are withheld from automatic pool updates and maps.
 
 ### Lezzet Atlası publishing destination
 
@@ -272,7 +290,7 @@ python gece_tarama.py
 - Rebuilds the province's merged **"All Districts"** dataset (the same place appears once) and pushes both district + merged updates in a single commit
 - GitHub Actions (`site_derle.py` → `deploy-pages.yml`) automatically compiles all HTML guides, "What to eat?" pages, discovery pages, and SEO/sitemap and publishes them to GitHub Pages
 - Resumes an interrupted district where it stopped
-- Skips search cells scanned in the last 60 days (`TEKRAR_ONLEME_GUN`)
+- Reuses a completed scan with the same settings for 60 days (`TEKRAR_ONLEME_GUN`)
 - If Google blocks the session, waits and retries instead of crashing
 - Optionally sends Telegram notifications if configured in `ayarlar.json`
 
@@ -305,7 +323,7 @@ Google Maps results are searched in circles, so a district guide can also pick u
 
 ### ⚙️ Personal settings (`ayarlar.json`)
 
-Your own settings live in `ayarlar.json` (git-ignored). Copy `ayarlar.ornek.json` to `ayarlar.json` and edit: GitHub repo, site address, optional Analytics code, default province, stop time, parallel windows, `gercek_ilce_ata` (true district assignment, default on) and `tekrar_onleme_gun` (days to skip already-scanned cells; use `0` to force a rescan, then set it back to `60`).
+Your own settings live in `ayarlar.json` (git-ignored). Copy `ayarlar.ornek.json` to `ayarlar.json` and edit: GitHub repo, site address, optional Analytics code, default province, stop time, parallel windows, `gercek_ilce_ata` (true district assignment, default on) and `tekrar_onleme_gun` (days to reuse the same completed scan; use `0` to force a rescan, then set it back to `60`).
 
 Raw per-district scan files are kept in the `tarama_json/` folder to keep the main folder tidy.
 
@@ -488,6 +506,26 @@ kilit dosyası silinmemelidir. Eşzamanlı uygulama yazmaları bu kilidi kullan�
 Durum özeti hem grup hem aday sayısını gösterir; adayların tek tek doğrulandığı
 anlamına gelmez.
 
+### Çevrimdışı regresyon ve maliyet / Offline regression and cost
+
+Windows PowerShell, Python 3.11, Tk. Testler geçici sentetik veri kullanır. The tests use temporary synthetic data.
+
+```powershell
+$env:PYTHONUTF8 = "1"
+python -B -m unittest discover
+python -B test_scan_cost.py
+pythonw.exe local_radar_window.pyw --self-check
+```
+
+Üç turun ortanca süreleri saniye cinsindendir. Her aramada iki kart grubu ve 100 kart kullanıldı. Karşılaştırma sütunu aynı sayıda aday ve referans içerir. Süreler cihaza göre değişir.
+
+| Kart / Cards | İşlem / Transactions | Kayıt / Write | Devam / Restore | Hazırla, havuz, ham / Prepare, pool, raw | Eşleştir / Match |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 30 | 0.062 | 0.005 | 0.117 | 0.094 |
+| 10,000 | 300 | 0.577 | 0.036 | 1.194 | 0.793 |
+
+Her iki boyutta da kaydedilmiş aramalar tekrar çalışmadı. Medians of three local runs in seconds with two batches per 100-card search and equally sized candidate and reference lists. Both restores replayed zero completed searches. This measures local processing only. Network, browser, map accuracy, spreadsheet and guide rendering times are outside the benchmark.
+
 ### Yerel konaklama eşleştirme / Local accommodation matching
 
 
@@ -500,6 +538,8 @@ izni açıklamalarını girin. Puan, yorum, koordinat, telefon ve diğer ek
 alanlar rapora alınmaz. Her dosya için 20 MiB / 30.000 satır sınırı vardır.
 
 
+Rapor şeması 2'de `exact_unique` aynı alandaki tek bir ad önerisidir. Her öneri `review_required=true` taşır. Kaynak kimliği, ad, tür, il/ilçe ve konum kanıtları ayrı yazılır. Varsa `lat/lon`, `enlem/boylam` veya GeoJSON Point karşılaştırılır. Eksik çiftler, geçersiz değerler ve 250 metreden uzak noktalar elle incelemeye gider. İki dosyada da koordinat yoksa yalnız ad önerisi yapılabilir. Yakınlık ve eşit kimlik, bağlantıyı veya gerçek konumu doğrulamaz.
+
 İl/ilçe/tür/durum filtresiyle tek tam ad önerisi, takma ad, benzer ad,
 elle inceleme, eşleşme yok ve kapsam dışı ayrı gösterilir. Aynı adlı
 veya tür çelişkili kayıtlar otomatik birleştirilmez; "eşleşme yok" kayıt
@@ -511,6 +551,8 @@ ihraç edilen rapor tesis adlarını içerdiğinden özeldir, Git'e eklemeyin.
 Her rapor iki giriş dosyasının SHA256 özetini, etiketini ve satır sayısını
 içerir. Hiçbir ağ isteği, gece taraması, Telegram, Git veya yayın yoktur.
 
+
+In report schema 2, `exact_unique` describes a unique **name** proposal in the same area. Every proposal still requires review. Reported ID, name, category, area and optional point evidence are separate. Partial, invalid or more than 250 m apart points require manual review. If both points are absent, only the name can be proposed. The distance threshold is a review heuristic. Identity, location and source links stay unverified.
 
 English: select two separately authorized local UTF-8 CSV files or JSON
 arrays with name, province, district and category. Provide source and

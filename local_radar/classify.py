@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Local Radar — arama kelimeleri, kategori sınıflandırma, eşik filtreleme ve tekilleştirme."""
 import re
+from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlencode
 
 from . import config
 from .text import GURULTU, fold
@@ -286,7 +287,7 @@ _BALIK_AD = re.compile(
 )
 _BALIK_TUR_ISARET = ("restor", "lokanta", "balik", "deniz", "meyhane", "kebap", "izgara", "yemek")
 
-_KIMLIK_RE = re.compile(r"!1s(0x[0-9a-f]+:0x[0-9a-f]+)|!19s(ChIJ[\w-]+)")
+_KIMLIK_RE = re.compile(r"(?:!1s(0x[0-9a-f]+:0x[0-9a-f]+)|!19s(ChIJ[\w-]+))(?=!|/|$)")
 _YEMEK_DISI_TUR = re.compile(
     r"evcil hayvan|ayna dukkan|mutfak ekipman|ekipmanlari|produksiyon|isletme yonetimi|"
     r"danisman|egitim merkezi|parti planlay|organizasyon|toptanci"
@@ -333,15 +334,50 @@ def yemek_alt(r):
 
 
 def _yer_kimligi(link):
-    m = _KIMLIK_RE.search(link or "")
-    return (m.group(1) or m.group(2)) if m else None
+    """A reported Maps token is a source hint, never independent verification."""
+    try:
+        parts = urlsplit(link or "")
+    except ValueError:
+        return None
+    if (parts.scheme != "https" or parts.netloc.lower() not in
+            {"www.google.com", "google.com", "maps.google.com", "www.google.com.tr"}
+            or not parts.path.startswith("/maps/place/")):
+        return None
+    tokens = {a or b for a, b in _KIMLIK_RE.findall(parts.path)}
+    return next(iter(tokens)) if len(tokens) == 1 else None
+
+
+def harita_linki(link):
+    # Only discard presentation parameters. Query-only links may carry the ID.
+    if not _yer_kimligi(link):
+        return link
+    parts = urlsplit(link)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+             if k not in {"hl", "entry", "g_ep", "authuser"}]
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
+
+def kayit_anahtari(r):
+    link = r.get("Harita Linki")
+    if not link:
+        return None
+    point = (r.get("Enlem"), r.get("Boylam"))
+    neighborhood = r.get("Mahalle") if None in point else None
+    return (harita_linki(link), fold(r.get("Yer") or ""), r.get("İl") or "", r.get("İlçe"),
+            r.get("Tür"), point, neighborhood, r.get("Adres") or "")
 
 
 def _tekrarsiz(kayitlar, yorum_anahtari, link_anahtari):
-    """Aynı Google mekan kimliğine sahip kayıtlardan yorumu en çok olanı tutar; sırayı korur."""
+    """Yalnız aynı kaynaktaki uyumlu tekrarları tekilleştirir, sırayı korur."""
     konum, cikti = {}, []
     for r in kayitlar:
-        k = _yer_kimligi(r.get(link_anahtari, ""))
+        link = r.get(link_anahtari, "")
+        if link_anahtari == "Harita Linki":
+            k = kayit_anahtari(r)
+        elif _yer_kimligi(link):
+            k = (harita_linki(link), r.get("c"), r.get("t"), r.get("e"), r.get("b"))
+        else:
+            k = None
         if k is None:
             cikti.append(r)
         elif k not in konum:

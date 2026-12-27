@@ -10,6 +10,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 import re
 import tempfile
+from .geo import mesafe_km, valid_point
 from .konaklama_queue import fold, category, canonical_location, CATEGORIES, IL_ILCE
 
 MAX_BYTES = 20 * 1024 * 1024
@@ -93,8 +94,75 @@ def _source_details(row):
             "licenses": metadata(row["licenses"]), "provenance_verified": False}
 
 
+_CATEGORIES = {fold(c): c for c in CATEGORIES}
+_NON_LODGING = re.compile(r"\b(restaurant|restoran|lokanta|lokantasi|cafe|kafe)\b")
+REVIEW_DISTANCE_KM = 0.25
+
+
+def _point(row, columns, geometry):
+    """Transient comparison only. No coordinates, addresses or URLs in reports."""
+    lat = [h for k in ("lat", "latitude", "enlem") for h in columns[k]]
+    lon = [h for k in ("lon", "lng", "longitude", "boylam") for h in columns[k]]
+    if geometry is ... and "geometry" in row:
+        geometry = row["geometry"]
+    if "coordinates" in row:
+        if geometry is not ...:
+            return "invalid"
+        geometry = {"type": "Point", "coordinates": row["coordinates"]}
+    if not lat and not lon and geometry is ...:
+        return None
+    if geometry is not ...:
+        if lat or lon or not isinstance(geometry, dict) or geometry.get("type") != "Point":
+            return "invalid"
+        coords = geometry.get("coordinates")
+        if not isinstance(coords, list) or len(coords) not in (2, 3):
+            return "invalid"
+        x, y = coords[:2]
+    else:
+        if len(lat) != 1 or len(lon) != 1:
+            return "incomplete"
+        x, y = row[lon[0]], row[lat[0]]
+    if isinstance(x, bool) or isinstance(y, bool):
+        return "invalid"
+    try:
+        x, y = float(x), float(y)
+    except (ValueError, TypeError, OverflowError):
+        return "invalid"
+    # A broad envelope rejects impossible points for this Turkey-only list.
+    # It cannot verify a province, district, entrance or even the country.
+    if not valid_point(y, x) or not (35 <= y <= 43 and 25 <= x <= 46):
+        return "invalid"
+    return y, x
+
+
+def _id_evidence(a, b):
+    left, right = a.get("source_id"), b.get("source_id")
+    if not left or not right:
+        return "missing"
+    if bool(a.get("source_details")) != bool(b.get("source_details")):
+        return "different_namespaces"
+    return "same_reported_id" if left == right else "different_reported_ids"
+
+
+def _evidence(a, b):
+    left, right = a.get("_point"), b.get("_point")
+    if left is None and right is None:
+        location = "not_provided"
+    elif "invalid" in (left, right):
+        location = "invalid"
+    elif not isinstance(left, tuple) or not isinstance(right, tuple):
+        location = "incomplete"
+    else:
+        location = "far" if mesafe_km(left, right) > REVIEW_DISTANCE_KM else "near_unverified"
+    name = "exact" if a["normalized"] == b["normalized"] else (
+        "alias" if a["alias"] and a["alias"] == b["alias"] else "similar")
+    return {"id": _id_evidence(a, b), "name": name, "coordinates": location,
+            "same_area": (a["province"], a["district"]) == (b["province"], b["district"]),
+            "same_category": a["category"] == b["category"] and a["category"] not in (None, "Diğer / inceleme")}
+
+
 def read_input(path, source_label, *, scope=None, scope_confirmed=False):
-    """Only four selected fields are retained; extras are ignored, never exported."""
+    """Read permitted fields, ignoring private extras. Points are transient."""
     source_label = _safe_name(source_label)
     if scope and scope_confirmed is not True:
         raise ValueError("Confirm that the reference file was prefiltered to the declared single district")
@@ -107,6 +175,7 @@ def read_input(path, source_label, *, scope=None, scope_confirmed=False):
     if len(raw) > MAX_BYTES:
         raise ValueError("Input exceeds 20 MiB")
     contents = raw.decode("utf-8-sig")
+    geometries = None
     if path.suffix.lower() == ".csv":
         reader = csv.DictReader(io.StringIO(contents), strict=True)
         headers = reader.fieldnames or []
@@ -125,6 +194,9 @@ def read_input(path, source_label, *, scope=None, scope_confirmed=False):
             if not isinstance(features, list) or not all(isinstance(feature, dict) and
                     feature.get("type") == "Feature" and isinstance(feature.get("properties"), dict) for feature in features):
                 raise ValueError("Invalid GeoJSON features")
+            if any("id" in f and "id" in f["properties"] and f["id"] != f["properties"]["id"] for f in features):
+                raise ValueError("Conflicting GeoJSON IDs")
+            geometries = [f.get("geometry") for f in features]
             rows = [dict(f["properties"], **({"id": f["id"]} if "id" in f and "id" not in f["properties"] else {})) for f in features]
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             raise ValueError("JSON must be an array of flat records")
@@ -164,14 +236,17 @@ def read_input(path, source_label, *, scope=None, scope_confirmed=False):
             norm = normalized(name)
             if not norm:
                 raise ValueError("Empty normalized name")
-            typ = OVERTURE_TYPES.get(kind.lower(), "Diğer / inceleme") if source_details else next(
-                (c for c in CATEGORIES if fold(c) == fold(kind)), category(kind))
+            typ = (OVERTURE_TYPES.get(kind.lower(), "Diğer / inceleme") if source_details
+                   else _CATEGORIES.get(fold(kind)) or category(kind))
+            point = _point(row, columns, geometries[i-1] if geometries is not None else ...)
             # Exclude sensitive institutional/dorm names even if the type label is generic.
             if category(name) is None:
                 typ = None
+            elif typ is not None and _NON_LODGING.search(norm):
+                typ = "Diğer / inceleme"
             result.append({"row": i, "name": name, "province": il, "district": ilce,
                            "category": typ, "normalized": norm, "alias": alias(norm),
-                           "source_details": source_details, "source_id": source_id})
+                           "source_details": source_details, "source_id": source_id, "_point": point})
         except (ValueError, TypeError) as exc:
             raise ValueError(f"Record {i}: {exc}") from exc
     return result, {"label": source_label, "sha256": hashlib.sha256(raw).hexdigest(), "rows": len(result), "declared_scope": list(scope) if scope else None, "scope_verified": False, "scope_confirmed_by_user": bool(scope_confirmed),
@@ -193,6 +268,8 @@ def compare(candidates, reference, candidate_meta, reference_meta):
             for token in set(ref["alias"].split()):
                 if len(token) >= 4:
                     by_token[(*area, token)].append(ref)
+    alias_counts = Counter(r["alias"] for r in reference if r["alias"])
+    reported_ids = {(bool(r.get("source_details")), r["source_id"]): r for r in reference if r.get("source_id")}
     reference_ids = Counter(r["source_id"] for r in reference if r.get("source_id"))
     candidate_ids = Counter(r["source_id"] for r in candidates if r.get("source_id"))
     scope = tuple(reference_meta.get("declared_scope") or ())
@@ -291,14 +368,31 @@ def compare(candidates, reference, candidate_meta, reference_meta):
                 state, reason = "manual_review", "category_mismatch_or_unknown"
             elif state == "exact_unique" and cross_count:
                 state, reason = "manual_review", "same_name_also_other_district"
+            elif state in ("exact_unique", "alias_candidate") and row["alias"] and (
+                    alias_counts[row["alias"]] > 1 or cross_count):
+                state, reason = "manual_review", "ambiguous_reference_alias"
             elif state in ("exact_unique", "alias_candidate", "fuzzy_candidate") and reference_meta.get("location_origin") == "declared_scope":
                 state, reason = "manual_review", "declared_scope_" + state + "_unverified"
+            same_id = reported_ids.get((bool(row.get("source_details")), row.get("source_id")))
+            if same_id and (not suggestions or same_id["row"] != suggestions[0][0]["row"]):
+                state, reason = "manual_review", "reported_id_points_elsewhere"
+
+        evidence = [_evidence(row, ref) for ref, _ in suggestions]
+        if state in ("exact_unique", "alias_candidate", "fuzzy_candidate"):
+            hint = evidence[0]
+            if hint["coordinates"] in ("far", "invalid", "incomplete"):
+                state, reason = "manual_review", "coordinates_" + hint["coordinates"]
+            elif hint["id"] == "different_reported_ids":
+                state, reason = "manual_review", "different_reported_ids"
         results.append({"candidate_row": row["row"], "province": row["province"], "district": row["district"],
                         "category": row["category"] or "", "name": row["name"], "candidate_source_id": row.get("source_id"), "state": state, "reason": reason,
                         "reference_location_origin": reference_meta.get("location_origin", "input_columns"),
                         "suggestion_count": count, "suggestions": [{"reference_row": r["row"], "name": r["name"],
                             "province": r["province"], "district": r["district"], "category": r["category"] or "",
-                            "score": round(score, 4), "reference_source_id": r.get("source_id"), "source_details": r.get("source_details")} for r, score in suggestions],
+                            "score": round(score, 4), "reference_source_id": r.get("source_id"), "source_details": r.get("source_details"),
+                            "evidence": hint} for (r, score), hint in zip(suggestions, evidence)],
+                        "review_required": state not in ("no_match", "excluded"),
+                        "source_link_verified": False, "location_verified": False,
                         "identity_verified": False, "route_eligible": False})
     # Any multiple candidate rows suggesting the same sole reference require manual review.
     proposal_counts = Counter(r["suggestions"][0]["reference_row"] for r in results
@@ -306,7 +400,7 @@ def compare(candidates, reference, candidate_meta, reference_meta):
     for row in results:
         if row["suggestion_count"] == 1 and row["suggestions"] and proposal_counts[row["suggestions"][0]["reference_row"]] > 1:
             row["state"], row["reason"] = "manual_review", "many_candidates_one_reference"
-    return {"schema": 1, "algorithm": "district-name-v3", "candidate_source": candidate_meta,
+    return {"schema": 2, "algorithm": "district-name-v4", "candidate_source": candidate_meta,
             "reference_source": reference_meta, "private_local_only": True,
             "fuzzy_work": {"comparisons": fuzzy_comparisons, "work_units": fuzzy_work,
                            "comparison_limit": MAX_FUZZY_COMPARISONS, "work_limit": MAX_FUZZY_WORK, "budget_exhausted": fuzzy_exhausted},
@@ -336,7 +430,8 @@ def export(report):
     with (folder / "comparison.json").open("x", encoding="utf-8") as stream:
         json.dump(report, stream, ensure_ascii=False, indent=2)
     fields = ["candidate_row", "province", "district", "category", "name", "candidate_source_id", "state", "reason",
-              "reference_location_origin", "suggestion_count", "suggestions", "identity_verified", "route_eligible"]
+              "reference_location_origin", "suggestion_count", "suggestions", "review_required",
+              "source_link_verified", "location_verified", "identity_verified", "route_eligible"]
     with (folder / "comparison.csv").open("x", encoding="utf-8-sig", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()

@@ -1,7 +1,6 @@
 """Offline district/category planning; never imports identifiable facility fields."""
 import csv
 import hashlib
-from contextlib import contextmanager
 import json
 import os
 import re
@@ -9,6 +8,7 @@ import tempfile
 import unicodedata
 from pathlib import Path
 from .locations import IL_ILCE
+from .file_lock import writer_lock
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_COUNT = 100000
@@ -43,13 +43,16 @@ def location(value):
         raise ValueError("Geçersiz il veya ilçe.")
     return value
 
+# These tables depend only on the bundled province list, not on input data.
+_PROVINCES = {fold(name): name for name in IL_ILCE}
+_DISTRICTS = {p: {fold(name.strip()): name.strip() for name in names.split(",")}
+              for p, names in IL_ILCE.items()}
+
 def canonical_location(il, ilce):
-    provinces = {fold(name): name for name in IL_ILCE}
-    province = provinces.get(fold(location(il)))
+    province = _PROVINCES.get(fold(location(il)))
     if province is None:
         raise ValueError("İl, Local Radar il listesinde bulunamadı.")
-    districts = {fold(name.strip()): name.strip() for name in IL_ILCE[province].split(",")}
-    district = districts.get(fold(location(ilce)))
+    district = _DISTRICTS[province].get(fold(location(ilce)))
     if district is None:
         raise ValueError("İlçe, seçilen ilin Local Radar ilçe listesinde bulunamadı.")
     return province, district
@@ -145,38 +148,8 @@ def load(path=DEFAULT_PATH):
     return load_snapshot(path)[0]
 
 
-@contextmanager
 def _writer_lock(path):
-    # Permanent lock file; OS releases lock on process exit. Do not unlink:
-    # unlinking it could permit locking a different physical file.
-    lock_path = path.with_name(path.name + ".lock")
-    with lock_path.open("a+b") as lock:
-        lock.seek(0, os.SEEK_END)
-        if not lock.tell():
-            lock.write(b"0")
-            lock.flush()
-        lock.seek(0)
-        if os.name == "nt":
-            import msvcrt
-            try:
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-            except OSError as exc:
-                raise QueueConflict("Yerel kuyruk başka bir pencerede kaydediliyor.") from exc
-            try:
-                yield
-            finally:
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-            try:
-                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError as exc:
-                raise QueueConflict("Yerel kuyruk başka bir pencerede kaydediliyor.") from exc
-            try:
-                yield
-            finally:
-                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+    return writer_lock(path, QueueConflict, "Yerel kuyruk başka bir pencerede kaydediliyor.")
 
 
 def save(rows, path=DEFAULT_PATH, expected_revision=None):
