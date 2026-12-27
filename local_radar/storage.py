@@ -2,14 +2,14 @@
 """Local Radar — havuz, manuel mekanlar ve çoklu format (CSV/JSON/KML/XLSX) dışa aktarım."""
 import csv
 import html
-import json
+from itertools import chain
 import os
 import time
 import urllib.parse
 
-from . import config, scan_state
-from .classify import kayit_anahtari, siniflandir
-from .geo import koordinat
+from . import config, scan_output, scan_state
+from .classify import harita_linki, kayit_anahtari, siniflandir
+from .geo import koordinat, valid_point
 from .text import fold
 
 SOURCE_CONFLICT = "Bağlantı aynı, mekân bilgileri çelişkili"
@@ -19,6 +19,43 @@ ALANLAR = [
     "Tür", "Fiyat", "Adres", "Enlem", "Boylam", "Harita Linki",
 ]
 HAVUZ_ALANLAR = ALANLAR + ["İlk Görülme", "Son Görülme", "Telefon", "Web", "Adres2", "Detay Tarihi", "İl", "İnceleme"]
+
+
+def source_digest(row):
+    return scan_state.plan_digest(harita_linki(row.get("Harita Linki") or ""))
+
+
+def mark_review(rows, references=(), disputed=()):
+    """Flag every side of a conflicting source before filtering or deduplication."""
+    seen, held = {}, set()
+    for row in chain(rows, references):
+        evidence = kayit_anahtari(row)
+        link = evidence[0] if evidence else None
+        if (not link or row.get("İnceleme") or not valid_point(row.get("Enlem"), row.get("Boylam"))
+                or seen.setdefault(link, evidence) != evidence):
+            held.add(link)
+    for row in rows:
+        if not row.get("İnceleme"):
+            if not valid_point(row.get("Enlem"), row.get("Boylam")):
+                row["İnceleme"] = "Konum eksik veya geçersiz"
+            elif (not row.get("Harita Linki") or harita_linki(row["Harita Linki"]) in held
+                  or (disputed and source_digest(row) in disputed)):
+                row["İnceleme"] = SOURCE_CONFLICT
+    return rows
+
+
+def map_rows(rows, disputed=()):
+    return [r for r in mark_review(list(rows), disputed=disputed) if not r.get("İnceleme")]
+
+
+def current_disputes():
+    """An older district guide may predate a conflicting manual observation."""
+    disputed = scan_state.disputed_sources()
+    manual = manuel_kayitlari_uret({}, ilce_filtre=False)
+    if manual:
+        mark_review(manual, havuz_yukle().values())
+        disputed.update(source_digest(r) for r in manual if r.get("İnceleme"))
+    return disputed
 
 
 def _cikti_satiri(r):
@@ -39,14 +76,13 @@ def _yeni_mi(tarih):
 
 # ---------- Manuel mekanlar ----------
 def manuel_mekanlari_oku():
-    if not os.path.exists(config.MANUEL_DOSYASI):
-        return []
     try:
-        with open(config.MANUEL_DOSYASI, "r", encoding="utf-8") as f:
-            veri = json.load(f)
-    except Exception:
+        veri = scan_state.read_json(config.MANUEL_DOSYASI)
+    except FileNotFoundError:
         return []
-    return veri if isinstance(veri, list) else []
+    if not isinstance(veri, list) or any(not isinstance(m, dict) for m in veri):
+        raise ValueError("Invalid manual records. File preserved.")
+    return veri
 
 
 def manuel_kayitlari_uret(ayar, min_oy=None, ilce_filtre=True):
@@ -104,7 +140,7 @@ def manuel_kayitlari_uret(ayar, min_oy=None, ilce_filtre=True):
             "Enlem": en_m,
             "Boylam": bo_m,
             "Harita Linki": link_m,
-            "kaynak": "manuel",
+            "kaynak": "manuel", "İnceleme": m.get("İnceleme", ""),
         })
     return kayitlar
 
@@ -112,27 +148,26 @@ def manuel_kayitlari_uret(ayar, min_oy=None, ilce_filtre=True):
 def manuel_ekle(kayitlar, ayar, min_oy=None, ilce_filtre=True):
     if min_oy is None:
         min_oy = config.MIN_OY
-    mevcut = {kayit_anahtari(r) for r in kayitlar}
+    mevcut = {kayit_anahtari(r): r for r in kayitlar}
     for r in manuel_kayitlari_uret(ayar, min_oy, ilce_filtre):
-        if kayit_anahtari(r) in mevcut:
+        key = kayit_anahtari(r)
+        if key in mevcut:
+            if r.get("İnceleme"):
+                mevcut[key]["İnceleme"] = r["İnceleme"]
             continue
         kayitlar.append(r)
-        mevcut.add(kayit_anahtari(r))
+        mevcut[key] = r
     kayitlar.sort(key=lambda x: -x.get("Güvenilir Skor", 0))
-    return kayitlar
+    return mark_review(kayitlar)
 
 
 @scan_state.scan_lock()
 def manuel_mekan_kaydet(veri):
     def key(m):
-        return (fold(m["ad"]), *(m.get(k) for k in ("il", "ilce", "mahalle", "tur", "link", "adres", "enlem", "boylam")))
+        fields = ("il", "ilce", "mahalle", "tur", "bolum", "grup", "link", "adres", "enlem", "boylam")
+        return (fold(m["ad"]), *(m.get(k) for k in fields))
 
-    try:
-        liste = scan_state.read_json(config.MANUEL_DOSYASI)
-    except FileNotFoundError:
-        liste = []
-    if not isinstance(liste, list):
-        raise ValueError("Invalid manual records. File preserved.")
+    liste = manuel_mekanlari_oku()
     for m in liste:
         if key(m) == key(veri):
             m.update(veri)
@@ -144,39 +179,46 @@ def manuel_mekan_kaydet(veri):
 
 
 # ---------- Havuz ----------
-def havuz_yukle():
-    return config._json_oku(config.HAVUZ, {})
-
-
 @scan_state.scan_lock()
-def havuz_birlestir(kayitlar, ayar, tam_tarama=False):
-    bugun = time.strftime("%d.%m.%Y")
+def havuz_yukle():
     try:
         havuz = scan_state.read_json(config.HAVUZ)
     except FileNotFoundError:
         havuz = {}
     if not isinstance(havuz, dict) or any(not isinstance(row, dict) for row in havuz.values()):
         raise ValueError("Invalid pool. File preserved.")
+    return havuz
+
+
+@scan_state.scan_lock()
+def havuz_birlestir(kayitlar, ayar, tam_tarama=False):
+    bugun = time.strftime("%d.%m.%Y")
+    havuz = havuz_yukle()
     yeni = guncellenen = 0
-    bu_linkler, conflicts = {}, set()
+    bu_linkler = set()
+    # Legacy keys can retain display-only URL parameters. Keep their original key.
+    sources, ambiguous = {}, set()
+    for old_key, row in havuz.items():
+        link = harita_linki(row.get("Harita Linki") or old_key)
+        if sources.setdefault(link, old_key) != old_key:
+            ambiguous.add(link)
+    mark_review(kayitlar)
     for r in kayitlar:
-        link = r["Harita Linki"]
-        evidence = kayit_anahtari(r)
-        previous = bu_linkler.setdefault(link, evidence)
-        if not link or r.get("İnceleme") or previous != evidence:
-            conflicts.add(link)
-    for r in kayitlar:
-        if r["Harita Linki"] in conflicts:
-            r.setdefault("İnceleme", SOURCE_CONFLICT)
+        link = harita_linki(r["Harita Linki"])
+        key = sources.setdefault(link, r["Harita Linki"])
+        bu_linkler.add(key)
+        if link in ambiguous:
+            r["İnceleme"] = SOURCE_CONFLICT
+        if r.get("İnceleme"):
             continue
-        eski = havuz.get(r["Harita Linki"])
+        eski = havuz.get(key)
         if eski is not None:
             # Legacy pool rows had no province. Only allow an exact point and
             # otherwise identical observation to acquire that missing field.
             original = eski
             if "İl" not in eski and eski.get("Enlem") is not None and eski.get("Boylam") is not None:
                 original = {**eski, "İl": r.get("İl")}
-            if kayit_anahtari(original) != kayit_anahtari(r):
+            if eski.get("İnceleme") or kayit_anahtari(original) != kayit_anahtari(r):
                 config.LOG("Conflicting place details. Kept the pool entry and exported the new row for review.")
                 r["İnceleme"] = SOURCE_CONFLICT
                 continue
@@ -186,10 +228,10 @@ def havuz_birlestir(kayitlar, ayar, tam_tarama=False):
             yeni += 1
             r["İlk Görülme"] = bugun
         r["Son Görülme"] = bugun
-        havuz[r["Harita Linki"]] = {**(eski or {}), **r}
+        havuz[key] = {**(eski or {}), **r}
 
     if yeni or guncellenen:
-        config._atomik_json(config.HAVUZ, havuz)
+        config._atomik_json(scan_output.path(config.HAVUZ), havuz)
 
     kayip = 0
     if tam_tarama and ayar.get("ilce"):
@@ -234,7 +276,7 @@ def kml_yaz(kayitlar, yol):
         return html.escape(str(v or ""), quote=True)
 
     placemarks = []
-    for r in kayitlar:
+    for r in map_rows(kayitlar):
         try:
             lat = float(r.get("Enlem"))
             lon = float(r.get("Boylam"))

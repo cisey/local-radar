@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from local_radar import config, konaklama_match, pipeline, scan_state, scraper, storage
+from local_radar import config, konaklama_match, pipeline, scan_output, scan_state, scraper, storage
 from test_scan_resume import PLAN, card, offline
 
 
@@ -46,11 +46,14 @@ def measure(size):
             assert len(restored) == size and events == 3 * len(areas)
             browser.assert_not_called()
             t2 = time.perf_counter()
-            rows, _ = pipeline.kayitlari_hazirla(restored.values(), plan, mahalle_aktif=False)
-            pool, new, updated, _ = storage.havuz_birlestir(rows, plan)
-            assert len(rows) == len(pool) == new == size and not updated
-            scan_state.save_raw("tarama_json/raw_Test.json", plan, journal)
-            journal.finish()
+            with scan_output.batch() as batch:
+                rows, _ = pipeline.kayitlari_hazirla(restored.values(), plan, mahalle_aktif=False)
+                pool, new, updated, _ = storage.havuz_birlestir(rows, plan)
+                assert len(rows) == len(pool) == new == size and not updated
+                scan_state.save_raw("tarama_json/raw_Test.json", plan, journal)
+                journal.finish()
+                batch.commit()
+            assert not journal.path.exists() and not scan_output.pending()
         t3 = time.perf_counter()
         report = konaklama_match.run("a.json", "b.json", "synthetic", "synthetic reference", authorized=True)
         t4 = time.perf_counter()

@@ -226,6 +226,19 @@ class MatchTest(unittest.TestCase):
         missing = self.run_match([left], [entry("Zümrüt Otel")])["results"][0]
         self.assertEqual(missing["reason"], "coordinates_incomplete")
 
+    def test_distance_threshold_does_not_verify_identity_or_route(self):
+        a = entry("Örnek Otel", id="synthetic", lat=40.7, lon=30.2)
+        for metres, evidence, state in ((249, "near_unverified", "exact_unique"),
+                                         (251, "far", "manual_review")):
+            with self.subTest(metres=metres):
+                b = dict(a, lat=a["lat"] + metres / 111195)
+                row = self.run_match([a], [b])["results"][0]
+                self.assertEqual(row["suggestions"][0]["evidence"]["coordinates"], evidence)
+                self.assertEqual(row["state"], state)
+                self.assertTrue(row["review_required"])
+                self.assertFalse(any(row[key] for key in ("identity_verified", "location_verified",
+                                                          "source_link_verified", "route_eligible")))
+
     def test_alias_other_area_wrong_kind_and_id_collision(self):
         for candidate, refs in [
             (entry("Kurgusal Otel"), [entry("Kurgusal Otel"), entry("Kurgusal Hotel")]),

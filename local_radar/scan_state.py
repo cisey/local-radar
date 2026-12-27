@@ -5,11 +5,12 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import shutil
 import tempfile
 import time
 import threading
 
-from . import config
+from . import config, scan_output
 from .file_lock import writer_lock
 
 
@@ -74,36 +75,75 @@ def _location(ayar):
     return plan_digest([ayar.get("mahalleler") or [], *(ayar.get(k) for k in fields)])
 
 
-def save_raw(path, ayar, session):
+def save_raw(path, ayar, session, summary=None, night=False):
     data = list(session.cards.values())
     saved = Path(f"{path}.receipt")
     old = read_json(saved) if saved.exists() else {}
-    if not isinstance(old, dict):
+    if not isinstance(old, dict) or (saved.exists() and not Path(path).exists()):
         raise ValueError("Invalid raw receipt. File preserved.")
-    if Path(path).exists() and (not data or old.get("scope") != session.scope):
-        previous = read_json(path)
-        if previous:
-            # Preserve the prior snapshot on scope changes and empty replacement.
-            digest = plan_digest(previous)
-            archive = f"{path}.{digest[:24]}.previous"
-            config._atomik_json(archive, previous)
-            if old.get("digest") == digest:
-                config._atomik_json(archive + ".receipt", old)
-    receipt = {"schema": 1, "scope": session.scope, "location": _location(ayar),
+    digest = plan_digest(data)
+    if Path(path).exists():
+        prior = read_json(path)
+        previous = plan_digest(prior)
+        if saved.exists() and (old.get("digest") != previous or
+                               (old.get("schema") != 1 and not valid_receipt(old))):
+            raise ValueError("Prior raw results do not match the receipt. Files preserved.")
+        if prior and (previous != digest or old.get("scope") != session.scope):
+            archive = f"{path}.{plan_digest([previous, old])[:24]}.previous"
+            for source, target in ((Path(path), Path(archive)), (saved, Path(archive + ".receipt"))):
+                if source.exists():
+                    if not target.exists():
+                        shutil.copyfile(source, scan_output.path(target))
+                    elif scan_output.digest(target) != scan_output.digest(source):
+                        raise ValueError("Conflicting raw archive. Files preserved.")
+    receipt = {"schema": 2, "scope": session.scope, "location": _location(ayar),
                "started": session.started, "searches": len(session.done),
-               "count": len(data), "digest": plan_digest(data)}
-    # If interrupted between replacements, replay rejects a mismatched pair.
-    config._atomik_json(f"{path}.receipt", receipt)
-    config._atomik_json(path, data)
+               "count": len(data), "digest": digest, "slug": ayar["dosya"],
+               "province": ayar.get("il"), "district": ayar.get("ilce"), "night": night}
+    staged = scan_output.path(path)
+    config._atomik_json(staged, data)
+    receipt["raw_sha256"] = scan_output.digest(staged)
+    receipt["held"] = summary.get("_held", []) if summary else []
+    if summary and summary.get("adet", 0) > summary.get("inceleme", 0):
+        receipt["folder"] = Path(summary["klasor"]).name
+        for key in ("json", "html"):
+            receipt[key + "_sha256"] = scan_output.digest(scan_output.path(summary[key]))
+    receipt["seal"] = plan_digest(receipt)
+    config._atomik_json(scan_output.path(saved), receipt)
+    return receipt["seal"]
+
+
+def valid_receipt(meta):
+    return (isinstance(meta, dict) and meta.get("schema") == 2
+            and meta.get("seal") == plan_digest({k: v for k, v in meta.items() if k != "seal"}))
+
+
+def disputed_sources(exclude=None):
+    """Negative evidence survives filtering and a later combined guide refresh."""
+    held = set()
+    for path in Path(config.KLASOR_TARAMA_JSON).glob("raw_*.json.receipt"):
+        try:
+            receipt = read_json(path)
+            if valid_receipt(receipt) and receipt["slug"] != exclude:
+                held.update(receipt.get("held", []))
+        except (ValueError, OSError, TypeError, KeyError, RecursionError):
+            continue
+    return held
 
 
 def raw_cards(path, ayar=None):
+    with scan_lock():
+        return _raw_cards(path, ayar)
+
+
+def _raw_cards(path, ayar=None):
     """Legacy {tum, biten} files have no scan scope. Allow explicit local replay only."""
     data = read_json(path)
     receipt = Path(f"{path}.receipt")
     if receipt.exists():
         meta = read_json(receipt)
-        if (not isinstance(meta, dict) or meta.get("schema") != 1 or not isinstance(data, list)
+        if (not isinstance(meta, dict) or (meta.get("schema") != 1 and not valid_receipt(meta))
+                or not isinstance(data, list)
                 or meta.get("digest") != plan_digest(data) or meta.get("count") != len(data)
                 or (ayar is not None and meta.get("location") != _location(ayar))):
             raise ValueError("Raw results do not match their saved scan or selected area.")
@@ -145,9 +185,18 @@ def scan_lock():
     with writer_lock(path):
         _owner.token = token
         try:
+            _owner.recovered = scan_output.recover()
             yield
         finally:
+            _owner.recovered = None
             _owner.token = previous
+
+
+def recovered_result(scope):
+    result = getattr(_owner, "recovered", None)
+    if result and result.get("scope") == scope:
+        _owner.recovered = None
+        return result
 
 
 class Journal:
@@ -256,6 +305,8 @@ class Journal:
             raise RuntimeError("Cannot acknowledge an incomplete scan.")
         if not self.cached:
             self.db.close()
+            if scan_output.retire(self.path, config.TEKRAR_ONLEME_GUN > 0):
+                return
             if config.TEKRAR_ONLEME_GUN > 0:
                 os.replace(self.path, self.cache)
             else:

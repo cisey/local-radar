@@ -62,9 +62,12 @@ Windows’ta bağımlılıkları kurduktan sonra **`local_radar_window.pyw`** do
 
 - `tarama_json/scan_resume_*.sqlite3` her yeni kart grubunu işlem içinde kaydeder. Yarım kalan arama tekrar denenir. Tamamlanan aramalar atlanır ve bölünmüş hücrelerin kalan alt aramaları yeniden kurulur. Kesinti anında henüz kayda geçmemiş son grup tekrar okunmalıdır.
 - Bozuk kayıt veya uyumsuz kapsamda devam durur. Dosyayı koruyun. Eski `scan_resume_*.json` ile kapsamı kanıtlanamayan ham listeler yalnız yerel önizlemeye açılır. Eski `scan_ledger.json` ve `raw_pool.json` arama atlamak için kullanılmaz. Yeni `scan_cache_*.sqlite3` yalnız aynı kapsamda ve süre dolmadan kullanılabilir.
-- Doğrulanmış boş sonuç `raw_*.json` içine `[]` yazar. Önceki dolu veri, kapsam değişiminde de olduğu gibi, `.previous` dosyasında saklanır. `.receipt` dosyası kapsamı, başlangıcı, tamamlanan arama sayısını ve içerik özetini tutar. Boş sonuç havuzu değiştirmez ve gece kuyruğuna yayın eklemez. Sayfa okuma hatası veya iptal tamamlanma sayılmaz.
+- Doğrulanmış boş sonuç `raw_*.json` içine `[]` yazar. `.receipt` dosyası kapsamı, başlangıcı, tamamlanan arama sayısını ve içerik özetini tutar. Boş sonuç havuzu değiştirmez ve gece kuyruğuna yayın eklemez. Sayfa okuma hatası veya iptal tamamlanma sayılmaz.
 - Aynı çalışma klasöründe tek yazıcı çalışır. Gece kuyruğu sürerken başka bir tarama, elle kayıt veya havuz sıfırlama girişimi reddedilir. İşlem kapandığında kilidi işletim sistemi bırakır. `scan.lock` dosyasını silmeyin. Eski gece tamamlanma kayıtları ayarları bilinmediği için uyarıyla korunur.
-- Aynı bağlantıda çelişen mekânlar veya eksik konumlar CSV, XLSX ve JSON çıktılarında **İnceleme** sütunuyla ayrılır. Bu satırlar otomatik olarak havuza ya da haritaya eklenmez. Ham gözlemler yerelde kalır.
+- Ham dosya ve makbuzu, havuz, ilçe ve HEPSİ çıktıları ile gece onayı aynı yerel işlemde hazırlanır. Hazırlık aşamasında yazma veya onay hatası olursa ya da taramayı iptal ederseniz önceki sonuçlar yerinde kalır. Aynı kapsamda içerik değiştiğinde de önceki dolu ham dosya ve varsa makbuzu `.previous` arşivine alınır.
+- Uygulama hazırlık klasörünü `tarama_json/.scan-commit` adına taşıdığında işlemi kabul eder. Bu adımdan sonraki kesintide ilk kilitli erişim, içerik özetlerini denetleyip eksik dosyaları tamamlar. Bu sırada klasörü dışarıdan kullanan programlar geçici olarak farklı sürümler görebilir. Dosya bozuksa veya bir hedef değiştirilmişse kurtarma durur. Dosyaları ve işlem klasörünü koruyun. Bu akış yerel diskte süreç kesintileri için sınandı.
+- Gece kuyruğu ilçe ve il rehberlerini yalnız güncel makbuz, tarama kapsamı ve dosya özetleri uyuştuğunda kullanır. Gece çıktıları için `gece_durum.json` onayı da gerekir. Eski, onaysız veya yalnız tarihli bir klasörde bulunan çıktılar diskte kalır. Doğrulanmış boş sonuç önceki klasörü yeniden seçmez.
+- Aynı bağlantıdaki çelişkiler manuel kayıt, havuz, eski rehber ve birleşik çıktılarda da denetlenir. Eksik konumlar da incelemeye ayrılır. CSV, XLSX ve JSON tablolarında **İnceleme** işareti taşıyan satırlar havuza, HTML’ye veya KML’ye eklenmez. Yeni kanıtla çelişen eski bir sayfa kuyrukta bekler.
 
 ### 🌙 Gece Taraması ve yayın
 
@@ -237,7 +240,13 @@ Choose **Resume incomplete scan** with the original province, district, neighbor
 
 Corrupt or mismatched checkpoints prevent resume. Keep these files intact. Legacy JSON checkpoints and raw lists without a receipt support explicit local preview only. The global legacy ledger and raw pool cannot authorize skipping a search. Only complete, unexpired, same-scope caches qualify. A confirmed empty scan writes `[]`, preserves the previous nonempty raw snapshot as `.previous` and leaves the pool and publication queue unchanged. The `.receipt` file records scope, start time, search count and digest. A failed or cancelled search remains pending.
 
-The night queue holds the folder's writer lock, including during retries. The OS releases it on exit. Leave `scan.lock` in place. Legacy district completions without settings are held with a warning. Conflicting source observations and missing coordinates stay in the private tables under **İnceleme** for review and are withheld from automatic pool updates and maps.
+The night queue holds the folder's writer lock, including during retries. The OS releases it on exit. Leave `scan.lock` in place. Legacy district completions without settings are held with a warning.
+
+A single local operation stages the raw file and receipt, pool, district exports, optional combined exports and night acknowledgement. Cancellation or failure before commit leaves the last successful files intact. A changed nonempty raw snapshot and its receipt are archived even when settings stay the same.
+
+Renaming the stage to `tarama_json/.scan-commit` commits the batch. After a process exit the next locked access verifies the manifest and completes outstanding replacements. External readers can temporarily see a mix of versions during recovery. If a file is damaged or a target was changed outside the application, recovery stops. Keep the files and journal intact. This was tested with process interruptions on a local disk.
+
+Only the latest matching receipt and file digests qualify an output for district and province guides. Night scans also need a matching acknowledgement in `gece_durum.json`. Old timestamp folders stay on disk and cannot qualify on their name alone. Manual and legacy records, combined exports and queued guides use the same review rules. Disputed rows and rows with missing coordinates stay in private tables and are withheld from HTML and KML.
 
 ### Lezzet Atlası publishing destination
 
@@ -508,11 +517,12 @@ anlamına gelmez.
 
 ### Çevrimdışı regresyon ve maliyet / Offline regression and cost
 
-Windows PowerShell, Python 3.11, Tk. Testler geçici sentetik veri kullanır. The tests use temporary synthetic data.
+Windows PowerShell, Python 3.11.9, Tk. Geçici sentetik verilerle 96 test geçti. Kesinti, yeniden deneme, işlem kaydı, bozuk dosya, onaysız klasör, ilçe ve il rehberi, manuel kayıt çelişkileri ve 249/251 metre sınırı kapsanır. All 96 offline tests passed using temporary synthetic data. The Tk tests use a simulated browser. No live map or publishing service was contacted.
 
 ```powershell
 $env:PYTHONUTF8 = "1"
 python -B -m unittest discover
+python -B -m unittest test_scan_commit
 python -B test_scan_cost.py
 pythonw.exe local_radar_window.pyw --self-check
 ```
@@ -521,10 +531,10 @@ pythonw.exe local_radar_window.pyw --self-check
 
 | Kart / Cards | İşlem / Transactions | Kayıt / Write | Devam / Restore | Hazırla, havuz, ham / Prepare, pool, raw | Eşleştir / Match |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1,000 | 30 | 0.062 | 0.005 | 0.117 | 0.094 |
-| 10,000 | 300 | 0.577 | 0.036 | 1.194 | 0.793 |
+| 1,000 | 30 | 0.0673 | 0.0053 | 0.1874 | 0.0935 |
+| 10,000 | 300 | 0.5692 | 0.0295 | 1.3641 | 0.7586 |
 
-Her iki boyutta da kaydedilmiş aramalar tekrar çalışmadı. Medians of three local runs in seconds with two batches per 100-card search and equally sized candidate and reference lists. Both restores replayed zero completed searches. This measures local processing only. Network, browser, map accuracy, spreadsheet and guide rendering times are outside the benchmark.
+Her iki boyutta da kaydedilmiş aramalar tekrar çalışmadı. Hazırlama süresine havuz ve ham veri dosyalarının işlem kaydıyla tamamlanması dahildir. Medians of three local runs in seconds with two batches per 100-card search and equally sized candidate and reference lists. Both restores replayed zero completed searches. The preparation column includes the local pool and raw file transaction. Network, browser, map accuracy, spreadsheet and guide rendering times are outside the benchmark.
 
 ### Yerel konaklama eşleştirme / Local accommodation matching
 

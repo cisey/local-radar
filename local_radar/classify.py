@@ -364,7 +364,7 @@ def kayit_anahtari(r):
     point = (r.get("Enlem"), r.get("Boylam"))
     neighborhood = r.get("Mahalle") if None in point else None
     return (harita_linki(link), fold(r.get("Yer") or ""), r.get("İl") or "", r.get("İlçe"),
-            r.get("Tür"), point, neighborhood, r.get("Adres") or "")
+            r.get("Tür"), point, neighborhood, r.get("Adres") or "", r.get("Bölüm"), r.get("Grup"))
 
 
 def _tekrarsiz(kayitlar, yorum_anahtari, link_anahtari):

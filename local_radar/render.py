@@ -22,7 +22,7 @@ from .classify import (
     yemek_alt,
     yemek_disi_mi,
 )
-from .storage import _yeni_mi
+from .storage import _yeni_mi, map_rows
 from .text import _PUA, _ek_de, _ek_e, _populer_anahtar, _zincir_mi, fold
 
 _SABLON_KLASORU = config.SABLON_KLASORU
@@ -37,11 +37,20 @@ def _sablon_oku(ad):
     return _SABLON_ONBELLEK[ad]
 
 
+def _map_items(items):
+    """Legacy embedded guide data needs the same evidence checks as table rows."""
+    rows = [{"Yer": x.get("n"), "Harita Linki": x.get("l"), "İlçe": x.get("c"),
+             "Bölüm": x.get("A"), "Grup": x.get("S"), "Tür": x.get("t"),
+             "Enlem": x.get("e"), "Boylam": x.get("b"), "Adres": x.get("a"),
+             "İnceleme": x.get("İnceleme"), "item": x} for x in items]
+    return [r["item"] for r in map_rows(rows)]
+
+
 def _veri_temizle(veri):
     """Rehber verisini tekilleştirir, yemek-dışı/PUA kayıtları temizler, balık kategorisini günceller."""
     yemek = veri.get("O", {}).get("Yemek")
     ogeler = []
-    for x in veri.get("I", []):
+    for x in _map_items(veri.get("I", [])):
         if yemek_disi_mi(x.get("t", "")):
             continue
         item = dict(x)
@@ -261,7 +270,7 @@ def rehber_verisi_hazirla(kayitlar, yemek_sadece=False, alisveris_acik=True):
     ogeler = []
     kasap_var = False
     balik_var = False
-    for r in _tekrarsiz(kayitlar, "Yorum Sayısı", "Harita Linki"):
+    for r in _tekrarsiz(map_rows(kayitlar), "Yorum Sayısı", "Harita Linki"):
         bolum = r["Bölüm"]
         if ANA.get(bolum) == "Yemek" and yemek_disi_mi(r.get("Tür", "")):
             continue

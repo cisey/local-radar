@@ -512,7 +512,7 @@ class DesktopTests(IsolatedTest):
                 root.after_cancel(callback)
 
 
-class EntryTests(IsolatedTest):
+class NightFixture(IsolatedTest):
     def setUp(self):
         super().setUp()
         stack = ExitStack()
@@ -524,6 +524,7 @@ class EntryTests(IsolatedTest):
             self.night = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(self.night)
         n = self.night
+        self.queue_combined = n.il_birlestir_kuyruga_ekle
         n.TEKRAR_ONLEME_GUN = 0
         self.settings = dict(yemek=False, gezi=False, ozel_arama="otel", mahalle_bul=False)
         for name in ("log", "telegram", "depo_hazirla", "hepsi_ertele_kur",
@@ -533,6 +534,8 @@ class EntryTests(IsolatedTest):
         stack.enter_context(patch.object(n, "gui_ayarlari", return_value=self.settings))
         stack.enter_context(patch.object(n, "ilceleri_oku", return_value=[("Sakarya", "Sapanca", None)]))
 
+
+class EntryTests(NightFixture):
     def test_night_empty_once_and_ack_failure_resumes_before_cleanup(self):
         n = self.night
         with patch.object(scraper, "arama_yap", return_value=[]) as lookup:
