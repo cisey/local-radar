@@ -25,8 +25,10 @@ def source_digest(row):
     return scan_state.plan_digest(harita_linki(row.get("Harita Linki") or ""))
 
 
-def mark_review(rows, references=(), disputed=()):
+def mark_review(rows, references=(), disputed=None):
     """Flag every side of a conflicting source before filtering or deduplication."""
+    if disputed is None:
+        disputed = scan_state.disputed_sources()
     seen, held = {}, set()
     for row in chain(rows, references):
         evidence = kayit_anahtari(row)
@@ -44,7 +46,12 @@ def mark_review(rows, references=(), disputed=()):
     return rows
 
 
-def map_rows(rows, disputed=()):
+def quarantine_rows(rows):
+    return scan_state.quarantine_sources(source_digest(r) for r in rows
+                                         if r.get("İnceleme") and r.get("Harita Linki"))
+
+
+def map_rows(rows, disputed=None):
     return [r for r in mark_review(list(rows), disputed=disputed) if not r.get("İnceleme")]
 
 
@@ -77,7 +84,7 @@ def _yeni_mi(tarih):
 # ---------- Manuel mekanlar ----------
 def manuel_mekanlari_oku():
     try:
-        veri = scan_state.read_json(config.MANUEL_DOSYASI)
+        veri = scan_state.read_json(scan_output.read_path(config.MANUEL_DOSYASI))
     except FileNotFoundError:
         return []
     if not isinstance(veri, list) or any(not isinstance(m, dict) for m in veri):
@@ -174,7 +181,10 @@ def manuel_mekan_kaydet(veri):
             break
     else:
         liste.append(veri)
-    config._atomik_json(config.MANUEL_DOSYASI, liste, indent=1)
+    with scan_output.batch() as batch:
+        config._atomik_json(scan_output.path(config.MANUEL_DOSYASI), liste, indent=1)
+        scan_state.quarantine_sources(current_disputes())
+        batch.commit()
     return len(liste)
 
 
@@ -230,6 +240,7 @@ def havuz_birlestir(kayitlar, ayar, tam_tarama=False):
         r["Son Görülme"] = bugun
         havuz[key] = {**(eski or {}), **r}
 
+    quarantine_rows(kayitlar)
     if yeni or guncellenen:
         config._atomik_json(scan_output.path(config.HAVUZ), havuz)
 

@@ -169,7 +169,8 @@ def _export(rows, ayar, paths, **options):
 def _combined(pool, ayar, min_puan, min_oy, references=()):
     rows = [dict(r) for r in pool.values()]
     storage.manuel_ekle(rows, ayar, min_oy, ilce_filtre=False)
-    storage.mark_review(rows, references, scan_state.disputed_sources(ayar.get("dosya") if references else None))
+    storage.mark_review(rows, references)
+    storage.quarantine_rows(rows)
     rows = esik_uygula(rows, min_puan, min_oy, esikler=config.KATEGORI_ESIKLERI)
     ilceler = sorted({r.get("İlçe", "") for r in rows if r.get("İlçe")})
     combined = dict(ayar, baslik="Local Radar" + (" · " + ", ".join(ilceler) if ilceler else ""))

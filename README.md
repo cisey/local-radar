@@ -68,6 +68,7 @@ Windows’ta bağımlılıkları kurduktan sonra **`local_radar_window.pyw`** do
 - Uygulama hazırlık klasörünü `tarama_json/.scan-commit` adına taşıdığında işlemi kabul eder. Bu adımdan sonraki kesintide ilk kilitli erişim, içerik özetlerini denetleyip eksik dosyaları tamamlar. Bu sırada klasörü dışarıdan kullanan programlar geçici olarak farklı sürümler görebilir. Dosya bozuksa veya bir hedef değiştirilmişse kurtarma durur. Dosyaları ve işlem klasörünü koruyun. Bu akış yerel diskte süreç kesintileri için sınandı.
 - Gece kuyruğu ilçe ve il rehberlerini yalnız güncel makbuz, tarama kapsamı ve dosya özetleri uyuştuğunda kullanır. Gece çıktıları için `gece_durum.json` onayı da gerekir. Eski, onaysız veya yalnız tarihli bir klasörde bulunan çıktılar diskte kalır. Doğrulanmış boş sonuç önceki klasörü yeniden seçmez.
 - Aynı bağlantıdaki çelişkiler manuel kayıt, havuz, eski rehber ve birleşik çıktılarda da denetlenir. Eksik konumlar da incelemeye ayrılır. CSV, XLSX ve JSON tablolarında **İnceleme** işareti taşıyan satırlar havuza, HTML’ye veya KML’ye eklenmez. Yeni kanıtla çelişen eski bir sayfa kuyrukta bekler.
+- `tarama_json/scan_quarantine.json` incelemeye ayrılan kaynakların bağlantı özetlerini saklar. İlk oluşturulurken mevcut ve arşivlenmiş makbuzlardaki inceleme kayıtlarını da alır. Boş, filtreli veya farklı kapsamlı bir tarama, aynı bağlantının tekrar görülmesi ya da manuel kayıt değişikliği karantinayı kaldırmaz. Kaldırma için açık ve doğrulanmış inceleme gerekir. Bu sürümde kaldırma işlemi yoktur. Bozuk karantina dosyasını koruyun.
 
 ### 🌙 Gece Taraması ve yayın
 
@@ -247,6 +248,8 @@ A single local operation stages the raw file and receipt, pool, district exports
 Renaming the stage to `tarama_json/.scan-commit` commits the batch. After a process exit the next locked access verifies the manifest and completes outstanding replacements. External readers can temporarily see a mix of versions during recovery. If a file is damaged or a target was changed outside the application, recovery stops. Keep the files and journal intact. This was tested with process interruptions on a local disk.
 
 Only the latest matching receipt and file digests qualify an output for district and province guides. Night scans also need a matching acknowledgement in `gece_durum.json`. Old timestamp folders stay on disk and cannot qualify on their name alone. Manual and legacy records, combined exports and queued guides use the same review rules. Disputed rows and rows with missing coordinates stay in private tables and are withheld from HTML and KML.
+
+The local `tarama_json/scan_quarantine.json` ledger retains disputed source digests across restarts and imports holds from previous receipts, including archived ones. Empty or filtered scans, scope changes, manual edits and later positive observations cannot clear a hold. Release requires explicit verified review and is unavailable in this version. Preserve a damaged ledger for recovery.
 
 ### Lezzet Atlası publishing destination
 
@@ -517,7 +520,7 @@ anlamına gelmez.
 
 ### Çevrimdışı regresyon ve maliyet / Offline regression and cost
 
-Windows PowerShell, Python 3.11.9, Tk. Geçici sentetik verilerle 96 test geçti. Kesinti, yeniden deneme, işlem kaydı, bozuk dosya, onaysız klasör, ilçe ve il rehberi, manuel kayıt çelişkileri ve 249/251 metre sınırı kapsanır. All 96 offline tests passed using temporary synthetic data. The Tk tests use a simulated browser. No live map or publishing service was contacted.
+Windows PowerShell, Python 3.11.9, Tk. Geçici sentetik verilerle 101 test geçti. Kesinti, yeniden deneme, işlem kaydı, bozuk dosya, onaysız klasör, ilçe ve il rehberi, manuel kayıt çelişkileri ve 249/251 metre sınırı kapsanır. All 101 offline tests passed using temporary synthetic data. The Tk tests use a simulated browser. No live map or publishing service was contacted.
 
 ```powershell
 $env:PYTHONUTF8 = "1"

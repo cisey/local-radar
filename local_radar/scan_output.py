@@ -48,9 +48,11 @@ def _target(name):
     root = Path.cwd().resolve()
     if path.is_absolute() or path.drive or ".." in path.parts or not path.resolve().is_relative_to(root):
         raise ValueError("Unsafe output path")
-    if name in {config.HAVUZ, config.DOSYA_ELENENLER, config.DOSYA_HEPSI_CSV,
+    if name in {config.HAVUZ, config.MANUEL_DOSYASI, config.DOSYA_ELENENLER, config.DOSYA_HEPSI_CSV,
                 config.DOSYA_HEPSI_XLSX, config.DOSYA_HEPSI_HTML, config.DOSYA_HEPSI_JSON,
                 config.DOSYA_HEPSI_KML, "gece_durum.json"}:
+        return path
+    if path == Path(config.KLASOR_TARAMA_JSON) / "scan_quarantine.json":
         return path
     if path.parent == Path(config.KLASOR_TARAMA_JSON) and re.fullmatch(
             r"raw_[\w-]+\.json(?:\.[a-f0-9]{24}\.previous)?(?:\.receipt)?", path.name):
@@ -180,6 +182,16 @@ def batch():
             yield _local.active
         finally:
             _local.active = None
+
+
+def read_path(destination):
+    """Read our own staged updates without registering a new output."""
+    tx = getattr(_local, "active", None)
+    if tx:
+        name = Path(destination).as_posix()
+        if name in tx.files:
+            return tx.files[name][0]
+    return Path(destination)
 
 
 def path(destination):

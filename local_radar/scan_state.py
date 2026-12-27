@@ -3,6 +3,7 @@ from contextlib import closing, contextmanager
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import sqlite3
 import shutil
@@ -103,7 +104,13 @@ def save_raw(path, ayar, session, summary=None, night=False):
     staged = scan_output.path(path)
     config._atomik_json(staged, data)
     receipt["raw_sha256"] = scan_output.digest(staged)
-    receipt["held"] = summary.get("_held", []) if summary else []
+    # Retain a per-slug backup as well as the independent, folder-wide ledger.
+    held = _held_keys(old.get("held", []))
+    if summary:
+        held.update(summary.get("_held", []))
+        summary["_held"] = sorted(held)
+    quarantine_sources(held)
+    receipt["held"] = sorted(held)
     if summary and summary.get("adet", 0) > summary.get("inceleme", 0):
         receipt["folder"] = Path(summary["klasor"]).name
         for key in ("json", "html"):
@@ -118,16 +125,51 @@ def valid_receipt(meta):
             and meta.get("seal") == plan_digest({k: v for k, v in meta.items() if k != "seal"}))
 
 
-def disputed_sources(exclude=None):
-    """Negative evidence survives filtering and a later combined guide refresh."""
-    held = set()
-    for path in Path(config.KLASOR_TARAMA_JSON).glob("raw_*.json.receipt"):
-        try:
-            receipt = read_json(path)
-            if valid_receipt(receipt) and receipt["slug"] != exclude:
-                held.update(receipt.get("held", []))
-        except (ValueError, OSError, TypeError, KeyError, RecursionError):
-            continue
+def _quarantine():
+    return Path(config.KLASOR_TARAMA_JSON) / "scan_quarantine.json"
+
+
+def _held_keys(values):
+    if not isinstance(values, list) or not all(
+            isinstance(v, str) and re.fullmatch("[a-f0-9]{64}", v) for v in values):
+        raise ValueError("Invalid source quarantine")
+    return set(values)
+
+
+def disputed_sources():
+    """Only negative evidence. A later observation cannot grant clearance."""
+    path = scan_output.read_path(_quarantine())
+    try:
+        if path.exists():
+            record = read_json(path)
+            if (not isinstance(record, dict) or record.get("schema") != 1
+                    or record.get("seal") != plan_digest(["quarantine-v1", record["held"]])):
+                raise ValueError("Invalid source quarantine")
+            return _held_keys(record["held"])
+
+        # Upgrade pre-ledger scans, including a conflict superseded by an empty scan.
+        held = set()
+        for receipt in path.parent.glob("raw_*.receipt"):
+            meta = read_json(receipt)
+            if isinstance(meta, dict) and meta.get("schema") == 1 and "held" not in meta:
+                continue
+            if not valid_receipt(meta):
+                raise ValueError("Invalid historical receipt")
+            held.update(_held_keys(meta.get("held", [])))
+        return held
+    except (ValueError, KeyError, TypeError, OSError, RecursionError) as exc:
+        raise RuntimeError("Cannot verify source quarantine. Preserve the records for review.") from exc
+
+
+def quarantine_sources(keys):
+    """Under the scan lock. No automatic release, even for the same scope or URL."""
+    path = _quarantine()
+    previous = disputed_sources()
+    held = previous.union(keys)
+    if held != previous or not scan_output.read_path(path).exists():
+        values = sorted(held)
+        config._atomik_json(scan_output.path(path), {
+            "schema": 1, "held": values, "seal": plan_digest(["quarantine-v1", values])})
     return held
 
 

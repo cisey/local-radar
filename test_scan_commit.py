@@ -222,6 +222,88 @@ class ExportTests(fixtures.IsolatedTest):
         self.assertEqual(set(storage.havuz_yukle()), {card(9)["link"]})
 
 
+    def test_quarantine_survives_empty_filtered_other_scope_positive_and_restart(self):
+        config.HEPSI_URET = True
+        completed(PLAN, 1)
+        old_pool = Path(config.HAVUZ).read_bytes()
+        conflict = dict(card(1), ad="Farklı Restoran", metin="Restoran · Örnek Cad.")
+        with patch.object(scraper, "arama_yap", return_value=[conflict]):
+            self.assertEqual(run_scan()["inceleme"], 1)
+        held = scan_state.disputed_sources()
+        self.assertEqual(len(held), 1)
+        with patch.object(scraper, "arama_yap", return_value=[]):
+            self.assertTrue(run_scan()["bos"])
+        self.assertEqual(Path(config.HAVUZ).read_bytes(), old_pool)
+        self.assertEqual(scan_state.disputed_sources(), held)
+        pipeline.hepsi_yenile()
+        self.assertNotIn("<Placemark>", Path(config.DOSYA_HEPSI_KML).read_text(encoding="utf8"))
+        self.assertTrue(scan_state.read_json(config.DOSYA_HEPSI_JSON)[0]["İnceleme"])
+        self.assertEqual(completed(dict(PLAN, bolumler=[]), 1)["adet"], 0)
+        self.assertEqual(completed(dict(PLAN, kategoriler=["hotel"]), 2)["inceleme"], 0)
+        result = completed(PLAN, 1)
+        self.assertEqual((result["inceleme"], result["guncellenen"]), (1, 0))
+        self.assertNotIn("<Placemark>", Path(result["kml"]).read_text(encoding="utf8"))
+        self.assertEqual(scan_state.disputed_sources(), held)
+        code = """from test_scan_resume import offline, config, pipeline, scan_state
+from pathlib import Path
+with offline():
+    config.HEPSI_URET = True
+    pipeline.hepsi_yenile()
+    assert len(scan_state.disputed_sources()) == 1
+    assert Path(config.DOSYA_HEPSI_KML).read_text(encoding='utf8').count('<Placemark>') == 1
+    assert all(r['İnceleme'] for r in scan_state.read_json(config.DOSYA_HEPSI_JSON)
+               if '0x1!3d' in r['Harita Linki'])
+"""
+        proc = subprocess.run([sys.executable, "-B", "-c", code], cwd=Path.cwd(), timeout=30,
+                              env={**os.environ, "PYTHONPATH": str(fixtures.ROOT)}, capture_output=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode(errors="replace"))
+
+    def test_migrate_archived_conflict_and_refuse_corrupt_quarantine(self):
+        completed(PLAN, 1)
+        with patch.object(scraper, "arama_yap", return_value=[dict(card(1), ad="Other")]):
+            run_scan()
+        with patch.object(scraper, "arama_yap", return_value=[]):
+            run_scan()
+        ledger = Path("tarama_json/scan_quarantine.json")
+        held = scan_state.disputed_sources()
+        self.assertEqual(len(held), 1)
+        # Model the previous version's lost hold in its latest, valid receipt.
+        ledger.unlink()
+        receipt = Path("tarama_json/raw_Test.json.receipt")
+        meta = scan_state.read_json(receipt)
+        meta.pop("seal")
+        meta["held"] = []
+        meta["seal"] = scan_state.plan_digest(meta)
+        config._atomik_json(receipt, meta)
+        config.HEPSI_URET = True
+        pipeline.hepsi_yenile()
+        self.assertEqual(scan_state.disputed_sources(), held)
+        self.assertTrue(ledger.is_file())
+        for content in (b"{", b'{"schema":2,"held":[],"seal":"changed"}'):
+            receipt.write_bytes(content)
+            pipeline.hepsi_yenile()
+            self.assertNotIn("<Placemark>", Path(config.DOSYA_HEPSI_KML).read_text(encoding="utf8"))
+        prior = snapshot()
+        record = scan_state.read_json(ledger)
+        record["held"] = []
+        config._atomik_json(ledger, record)
+        with self.assertRaisesRegex(RuntimeError, "quarantine"):
+            pipeline.hepsi_yenile()
+        with self.assertRaisesRegex(RuntimeError, "quarantine"):
+            storage.manuel_mekan_kaydet(dict(ad="Başka", link=card(1)["link"]))
+        self.assertFalse(Path(config.MANUEL_DOSYASI).exists())
+        self.assertEqual(snapshot(), prior)
+
+    def test_failed_conflict_ack_does_not_commit_quarantine(self):
+        completed(PLAN, 1)
+        with patch.object(scraper, "arama_yap", return_value=[dict(card(1), ad="Other")]):
+            with self.assertRaises(OSError):
+                run_scan(on_complete=unittest.mock.Mock(side_effect=OSError("ack")))
+        self.assertEqual(scan_state.disputed_sources(), set())
+        self.assertEqual(run_scan(devam=True)["inceleme"], 1)
+        self.assertEqual(len(scan_state.disputed_sources()), 1)
+
+
 class DiscoveryTests(fixtures.NightFixture):
     def test_orphan_unacknowledged_or_changed_output_never_reaches_province(self):
         n = self.night
@@ -361,6 +443,34 @@ class DiscoveryTests(fixtures.NightFixture):
             self.assertTrue(run_scan(plan)["bos"])
         self.assertTrue(Path(previous["json"]).exists())
         self.assertEqual(n.tarama_klasorleri(), {})
+
+
+    def test_night_empty_ack_keeps_conflict_out_of_district_and_province(self):
+        n = self.night
+        n.GERCEK_ILCE_ATA = False
+        completed(dict(PLAN, dosya="Serdivan", ilce="Serdivan"), 1)
+        completed(dict(PLAN, dosya="Hendek", ilce="Hendek"), 2)
+        with patch.object(scraper, "arama_yap", return_value=[dict(card(1), ad="Başka")]):
+            n.gece_calistir()
+        held = n.durum_oku()["tarama_onaylari"]["Sapanca"]["held"]
+        self.assertEqual(len(held), 1)
+        self.settings["ozel_arama"] = "hotel"
+        with patch.object(scraper, "arama_yap", return_value=[]):
+            n.gece_calistir()
+        self.assertEqual(n.durum_oku()["tarama_onaylari"]["Sapanca"]["held"], held)
+        self.assertEqual(n.il_birlestir("Sakarya")[2], 1)
+        self.assertEqual(completed(dict(PLAN, dosya="Serdivan", ilce="Serdivan"), 1)["inceleme"], 1)
+
+    def test_manual_conflict_cannot_be_cleared_by_later_input(self):
+        completed(PLAN, 1)
+        storage.manuel_mekan_kaydet(dict(ad="Başka", tur="Restoran", link=card(1)["link"],
+                                          il="Sakarya", ilce="Sapanca"))
+        config._atomik_json(config.MANUEL_DOSYASI, [])
+        self.assertEqual(len(scan_state.disputed_sources()), 1)
+        self.assertEqual(completed(PLAN, 1)["inceleme"], 1)
+        config.HEPSI_URET = True
+        pipeline.hepsi_yenile()
+        self.assertNotIn("<Placemark>", Path(config.DOSYA_HEPSI_KML).read_text(encoding="utf8"))
 
 
 if __name__ == "__main__":

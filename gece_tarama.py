@@ -796,7 +796,9 @@ def _satirlar_oku(slug, yol):
     mtime = _digest(Path(yol))
     kayit = _SATIR_ONBELLEK.get(slug)
     if kayit is None or kayit[0] != yol or kayit[1] != mtime:
-        rows = g.map_rows(scan_state.read_json(yol))
+        # Keep the original visible rows in this cache. The queue must see
+        # newly quarantined sources in old HTML and withhold the whole page.
+        rows = g.map_rows(scan_state.read_json(yol), disputed=())
         for r in rows:
             if r.get("_puansiz"):
                 r["Puan"], r["Yorum Sayısı"], r["Güvenilir Skor"] = 0.0, 0, 0.0
@@ -1407,9 +1409,13 @@ def _gece_calistir(enabled):
                 if anahtar not in saved["bitenler"]:
                     saved["bitenler"].append(anahtar)
                 saved["tarama_ayarlari"][anahtar] = gece_imzasi(il, ilce, km, s)
-                saved.setdefault("tarama_onaylari", {})[slug] = {
+                approvals = saved.setdefault("tarama_onaylari", {})
+                held = set(approvals.get(slug, {}).get("held", []))
+                held.update(ozet.get("_held", []))
+                scan_state.quarantine_sources(held)
+                approvals[slug] = {
                     "key": anahtar, "receipt": ozet["receipt"], "settings": saved["tarama_ayarlari"][anahtar],
-                    "held": ozet.get("_held", [])}
+                    "held": sorted(held)}
                 if not ozet.get("bos") and ozet["adet"] > ozet.get("inceleme", 0):
                     saved["yuklenmemis"][slug] = ozet["html"]
                     saved.setdefault("birlesik_bekleyen", {})[slug] = il
