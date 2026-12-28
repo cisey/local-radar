@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import tempfile
 from .geo import mesafe_km, valid_point
-from .konaklama_queue import fold, category, canonical_location, CATEGORIES, IL_ILCE
+from .konaklama_queue import fold, category, canonical_location, CATEGORIES, IL_ILCE, ambiguous_lodging
 
 MAX_BYTES = 20 * 1024 * 1024
 MAX_ROWS = 30000
@@ -33,7 +33,7 @@ def normalized(value):
 
 def alias(value):
     result = " ".join(token for token in value.split() if token not in GENERIC)
-    return result if len(result.replace(" ", "")) >= 5 else ""
+    return result if len(result.replace(" ", "")) >= 3 else ""
 
 
 def _safe_name(value):
@@ -95,8 +95,47 @@ def _source_details(row):
 
 
 _CATEGORIES = {fold(c): c for c in CATEGORIES}
-_NON_LODGING = re.compile(r"\b(restaurant|restoran|lokanta|lokantasi|cafe|kafe)\b")
 REVIEW_DISTANCE_KM = 0.25
+# 0.0025 degrees latitude and 0.005 longitude are each wider than 250 m
+# throughout the accepted Turkey bounding box; inspect adjacent cells only.
+NEARBY_POOL_LIMIT = 1000
+MAX_NEARBY_CHECKS = 100000
+_WEAK_FUZZY = set("grand royal thermal termal resort spa palace beach residence suites suite luxury city".split())
+_LOCALITY_WORDS = set(normalized(" ".join(IL_ILCE.keys())).split())
+_LOCALITY_WORDS.update(normalized(place) for districts in IL_ILCE.values() for place in districts.split(",")
+                       if len(normalized(place)) >= 4 and " " not in normalized(place))
+
+
+def _cell(point):
+    return math.floor(point[0] / .0025), math.floor(point[1] / .005)
+
+
+def _branch_markers(value):
+    return set(re.findall(r"\b(?:blok|sube|bina)\s+([a-z]|[0-9]+)\b", value)
+               + re.findall(r"\b([a-z]|[0-9]+)\s+(?:blok|sube|bina)\b", value)
+               + re.findall(r"\b([0-9]+)$", value))
+
+
+def _weak_fuzzy_pair(row, ref):
+    # Similar district/marketing words alone don't distinguish a property.
+    weak = GENERIC | _WEAK_FUZZY | set(normalized(row["province"] + " " + row["district"]).split())
+    left = set(row["alias"].split()) - weak
+    right = set(ref["alias"].split()) - weak
+    # A locality can be embedded in a name outside its administrative area.
+    # Similar names still need a shared distinguishing token other than locality.
+    locality = _LOCALITY_WORDS
+    left -= locality
+    right -= locality
+    common = left & right
+    different = left ^ right
+    return not common or (len(common) == 1 and bool(left - right) and bool(right - left)
+                          and all(len(token) <= 3 for token in different))
+
+
+def _branch_conflict(row, ref):
+    left = _branch_markers(row["normalized"])
+    right = _branch_markers(ref["normalized"])
+    return bool(left and right and left != right)
 
 
 def _point(row, columns, geometry):
@@ -242,7 +281,7 @@ def read_input(path, source_label, *, scope=None, scope_confirmed=False):
             # Exclude sensitive institutional/dorm names even if the type label is generic.
             if category(name) is None:
                 typ = None
-            elif typ is not None and _NON_LODGING.search(norm):
+            elif typ is not None and ambiguous_lodging(norm):
                 typ = "Diğer / inceleme"
             result.append({"row": i, "name": name, "province": il, "district": ilce,
                            "category": typ, "normalized": norm, "alias": alias(norm),
@@ -258,11 +297,14 @@ def compare(candidates, reference, candidate_meta, reference_meta):
     by_exact, by_alias, by_token = (defaultdict(list) for _ in range(3))
     name_areas = defaultdict(lambda: defaultdict(list))
     name_counts = Counter()
+    by_cell = defaultdict(list)
     for ref in reference:
         area = (ref["province"], ref["district"])
         by_exact[(*area, ref["normalized"])].append(ref)
         name_areas[ref["normalized"]][area].append(ref)
         name_counts[ref["normalized"]] += 1
+        if ref["category"] is not None and isinstance(ref["_point"], tuple):
+            by_cell[(*area, *_cell(ref["_point"]))].append(ref)
         if ref["alias"]:
             by_alias[(*area, ref["alias"])].append(ref)
             for token in set(ref["alias"].split()):
@@ -279,6 +321,7 @@ def compare(candidates, reference, candidate_meta, reference_meta):
     fuzzy_comparisons = 0
     fuzzy_work = 0
     fuzzy_exhausted = False
+    nearby_checks = 0
     for row in candidates:
         area = (row["province"], row["district"])
         key = (*area, row["normalized"])
@@ -351,6 +394,35 @@ def compare(candidates, reference, candidate_meta, reference_meta):
                             suggestions = suggestions[:5]
                             if count:
                                 state, reason = ("fuzzy_candidate", "similar_distinctive_name") if count == 1 else ("manual_review", "multiple_fuzzy_rows")
+            if state == "no_match" and row["alias"] and isinstance(row["_point"], tuple):
+                x, y = _cell(row["_point"])
+                cells = [by_cell.get((*area, x + i, y + j), ()) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+                cell_count = sum(map(len, cells))
+                if cell_count > NEARBY_POOL_LIMIT:
+                    state, reason, count = "manual_review", "nearby_pool_too_broad", None
+                elif nearby_checks + cell_count > MAX_NEARBY_CHECKS:
+                    state, reason, count = "manual_review", "nearby_budget_exhausted_incomplete", None
+                else:
+                    nearby_checks += cell_count
+                    pool = [r for cell in cells for r in cell
+                            if r["alias"] and mesafe_km(row["_point"], r["_point"]) <= REVIEW_DISTANCE_KM]
+                    work = sum(len(row["alias"]) * len(r["alias"]) for r in pool)
+                    if pool and (fuzzy_exhausted or fuzzy_comparisons + len(pool) > MAX_FUZZY_COMPARISONS
+                                 or fuzzy_work + work > MAX_FUZZY_WORK):
+                        state, reason, count = "manual_review", "fuzzy_budget_exhausted_incomplete", None
+                        fuzzy_exhausted = True
+                    else:
+                        fuzzy_comparisons += len(pool)
+                        fuzzy_work += work
+                        for r in pool:
+                            score = SequenceMatcher(None, row["alias"], r["alias"], autojunk=False).ratio()
+                            if score >= 0.82:
+                                suggestions.append((r, score))
+                        if suggestions:
+                            suggestions.sort(key=lambda item: (-item[1], item[0]["row"]))
+                            count = len(suggestions)
+                            suggestions = suggestions[:5]
+                            state, reason = "manual_review", "nearby_similar_name_unverified"
             if row.get("source_id") and candidate_ids[row["source_id"]] > 1:
                 state, reason = "manual_review", "duplicate_candidate_source_id"
             elif candidate_dups[key] > 1:
@@ -371,6 +443,14 @@ def compare(candidates, reference, candidate_meta, reference_meta):
             elif state in ("exact_unique", "alias_candidate") and row["alias"] and (
                     alias_counts[row["alias"]] > 1 or cross_count):
                 state, reason = "manual_review", "ambiguous_reference_alias"
+            elif state == "alias_candidate" and len(row["alias"].replace(" ", "")) < 5:
+                state, reason = "manual_review", "short_alias_unverified"
+            elif state == "fuzzy_candidate" and any(_branch_conflict(row, r) for r, _ in suggestions):
+                state, reason = "manual_review", "different_branch_markers"
+            elif state == "fuzzy_candidate" and any(alias_counts[r["alias"]] > 1 for r, _ in suggestions):
+                state, reason = "manual_review", "ambiguous_reference_fuzzy_alias"
+            elif state == "fuzzy_candidate" and any(_weak_fuzzy_pair(row, r) for r, _ in suggestions):
+                state, reason = "manual_review", "weak_distinctive_name"
             elif state in ("exact_unique", "alias_candidate", "fuzzy_candidate") and reference_meta.get("location_origin") == "declared_scope":
                 state, reason = "manual_review", "declared_scope_" + state + "_unverified"
             same_id = reported_ids.get((bool(row.get("source_details")), row.get("source_id")))
@@ -400,7 +480,7 @@ def compare(candidates, reference, candidate_meta, reference_meta):
     for row in results:
         if row["suggestion_count"] == 1 and row["suggestions"] and proposal_counts[row["suggestions"][0]["reference_row"]] > 1:
             row["state"], row["reason"] = "manual_review", "many_candidates_one_reference"
-    return {"schema": 2, "algorithm": "district-name-v4", "candidate_source": candidate_meta,
+    return {"schema": 2, "algorithm": "district-name-v5", "candidate_source": candidate_meta,
             "reference_source": reference_meta, "private_local_only": True,
             "fuzzy_work": {"comparisons": fuzzy_comparisons, "work_units": fuzzy_work,
                            "comparison_limit": MAX_FUZZY_COMPARISONS, "work_limit": MAX_FUZZY_WORK, "budget_exhausted": fuzzy_exhausted},

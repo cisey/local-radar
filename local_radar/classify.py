@@ -5,6 +5,7 @@ from urllib.parse import parse_qsl, urlsplit, urlunsplit, urlencode
 
 from . import config
 from .text import GURULTU, fold
+from .konaklama_queue import excluded_lodging
 
 # ---------- Arama anahtar kelimeleri ----------
 YEMEK = [
@@ -249,6 +250,16 @@ def siniflandir(ad, tur, fiyat):
     m = fold(ad + " " + tur)
     kelimeler = set(re.findall(r"[a-z0-9]+", m))
     for bolum, grup, kws in KURALLAR:
+        if grup == "Konaklama":
+            # Do not let a hotel-like substring override the remaining rules
+            # for non-lodging facilities. Turkish possessive forms still count.
+            if excluded_lodging(m):
+                continue
+            if re.search(r"\b(?:otel(?:i|leri)?|hotel(?:s)?|konaklama|"
+                         r"pansiyon(?:u|lari)?|apart(?:i|otel)?|hostel|"
+                         r"konukevi|konuk evi|ogretmenevi|ogretmen evi)\b", m):
+                return bolum, grup
+            continue
         for k in kws:
             if k.startswith("="):
                 if k[1:] in kelimeler:
