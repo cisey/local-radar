@@ -22,9 +22,32 @@ def fold(value):
     return " ".join("".join(c for c in unicodedata.normalize("NFKD", value.casefold().replace("ı", "i"))
                             if not unicodedata.combining(c)).split())
 
+# Scope exclusions apply to the type and to facility names, even when a provider
+# labels an apartment building, animal boarding facility or supplier as a hotel.
+_SCOPE_EXCLUDED = re.compile(
+    r"\b(yurt|yurdu|yurtlari|kyk|polisevi|polisevleri|polis|askeri|askeriye|"
+    r"jandarma|karakol|orduevi|ordu evi|garnizon|subay|astsubay|tugay|kisla)\b"
+    r"|\b(?:ogrenci|kiz|erkek)\s+(?:apart(?:i|lari)?|yurdu|konutu)\b"
+    r"|\bapartman(?:i|lari)?\b"
+    r"|\b(?:kopek|kedi|evcil hayvan)\s+(?:otel(?:i|leri)?|pansiyon(?:u|lari)?|"
+    r"hotel|boarding)\b"
+    r"|\b(?:otel|hotel)\s+(?:ekipman(?:lari)?|malzeme(?:leri)?|"
+    r"tekstil(?:i)?|mobilya(?:lari)?)\b")
+
+# Combined hotel/restaurant wording is ambiguous, not grounds for deletion.
+_NON_LODGING_REVIEW = re.compile(
+    r"\b(?:restaurant|restoran(?:i|lari)?|lokanta(?:si|lari)?|"
+    r"cafe(?:si)?|kafe(?:si)?|bistro|pastane(?:si)?|kahvalti|dugun|emlak)\b")
+
+def excluded_lodging(value):
+    return bool(_SCOPE_EXCLUDED.search(" ".join(re.findall(r"[a-z0-9]+", fold(value)))))
+
+def ambiguous_lodging(value):
+    return bool(_NON_LODGING_REVIEW.search(" ".join(re.findall(r"[a-z0-9]+", fold(value)))))
+
 def category(value):
     s = fold(value)
-    if re.search(r"\b(yurt|yurdu|yurtlari|kyk|polisevi|polis|askeri|askeriye|jandarma|karakol|orduevi|ordu evi)\b", s):
+    if excluded_lodging(s):
         return None
     aliases = {
         "otel": "Otel", "hotel": "Otel", "butik otel": "Butik otel", "motel": "Motel",

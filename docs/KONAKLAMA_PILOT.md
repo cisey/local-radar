@@ -18,3 +18,9 @@ Amaç: yeni bir tarayıcı veya veri sistemi inşa etmeden mevcut Local Radar'ı
 Yerel masaüstü taramaları için `output/scan-logs/` altında zaman damgalı kayıt; Gece Taraması için `gece_log.txt`; arama bazında START, COMPLETE, INCOMPLETE, PAUSED; filtre özeti, `efficiency_report.txt`, `excluded_places.csv`, geçerli durum makbuzu ve SQLite ara kayıtları. Log bir kaydın doğruluk veya kaynak izni kanıtı değildir; private log/ham dosya yayınlanmaz.
 
 Hedef üç günde bitirmek bir varsayımdır: ilk iki ilçenin ölçülen süre ve kalite sonuçları olmadan 28 ilçeye, ardından 81 ile kesin süre tahmini yapılmaz. Konum/kimlik sorunları raporda ayrılır, gerçek test ve veri yayın izni olmadan Konaklama Atlası'na aktarılmaz.
+
+## Eşleştirme güvenlik kontrolleri (pilot)
+
+- İnsan konaklaması olmayan apartman, hayvan pansiyonu, otel ekipmanı ve kapsam dışı öğrenci/askerî tesisler ayrı tutulur. Otel/restoran gibi birleşik veya belirsiz adlar incelemeye ayrılır; otomatik silinmez.
+- Kısa marka adları, şube/blok farkları ve yalnız ortak bölge/pazarlama sözcüklerine dayanan benzerlikler manuel incelenir. İsim bloklaması sonuç vermediğinde aynı ilçe içindeki geçerli yakın koordinatlar sınırlı bir ek aday araması için kullanılır; yakınlık tek başına eşleşme değildir. Yoğun veri veya işlem bütçesi tükenince inceleme gerekir.
+- `no_match` "yeni, doğrulanmış tesis" anlamına gelmez. Tüm sonuçlarda kimlik, konum, kaynak bağlantısı ve rota uygunluğu doğrulama bayrakları false kalır; raporlar yereldir. Sentetik testler gerçek tesisleri/konumları doğrulamaz.
