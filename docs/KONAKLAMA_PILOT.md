@@ -24,3 +24,15 @@ Hedef üç günde bitirmek bir varsayımdır: ilk iki ilçenin ölçülen süre 
 - İnsan konaklaması olmayan apartman, hayvan pansiyonu, otel ekipmanı ve kapsam dışı öğrenci/askerî tesisler ayrı tutulur. Otel/restoran gibi birleşik veya belirsiz adlar incelemeye ayrılır; otomatik silinmez.
 - Kısa marka adları, şube/blok farkları ve yalnız ortak bölge/pazarlama sözcüklerine dayanan benzerlikler manuel incelenir. İsim bloklaması sonuç vermediğinde aynı ilçe içindeki geçerli yakın koordinatlar sınırlı bir ek aday araması için kullanılır; yakınlık tek başına eşleşme değildir. Yoğun veri veya işlem bütçesi tükenince inceleme gerekir.
 - `no_match` "yeni, doğrulanmış tesis" anlamına gelmez. Tüm sonuçlarda kimlik, konum, kaynak bağlantısı ve rota uygunluğu doğrulama bayrakları false kalır; raporlar yereldir. Sentetik testler gerçek tesisleri/konumları doğrulamaz.
+
+## Kategori inceleme sıralaması (öneri)
+
+Yerel Overture CSV ve aynı dosya ile üretilen güncel Local Radar eşleştirme raporunu kullan:
+
+```powershell
+python -m local_radar.konaklama_category_review places-private.csv comparison.json --authorized-local-use
+```
+
+Araç yalnız daha önce manuel incelemeye ayrılmış, kategorisi belirsiz Overture adayları için ayrı bir özel inceleme CSV'si ve sayısal JSON özeti üretir. Adındaki açık tür ifadesi ile sağlayıcının bildirilen kategorisi uyumluysa Villa, Bungalov, Dağ Evi, Tiny House, Pansiyon, Apart gibi **öneriler** gruplandırılır. Karma işletme adları, birden fazla tür ifadesi, çelişkili sağlayıcı tipi, zayıf isim işareti ve desteklenmeyen lisans bildirimleri kararsız bırakılır.
+
+Kaynak dosyası özeti, aday satırı, mevcut eşleştirme durumu ve doğrulama bayrakları kontrol edilir. İşlem kaynak kategorisini, eşleştirme sayısını veya inceleme durumunu değiştirmez; kategori önerisi de bağımsız doğrulama değildir. Çıktılar `output/konaklama-category-review/private-*/` altında yereldir, otomatik yayınlanmaz. Kaynak izinleri değişmez; ağ isteği yapılmaz.
