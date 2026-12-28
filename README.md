@@ -8,6 +8,8 @@
 
 ## Türkçe
 
+**28 Aralık 2026 — Konaklama pilotu:** PR #13 ayrı tarama günlükleri ve arama tanısı, #14 konaklama eşleştirme güvenliği, #15 çevrimdışı kategori inceleme önerileri main dalındadır. Kategori önerileri yalnız manuel incelemedeki belirsiz adaylara yardımcıdır; kaynak türünü veya önceki eşleştirme kararını değiştirmez, kimlik/konum/aktiflik doğrulaması veya yayın/rota uygunluğu oluşturmaz. Özel girdi/çıktıları Git'e eklemeyin. Ayrıntı: [Konaklama pilotu](docs/KONAKLAMA_PILOT.md).
+
 Local Radar, seçtiğiniz ilçe veya mahalle için **Google Haritalar’dan mekân verisi toplayan** bir masaüstü aracıdır. Mekân adı, kategori, puan, yorum sayısı, adres ve koordinat gibi bilgileri derler; kayıtları filtreler, yinelenenleri birleştirir ve dışa aktarır. Etkileşimli HTML rehberi bu çıktılardan biridir.
 
 ### 🌐 Canlı rehberler
@@ -193,6 +195,8 @@ Kullanılan araçlar ve kaynaklar: Playwright, OpenStreetMap/Nominatim/Overpass,
 <a id="en"></a>
 
 ## English
+
+**28 December 2026 — Lodging pilot:** PR #13 adds separate scan logs and per-search diagnostics; #14 hardens lodging matching; #15 adds offline category review suggestions. Suggestions assist manual review of ambiguous candidates only; they do not replace source categories, change match decisions, verify identity/location/operation, or authorize publishing/routing. Keep private input/output out of Git. See [Lodging pilot](docs/KONAKLAMA_PILOT.md).
 
 Local Radar is a desktop tool for **collecting place data from Google Maps** for a selected district or neighborhood. It gathers fields such as place name, category, rating, review count, address, and coordinates, then filters, deduplicates, and exports the records. An interactive HTML guide is one of the available outputs.
 
