@@ -187,6 +187,7 @@ PROFILLER_DOSYASI = "profiles.json"
 # ---------- İl / İlçe verisi ----------
 from local_radar.locations import IL_ILCE
 from local_radar import scan_state
+from local_radar.run_log import ScanRunLog
 ILLER = sorted(IL_ILCE.keys())
 
 
@@ -210,11 +211,12 @@ class Pencere:
         self.t0 = None
         self.son_ilerleme = (0, 0)
         self.damgalar = []
+        self.scan_log = None
         self._tumu_guncelle = False
         self.kategori_esikleri = {k: dict(v) for k, v in getattr(g, 'VARSAYILAN_ESIKLER', {}).items()} if 'g' in globals() else {}
 
         if 'g' in globals():
-            g.LOG = lambda m: self.kuyruk.put(("log", str(m)))
+            g.LOG = self._scan_event
 
         ana = ttk.Frame(kok, padding=(12, 6, 12, 6))
         ana.pack(fill="both", expand=True)
@@ -827,7 +829,17 @@ class Pencere:
     def kapanis(self):
         self.ayarlari_kaydet()
         self.durdur.set()
+        self._persist_scan_log("Window closed; stop requested.")
         self.kok.destroy()
+
+    def _persist_scan_log(self, mesaj):
+        run = self.scan_log
+        if run is not None and run.write(mesaj) is False:
+            self.kuyruk.put(("log", f"UYARI / WARNING: Log yazılamıyor / cannot write log: {run.path}"))
+
+    def _scan_event(self, mesaj):
+        self._persist_scan_log(mesaj)
+        self.kuyruk.put(("log", str(mesaj)))
 
     def yaz(self, mesaj):
         self.gunluk.configure(state="normal")
@@ -861,6 +873,7 @@ class Pencere:
                     self.baslat.configure(state="normal")
                     self.dur.configure(state="disabled")
                     self.t0 = None
+                    self.scan_log = None
                     if self.ozet:
                         for d in (self.excel, self.rehber, self.rehber_sade, self.json_btn, self.kml_btn, self.klasor_btn):
                             d.configure(state="normal")
@@ -900,7 +913,7 @@ class Pencere:
     def durdur_tikla(self):
         self.durdur.set()
         self.dur.configure(state="disabled")
-        self.yaz("⏹ Durdurma sinyali gönderildi, mevcut adım tamamlanıyor...")
+        self._scan_event("⏹ Durdurma sinyali gönderildi, mevcut adım tamamlanıyor...")
 
     def baslat_tikla(self):
         try:
@@ -953,6 +966,19 @@ class Pencere:
                  verimsiz=self.verimsiz.get(), sabit_izgara=self.sabit_izgara.get(),
                  hucre_km=max(0.2, hucre_km), kategori_esikleri=self._kategori_esikleri_kayitlik())
 
+        try:
+            self.scan_log = ScanRunLog()
+        except OSError as exc:
+            self.baslat.configure(state="normal")
+            self.dur.configure(state="disabled")
+            self.t0 = None
+            if self.ozet:
+                for d in (self.excel, self.rehber, self.rehber_sade, self.json_btn, self.kml_btn, self.klasor_btn):
+                    d.configure(state="normal")
+            messagebox.showerror("Local Radar", f"Tarama günlüğü oluşturulamadı: {exc}")
+            return
+        self._scan_event(f"Log: {self.scan_log.path}")
+        self._scan_event(f"START il={v['il']} ilce={v['ilce']} mode={'replay' if v['ham'] else 'resume' if v['devam'] else 'new'}")
         threading.Thread(target=self.calis, args=(v,), daemon=True).start()
 
     def calis(self, v):
@@ -960,6 +986,7 @@ class Pencere:
             with scan_state.scan_lock():
                 self._calis(v)
         except (OSError, RuntimeError) as exc:
+            self._scan_event(f"FAILED ({type(exc).__name__}) before scan.")
             self.kuyruk.put(("hata", str(exc)))
 
     def _calis(self, v):
@@ -991,7 +1018,7 @@ class Pencere:
                     ham_kullan = ham_yolu
                 elif os.path.exists(ara_yolu):
                     ham_kullan = ara_yolu
-                    self.kuyruk.put(("log", "Tamamlanmış ham veri yok; yarım kalan taramanın ara kaydı kullanılıyor."))
+                    self._scan_event("Tamamlanmış ham veri yok; yarım kalan taramanın ara kaydı kullanılıyor.")
                 else:
                     raise RuntimeError(f"Bu arama için ham veri yok: {ham_yolu}\n"
                                        "Önce normal bir tarama yapın; ham veri her taramada otomatik kaydedilir.")
@@ -1002,7 +1029,7 @@ class Pencere:
             elle = v["yaricap"]
             alanlar = []
             for ad, sorgular in hedefler:
-                self.kuyruk.put(("log", f"Konum bulunuyor: {ad}"))
+                self._scan_event(f"Konum bulunuyor: {ad}")
                 s = g.alan_bul(ad, sorgular, ilce_geneli=not mahalleler)
                 if not s:
                     raise RuntimeError(f"'{ad}' bulunamadı. Yazımı kontrol et ya da mahalle adını değiştir.")
@@ -1011,11 +1038,11 @@ class Pencere:
                     r = float(elle.replace(",", "."))
                     kaynak = "elle girilen yarıçap"
                 alanlar.append((enlem, boylam, r, g.zoom_sec(r)))
-                self.kuyruk.put(("log", f"   Alan: {enlem:.4f}, {boylam:.4f} · yarıçap {r} km ({kaynak})"))
+                self._scan_event(f"   Alan: {enlem:.4f}, {boylam:.4f} · yarıçap {r} km ({kaynak})")
 
             if not v["ham"]:
                 if v["izgara"]:
-                    self.kuyruk.put(("log", "Akıllı bölme açık: yoğun yerler otomatik parçalanır, boş yerler tek aramada kapanır."))
+                    self._scan_event("Akıllı bölme açık: yoğun yerler otomatik parçalanır, boş yerler tek aramada kapanır.")
                 g.HIZLI_YUKLEME = g.HIZLI_KAYDIRMA = bool(v.get("hizli", True))
                 g.PARALEL = max(1, int(v.get("paralel", 1)))
                 g.TEKRAR_ONLEME_GUN = 30 if v.get("tekrar") else 0
@@ -1071,7 +1098,7 @@ class Pencere:
                     metin = ("TÜMÜNÜ ARA seçildi. Bu seçim çok sayıda arama yapacak ve saatler sürebilir. "
                              "Büyük ve yoğun ilçelerde süre birkaç katına çıkabilir.\n\nDevam edilsin mi?")
                 if not self._onay_sor("Uzun sürecek tarama", metin):
-                    self.kuyruk.put(("log", "Kullanıcı iptal etti."))
+                    self._scan_event("CANCELLED: Kullanıcı iptal etti.")
                     self.kuyruk.put(("iptal",))
                     return
 
@@ -1088,6 +1115,9 @@ class Pencere:
                 alisveris_acik=bool(v.get("alisveris") or v.get("tumu")),
             )
 
+            self._scan_event(f"PLAN terms={len(kategoriler)} min_rating={v['min_puan']} "
+                             f"min_reviews={v['min_oy']} workers={v['paralel']} "
+                             f"fixed_grid={v['sabit_izgara']} cell_km={v['hucre_km']}")
             g.esikleri_yukle(ayar)
             ozet = g.calistir(
                 ayar,
@@ -1099,10 +1129,18 @@ class Pencere:
                 ham_kullan=ham_kullan, devam=v.get("devam", False),
             )
             if self.durdur.is_set():
-                self.kuyruk.put(("log", "Tarama durduruldu. Aynı ayarlarla devam edebilirsiniz."
-                                 if dil_al() == "tr" else "Scan stopped. Resume with the same settings."))
+                self._scan_event("Tarama durduruldu. Aynı ayarlarla devam edebilirsiniz."
+                                 if dil_al() == "tr" else "Scan stopped. Resume with the same settings.")
+            if ozet is None:
+                self._scan_event("PAUSED: no completed result.")
+            else:
+                counts = " ".join(f"{key}={ozet[key]}" for key in
+                                  ("searches", "okunan", "adet", "inceleme", "yeni", "guncellenen", "kayip")
+                                  if key in ozet)
+                self._scan_event(f"COMPLETE {counts}")
             self.kuyruk.put(("bitti", ozet))
         except Exception as e:
+            self._scan_event(f"FAILED ({type(e).__name__}); see error_log.txt.")
             hata_yaz(traceback.format_exc())
             self.kuyruk.put(("hata", str(e)))
         finally:
@@ -1117,7 +1155,9 @@ class Pencere:
             etiket = "Total time" if dil_al() == "en" else "Toplam süre"
             self.sure.configure(text=f"{etiket}: {toplam_sure}")
             self.yaz(f"{etiket}: {toplam_sure}")
+            self._persist_scan_log(f"Elapsed: {toplam_sure}")
         self.t0 = None
+        self.scan_log = None
 
         try:
             import winsound; winsound.MessageBeep()

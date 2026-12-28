@@ -56,6 +56,10 @@ Windows’ta bağımlılıkları kurduktan sonra **`local_radar_window.pyw`** do
 | Kapsamlı | Daha geniş kategori grubunu tarar; uzun sürebilir. |
 | Sabit ızgara | Arama hücrelerinin büyüklüğünü kilometre olarak belirlemenizi sağlar. |
 
+### Tarama günlüğü
+
+Her masaüstü taraması `output/scan-logs/scan-<tarih-saat>-<kimlik>.log` altında ayrı, UTF-8, zaman damgalı bir günlük oluşturur. Konum, filtre/eşikler, arama kimliği, işçi, hücre, süre, bulunan ve yeni kart sayısı, bölünme ve sonuç durumu kaydedilir. Başarısız/yarım kalan arama tamamlanmış sayılmaz. Dosya oluşamazsa başlangıç durur; sonraki yazma hatası ekranda uyarılır. Gece taraması aynı arama durumlarını mevcut `gece_log.txt` dosyasına alır. Ham veri ve logları Git'e eklemeyin. Log teknik tanı içindir; gerçek kaydın doğruluğu veya yeniden kullanım hakkı değildir.
+
 ### Kesilen taramayı sürdürme
 
 **Yarım kalan taramaya devam et** seçeneğini aynı il, ilçe, mahalle, alan, ızgara, arama terimleri ve eşiklerle kullanın. Pencere sayısı değişebilir. Yeni bir iş için seçeneği kapatın. Aynı kapsamda yarım iş varsa üzerine yazılmaz. Gece kuyruğu eşleşen işi kendisi bulur.
