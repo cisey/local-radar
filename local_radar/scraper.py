@@ -488,6 +488,9 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                             sorgu = f"{kat} {yer}"
                             url = "https://www.google.com/maps/search/" + sorgu.replace(" ", "+") + "?hl=tr"
                         ilerleme(sira, sira + kalan, f"Searching: {sorgu}  (total {top_tum} places)")
+                        started = time.monotonic()
+                        label = f"search={sira} worker={no+1} target={anahtar}"
+                        config.LOG(f"SEARCH_START {label}")
                         yeni = 0
 
                         def save_partial(batch):
@@ -508,7 +511,8 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                                     return
                                 durum["eksik"] += 1
                             ust_uste_hata += 1
-                            config.LOG(f"   Search incomplete ({type(exc).__name__}). Resume to retry.")
+                            config.LOG(f"SEARCH_INCOMPLETE {label} seconds={time.monotonic()-started:.2f} "
+                                       f"error={type(exc).__name__}. Resume to retry.")
                             if not bitenler and ust_uste_hata == 1 and not engel_var_mi(sayfa):
                                 try:
                                     sayfa.screenshot(path=f"{config.DOSYA_TANI}.png")
@@ -531,6 +535,8 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                             continue
                         if durdur():
                             save_partial(kartlar)
+                            config.LOG(f"SEARCH_PAUSED {label} seconds={time.monotonic()-started:.2f} "
+                                       f"found={len(kartlar)} new={yeni}")
                             break
                         doygun = bool(alanlar) and not sabit_izgara and bolme and doygun_mu(kartlar, yer)
                         with kilit:
@@ -543,7 +549,8 @@ def tara(ayar, ilerleme=lambda i, n, m: print(f"[{i}/{n}] {m}"), durdur=lambda: 
                             v[1] += len(kartlar)
                             v[2] += yeni
                             v[3] = max(v[3], len(kartlar))
-                        config.LOG(f"   -> {len(kartlar)} places, {yeni} new" + ("  [dense: splitting]" if split else ""))
+                        config.LOG(f"SEARCH_COMPLETE {label} seconds={time.monotonic()-started:.2f} "
+                                   f"found={len(kartlar)} new={yeni} split={str(split).lower()}")
                         time.sleep(random.uniform(0.7, 1.5) if config.HIZLI_KAYDIRMA else 2)
                     finally:
                         with kilit:
