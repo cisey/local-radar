@@ -1,0 +1,108 @@
+name: Windows source release v2.0.4
+on:
+  pull_request:
+    paths:
+      - 'docs/RELEASE_2_0_4.md'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/RELEASE_2_0_4.md'
+permissions:
+  contents: read
+concurrency:
+  group: local-radar-v2-0-4-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  windows-package:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install runtime dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Build and verify exact tracked-source ZIP
+        shell: pwsh
+        run: |
+          python -c "import tomllib; assert tomllib.load(open('pyproject.toml','rb'))['project']['version']=='2.0.4'"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path dist | Out-Null
+          $name='Local-Radar-v2.0.4-Windows-source.zip'
+          git archive --format=zip --prefix='Local-Radar-v2.0.4/' --output="dist/$name" HEAD
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          @'
+          import pathlib, subprocess, zipfile
+          prefix = "Local-Radar-v2.0.4/"
+          archive = pathlib.Path("dist/Local-Radar-v2.0.4-Windows-source.zip")
+          expected = set(subprocess.check_output(["git", "ls-tree", "-r", "--name-only", "HEAD"], text=True).splitlines())
+          with zipfile.ZipFile(archive) as z:
+              assert z.testzip() is None
+              files = {name[len(prefix):] for name in z.namelist() if not name.endswith("/")}
+              assert files == expected, (expected-files, files-expected)
+              assert all(name.startswith(prefix) and ".." not in pathlib.PurePosixPath(name).parts for name in z.namelist())
+              forbidden = {"settings.json", "profiles.json", "pool.json", "gece_durum.json", "gece_ilceler.txt", "scan.lock"}
+              assert not any(pathlib.PurePosixPath(name).name in forbidden or "output" in pathlib.PurePosixPath(name).parts or "tarama_json" in pathlib.PurePosixPath(name).parts for name in files)
+              z.extractall("extracted")
+          print(f"Verified {len(expected)} tracked files, ZIP CRC and no private runtime files")
+          '@ | Set-Content -LiteralPath verify_zip.py -Encoding utf8
+          python verify_zip.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $hash=(Get-FileHash -Algorithm SHA256 "dist/$name").Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path (Get-Location) "dist/SHA256SUMS.txt"), "$hash  $name`n", [Text.Encoding]::ASCII)
+          Get-Content -LiteralPath dist/SHA256SUMS.txt
+      - name: Actual extracted Windows source package smoke and offline suite
+        shell: pwsh
+        run: |
+          Push-Location extracted/Local-Radar-v2.0.4
+          python local_radar_window.pyw --self-check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Content -LiteralPath output/launcher.log | Select-Object -Last 4
+          python -m unittest discover -v
+          $rc=$LASTEXITCODE
+          Pop-Location
+          exit $rc
+      - name: Store tested release files
+        uses: actions/upload-artifact@v4
+        with:
+          name: Local-Radar-v2.0.4-release
+          if-no-files-found: error
+          path: |
+            dist/Local-Radar-v2.0.4-Windows-source.zip
+            dist/SHA256SUMS.txt
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: windows-package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Local-Radar-v2.0.4-release
+          path: release
+      - name: Verify assets and publish this approved version only
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd release && sha256sum --check SHA256SUMS.txt)
+          if gh release view v2.0.4 >/dev/null 2>&1; then
+            echo "v2.0.4 release already exists; not overwriting"
+            exit 0
+          fi
+          gh release create v2.0.4 release/Local-Radar-v2.0.4-Windows-source.zip release/SHA256SUMS.txt --target "$GITHUB_SHA" --title "Local Radar v2.0.4" --notes-file docs/RELEASE_2_0_4.md --latest
+          gh release view v2.0.4 --json tagName,isDraft,isPrerelease,url,assets,targetCommitish
+          gh release download v2.0.4 --pattern 'Local-Radar-v2.0.4-Windows-source.zip' --pattern 'SHA256SUMS.txt' --dir verified
+          cmp release/SHA256SUMS.txt verified/SHA256SUMS.txt
+          (cd verified && sha256sum --check SHA256SUMS.txt)

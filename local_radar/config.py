@@ -19,7 +19,7 @@ HUCRE_KM = 1.0
 MAHALLE_TAKMA_AD = {"Fatih Sultan Mehmet": "Fatih Sultan"}
 YENI_GUN = 30
 LOG = print
-SURUM = "2026-12-27-v2.0.3-LocalRadar"
+SURUM = "2026-12-30-v2.0.4-LocalRadar"
 
 # Tarama ve performans ayarları (GUI ve gece_tarama tarafından çalışma zamanında güncellenebilir)
 ARA_KAYIT_SIKLIGI = 5

@@ -17,22 +17,22 @@ PALETTE = dict(
 )
 
 # Match Metrivue's 24-pixel image, nine-pixel radius and ten-pixel stretch border.
-def rounded_rows(size=24, radius=9):
+def rounded_rows(size=24, radius=9, *, height=None):
+    height = size if height is None else height
     spans = []
-    for y in range(size):
-        distance = max(radius - y - 0.5, y - (size - radius - 0.5), 0)
+    for y in range(height):
+        distance = max(radius - y - 0.5, y - (height - radius - 0.5), 0)
         inset = max(0, round(radius - max(0, radius * radius - distance * distance) ** 0.5))
         spans.append((inset, size - inset))
     return spans
 
 
-def _rounded_image(root, fill, border):
-    size = 24
-    image = tk.PhotoImage(master=root, width=size, height=size)
-    spans = rounded_rows()
+def _rounded_image(root, fill, border, width=24, height=24):
+    image = tk.PhotoImage(master=root, width=width, height=height)
+    spans = rounded_rows(width, height=height)
     for y, (left, right) in enumerate(spans):
         image.put(border, to=(left, y, right, y + 1))
-        if 0 < y < size - 1:
+        if 0 < y < height - 1:
             il = max(left + 1, spans[y - 1][0], spans[y + 1][0])
             ir = min(right - 1, spans[y - 1][1], spans[y + 1][1])
             if ir > il:
@@ -55,14 +55,19 @@ def _modern_theme(root, style, p):
     style.theme_create(name, parent="clam")
     style.theme_use(name)
 
-    def surface(element, default, states=(), padding=2):
+    def surface(element, default, states=(), padding=2, width=96, height=40):
+        # Tk's 9-slice image element repeatedly redraws the interior
+        # tile. Give it a wide, flat centre rather than a 4x4 tile.
+        # -width/-height preserve the original 24px requested size,
+        # independently of the image dimensions.
         def img(colors):
-            value = _rounded_image(owner, *colors)
+            value = _rounded_image(owner, *colors, width=width, height=height)
             keep.append(value)
             return value
         style.element_create(element, "image", img(default),
                              *((state, img(colors)) for state, colors in states),
-                             border=10, padding=padding, sticky="nsew")
+                             border=10, padding=padding, sticky="nsew",
+                             width=24, height=24)
 
     def button_layout(element):
         # Native TButton label, padding and class bindings are retained;
@@ -90,7 +95,10 @@ def _modern_theme(root, style, p):
         ("focus", (p["selected"], p["accent"])),
         ("active", (p["surface"], p["accent"]))])
     style.layout("Offline.TButton", button_layout("LR.Offline"))
-    surface("LR.Card", (p["surface"], p["border"]), padding=1)
+    # Larger flat tile for the much larger card surfaces. Border,
+    # corners, colours and requested widget geometry are unchanged.
+    surface("LR.Card", (p["surface"], p["border"]), padding=1,
+            width=128, height=64)
     surface("LR.Field", (p["surface"], p["border"]), [
         ("disabled", (p["bg"], p["border"])),
         ("focus", (p["surface"], p["accent"]))])

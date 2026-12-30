@@ -1,0 +1,83 @@
+name: Offline desktop resize verification
+on:
+  pull_request:
+    paths:
+      - 'local_radar/appearance.py'
+      - 'local_radar_gui.py'
+      - 'test_appearance.py'
+      - 'tools/resize_benchmark.py'
+      - '.github/workflows/desktop-resize.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/checkout@v4
+        with:
+          path: base
+          ref: a450b4ea303874c85bcb3f7b84ee75e0d84c0635
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dependencies (no actual browser needed)
+        run: python -m pip install -r candidate/requirements.txt
+      - name: X display
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth
+      - name: Reproduce unchanged pre-fix Windows path assertions
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Push-Location base
+          python -m unittest test_konaklama_match.MatchTest.test_no_leak_and_csv_formula test_scan_commit.DiscoveryTests.test_orphan_unacknowledged_or_changed_output_never_reaches_province -v
+          $rc = $LASTEXITCODE
+          Pop-Location
+          exit $rc
+      - name: Use identical current GUI in baseline to isolate tile rendering
+        shell: bash
+        run: cp candidate/local_radar_gui.py base/local_radar_gui.py
+      - name: Windows actual Tk resize and controls (offline)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python candidate/tools/resize_benchmark.py --checkout base --output base-windows.json --steps 5 --repeats 1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python candidate/tools/resize_benchmark.py --checkout candidate --output candidate-windows.json --steps 5 --repeats 1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python candidate/tools/resize_benchmark.py --compare base-windows.json candidate-windows.json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Push-Location candidate
+          python -m unittest discover -v
+          $rc = $LASTEXITCODE
+          Pop-Location
+          exit $rc
+      - name: Linux actual Tk resize and controls (offline)
+        if: runner.os == 'Linux'
+        run: |
+          xvfb-run -a -s '-screen 0 1600x1200x24' python candidate/tools/resize_benchmark.py --checkout base --output base-linux.json --steps 13 --repeats 2
+          xvfb-run -a -s '-screen 0 1600x1200x24' python candidate/tools/resize_benchmark.py --checkout candidate --output candidate-linux.json --steps 13 --repeats 2
+          python candidate/tools/resize_benchmark.py --compare base-linux.json candidate-linux.json
+          cd candidate
+          xvfb-run -a -s '-screen 0 1600x1200x24' python -m unittest discover -v
+      - name: Save measured values and layout coordinates
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resize-evidence-${{ runner.os }}
+          path: |
+            *-windows.json
+            *-linux.json

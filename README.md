@@ -8,6 +8,8 @@
 
 ## Türkçe
 
+**v2.0.4:** Masaüstü pencere boyutlandırması hızlandırıldı; mevcut tarama iş akışı korunur. [Windows kaynak paketi ve sağlama değeri](https://github.com/cisey/local-radar/releases/latest) · [Ölçüm yöntemi ve kanıtlar](docs/DESKTOP_RESIZE.md).
+
 **28 Aralık 2026 — Konaklama pilotu:** PR #13 ayrı tarama günlükleri ve arama tanısı, #14 konaklama eşleştirme güvenliği, #15 çevrimdışı kategori inceleme önerileri main dalındadır. Kategori önerileri yalnız manuel incelemedeki belirsiz adaylara yardımcıdır; kaynak türünü veya önceki eşleştirme kararını değiştirmez, kimlik/konum/aktiflik doğrulaması veya yayın/rota uygunluğu oluşturmaz. Özel girdi/çıktıları Git'e eklemeyin. Ayrıntı: [Konaklama pilotu](docs/KONAKLAMA_PILOT.md).
 
 Local Radar, seçtiğiniz ilçe veya mahalle için **Google Haritalar’dan mekân verisi toplayan** bir masaüstü aracıdır. Mekân adı, kategori, puan, yorum sayısı, adres ve koordinat gibi bilgileri derler; kayıtları filtreler, yinelenenleri birleştirir ve dışa aktarır. Etkileşimli HTML rehberi bu çıktılardan biridir.
