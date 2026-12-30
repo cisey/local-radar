@@ -23,12 +23,20 @@ class AppearanceTest(unittest.TestCase):
             root.after_cancel(aid)
         root.destroy()
 
-    def test_matching_roundness_and_native_theme_fallback(self):
+    def test_rounded_tile_geometry_without_display(self):
         spans = appearance.rounded_rows()
         self.assertEqual(len(spans), 24)
         self.assertEqual(spans, spans[::-1])
         self.assertEqual(spans[12], (0, 24))
         self.assertGreater(spans[0][0], 0)
+        card = appearance.rounded_rows(128, height=64)
+        self.assertEqual(len(card), 64)
+        self.assertEqual(card, card[::-1])
+        self.assertEqual(card[32], (0, 128))
+        # Exact same corner insets as the original 24x24 tile.
+        self.assertEqual([x[0] for x in card[:10]], [x[0] for x in spans[:10]])
+        self.assertEqual([128-x[1] for x in card[:10]], [24-x[1] for x in spans[:10]])
+    def test_matching_roundness_and_native_theme_fallback(self):
         root = self.root()
         appearance.apply_palette(root)
         style = ttk.Style(root)
@@ -40,6 +48,19 @@ class AppearanceTest(unittest.TestCase):
             self.assertIn("Combobox.downarrow", str(style.layout("TCombobox")))
             self.assertIn("Combobox.textarea", str(style.layout("TCombobox")))
             keep = root._local_radar_theme_images
+            dimensions = [(image.width(), image.height()) for image in keep]
+            self.assertEqual(dimensions.count((128, 64)), 1)
+            self.assertTrue(all(size in {(96, 40), (128, 64)} for size in dimensions))
+            small = appearance._rounded_image(root, "#ffffff", "#000000")
+            large = appearance._rounded_image(root, "#ffffff", "#000000", width=128, height=64)
+            # Pixel-exact four 10x10 corners (including transparency).
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                for x in range(10):
+                    for y in range(10):
+                        old_xy = (x + dx * 14, y + dy * 14)
+                        new_xy = (x + dx * 118, y + dy * 54)
+                        self.assertEqual(small.transparency_get(*old_xy), large.transparency_get(*new_xy))
+                        self.assertEqual(small.get(*old_xy), large.get(*new_xy))
             appearance.apply_palette(root)
             self.assertIs(keep, root._local_radar_theme_images)
             with patch.object(appearance, "_modern_theme", side_effect=tk.TclError("synthetic fallback")):
