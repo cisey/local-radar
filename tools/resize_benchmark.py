@@ -38,6 +38,12 @@ def layout_snapshot(root):
 def run(checkout):
     sys.path.insert(0, str(checkout))
     app = importlib.import_module("local_radar_gui")
+    # The base compact subtitle clipped when CI substituted a Linux
+    # font for Segoe UI. Compare exactly the same shorter headline
+    # on both revisions to isolate image tiling. The separate full
+    # application tests validate candidate text without this fixture.
+    app.METINLER["tr"]["alt_baslik"] = "Google Haritalar: tarama · puanlama · rehber"
+    app.METINLER["en"]["alt_baslik"] = "Google Maps: scanning · scoring · guides"
     windows = [(780+i*16,740+i*4) for i in range(37)]
     windows += windows[-2::-1]
     results = {}

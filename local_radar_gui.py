@@ -15,7 +15,7 @@ from tkinter import ttk, messagebox, simpledialog
 METINLER = {
     "tr": {
         "baslik": "📡 Local Radar · v2.0.3",
-        "alt_baslik": "Google Haritalar tarama, puanlama ve interaktif rehber oluşturucu",
+        "alt_baslik": "Google Haritalar: tarama · puanlama · rehber",
         "dil": "Dil:",
         "konum_grup": "📍 Konum ve Filtre Ayarları",
         "il": "İl", "ilce": "İlçe", "mahalle": "Mahalle",
@@ -78,7 +78,7 @@ METINLER = {
     },
     "en": {
         "baslik": "📡 Local Radar · v2.0.3",
-        "alt_baslik": "Google Maps scanner, scorer and interactive guide builder",
+        "alt_baslik": "Google Maps: scanning · scoring · guides",
         "dil": "Language:",
         "konum_grup": "📍 Location & Filter Settings",
         "il": "City", "ilce": "District", "mahalle": "Neighborhood",

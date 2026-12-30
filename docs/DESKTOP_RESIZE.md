@@ -26,3 +26,27 @@ machine acceptance test.
 
 Real hardware performance, especially Windows DPI/scaling and the currently
 running scanner's workload, remains separate from this isolated QA.
+
+
+## First run and separately identified compact-window issue
+
+[Run 52718168345](https://github.com/cisey/local-radar/actions/runs/52718168345),
+Linux real Tk on Xvfb, exact tile-only candidate
+`1584ade7120a721d27142febaad531ae52a30b92`:
+
+| Scenario | 219 baseline steps median | 219 candidate steps median | baseline / candidate p95 |
+|---|---:|---:|---:|
+| TR idle | 259.024 ms | 6.554 ms | 321.532 / 8.266 ms |
+| TR 1,000 lines | 255.019 ms | 6.572 ms | 330.254 / 8.287 ms |
+| EN idle | 249.817 ms | 6.482 ms | 309.495 / 7.742 ms |
+| EN 1,000 lines | 255.527 ms | 6.863 ms | 326.453 / 8.121 ms |
+
+All compared widget geometry matched base exactly. The four 10×10 corner
+pixel and transparency comparisons also passed. The existing full suite
+failed on the subtitle label at 780px in both languages under Linux's
+font substitution (TR width 404 vs required 424; EN 361 vs 375).
+This was not caused by the tile change, because base and candidate geometry
+were identical. The subtitle is therefore shortened, without removing the
+three operations it advertises. The next apples-to-apples benchmark uses the
+candidate's compact subtitle for both revisions; full UI tests use each
+candidate's real entry point and retain all original assertions.
