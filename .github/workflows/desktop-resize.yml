@@ -41,9 +41,9 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          python candidate/tools/resize_benchmark.py --checkout base --output base-windows.json
+          python candidate/tools/resize_benchmark.py --checkout base --output base-windows.json --steps 13 --repeats 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python candidate/tools/resize_benchmark.py --checkout candidate --output candidate-windows.json
+          python candidate/tools/resize_benchmark.py --checkout candidate --output candidate-windows.json --steps 13 --repeats 2
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python candidate/tools/resize_benchmark.py --compare base-windows.json candidate-windows.json
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

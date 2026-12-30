@@ -35,7 +35,7 @@ def layout_snapshot(root):
     return out
 
 
-def run(checkout):
+def run(checkout, steps, repeats):
     sys.path.insert(0, str(checkout))
     app = importlib.import_module("local_radar_gui")
     # The base compact subtitle clipped when CI substituted a Linux
@@ -44,7 +44,8 @@ def run(checkout):
     # application tests validate candidate text without this fixture.
     app.METINLER["tr"]["alt_baslik"] = "Google Haritalar: tarama · puanlama · rehber"
     app.METINLER["en"]["alt_baslik"] = "Google Maps: scanning · scoring · guides"
-    windows = [(780+i*16,740+i*4) for i in range(37)]
+    windows = [(780 + round(576*i/(steps-1)), 740 + round(144*i/(steps-1)))
+               for i in range(steps)]
     windows += windows[-2::-1]
     results = {}
     for language in ("tr", "en"):
@@ -52,7 +53,7 @@ def run(checkout):
         for workload in ("idle", "1000-log-lines"):
             samples = []
             layouts = {}
-            for repeat in range(3):
+            for repeat in range(repeats):
                 root = tk.Tk()
                 root.maxsize(2400, 1600)
                 root.report_callback_exception = lambda *args: (_ for _ in ()).throw(
@@ -100,6 +101,9 @@ def run(checkout):
                 "layout":layouts,
                 "samples_ms":samples,
             }
+            print(f"{language}-{workload}: {len(samples)} measured steps, "
+                  f"median {statistics.median(samples):.3f} ms, "
+                  f"p95 {percentile(samples,.95):.3f} ms", flush=True)
     return {"python":platform.python_version(), "os":platform.platform(),
             "tk":tk.TkVersion, "cases":results}
 
@@ -125,12 +129,16 @@ if __name__ == "__main__":
     parser.add_argument("--checkout", type=Path)
     parser.add_argument("--output", type=Path)
     parser.add_argument("--compare", type=Path, nargs=2)
+    parser.add_argument("--steps", type=int, default=37, help="Distinct widths, expanded and compressed")
+    parser.add_argument("--repeats", type=int, default=3)
     args = parser.parse_args()
     if args.compare:
         compare(*(p.resolve() for p in args.compare))
     else:
         out = args.output.resolve()
-        data = run(args.checkout.resolve())
+        if args.steps < 2 or args.repeats < 1:
+            parser.error("--steps >= 2 and --repeats >= 1 required")
+        data = run(args.checkout.resolve(), args.steps, args.repeats)
         out.write_text(json.dumps(data, indent=2))
         print(json.dumps({k:{m:v for m,v in val.items() if m not in {"layout", "samples_ms"}}
                           for k,val in data["cases"].items()}, indent=2))

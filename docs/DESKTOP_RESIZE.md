@@ -50,3 +50,30 @@ were identical. The subtitle is therefore shortened, without removing the
 three operations it advertises. The next apples-to-apples benchmark uses the
 candidate's compact subtitle for both revisions; full UI tests use each
 candidate's real entry point and retain all original assertions.
+
+
+[Second run 52719353515](https://github.com/cisey/local-radar/actions/runs/52719353515)
+on exact `bcb15820060e1edf0d4eb7dc9aae86ade7b8107e` reproduced the improvement
+and exact matching geometry with the equivalent compact subtitle on both
+revisions:
+
+| Scenario | base median | candidate median |
+|---|---:|---:|
+| TR idle | 257.771 ms | 7.350 ms |
+| TR 1,000 lines | 252.989 ms | 7.945 ms |
+| EN idle | 249.433 ms | 7.542 ms |
+| EN 1,000 lines | 252.091 ms | 8.437 ms |
+
+The compact subtitle now fits. The existing Linux compact-layout assertions
+then reach further checkbox clipping in TR options (width 252 vs requested
+278) and EN categories (179 vs 191). Base and candidate native geometry
+matched exactly, proving these are not introduced by the image tile change.
+Those original assertions remain unmodified, and a broader Linux typography
+and layout pass is a separate open issue, not concealed as a test pass.
+
+The initial Windows baseline was still executing the 876-step scenario
+during these Linux results. To fit the CI time budget, the Windows driver
+now measures 50 steps for each of the four scenarios (13 different widths
+across the same 780–1356px range, expanded and compressed, two repeats).
+Linux retains 219 steps per scenario. Each completed scenario prints
+its timing immediately. Full GUI assertions are not reduced.
