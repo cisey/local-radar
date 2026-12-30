@@ -1,5 +1,5 @@
 """
-Local Radar - Modern GUI (v2.0.3)
+Local Radar - Modern GUI (v2.0.4)
 Double-click to launch. No terminal needed.
 Must be in the SAME folder as local_radar_core.py.
 """
@@ -14,7 +14,7 @@ from tkinter import ttk, messagebox, simpledialog
 # ═══════════════════════════════════════════════════════════
 METINLER = {
     "tr": {
-        "baslik": "📡 Local Radar · v2.0.3",
+        "baslik": "📡 Local Radar · v2.0.4",
         "alt_baslik": "Google Haritalar: tarama · puanlama · rehber",
         "dil": "Dil:",
         "konum_grup": "📍 Konum ve Filtre Ayarları",
@@ -33,10 +33,10 @@ METINLER = {
         "banka": "Banka & Kargo", "tumu": "TÜMÜNÜ ARA (DİKKAT: saatler sürebilir!)",
         "secenekler_grup": "⚙️ Tarama Seçenekleri",
         "mahalle_bul": "Yerlerin mahallesini bul", "goster": "Tarayıcı penceresini göster",
-        "izgara": "Yoğun yerleri otomatik parçala (kapsamlı)",
-        "ham_kullan": "Tarama yapma, son taramayı (ham veri) kullan",
-        "devam": "Yarım kalan taramaya devam et",
-        "hizli": "Hızlı mod (resim engelle, kısa bekleme)",
+        "izgara": "Yoğun alanları böl (kapsamlı)",
+        "ham_kullan": "Taramadan son ham veriyi kullan",
+        "devam": "Yarım taramaya devam et",
+        "hizli": "Hızlı mod (resim yok, kısa bekleme)",
         "tekrar": "Son 30 günde yapılan aramaları atla", "verimsiz": "Verimsiz kelimeleri atla",
         "paralel": "Paralel:", "baslat": "▶ Başlat", "durdur": "⏹ Durdur",
         "havuz_sifirla": "🗑️ Havuzu Sıfırla", "manuel_ekle": "➕ Manuel Mekan Ekle",
@@ -77,7 +77,7 @@ METINLER = {
         "konaklama_hata": "Konaklama denetimi hatası",
     },
     "en": {
-        "baslik": "📡 Local Radar · v2.0.3",
+        "baslik": "📡 Local Radar · v2.0.4",
         "alt_baslik": "Google Maps: scanning · scoring · guides",
         "dil": "Language:",
         "konum_grup": "📍 Location & Filter Settings",
@@ -90,9 +90,9 @@ METINLER = {
         "ozel_arama": "Custom search", "ozel_arama_ipucu": "Extra keywords (optional)",
         "tarama_modu": "Scan mode:", "hucre_km": "Cell size (km):",
         "kategoriler": "🗂️ Categories & Scan Scope",
-        "yemek": "Food (Restaurants, Cafes)", "gezi": "Attractions",
-        "alisveris": "Shopping (Market, Clothing)", "saglik": "Health (Hospital, Pharmacy)",
-        "oto": "Auto & Transport (Repair, Tires)", "konaklama": "Accommodation (Hotel)",
+        "yemek": "Food (restaurants, cafés)", "gezi": "Attractions",
+        "alisveris": "Shopping", "saglik": "Health",
+        "oto": "Auto & Transport", "konaklama": "Accommodation",
         "banka": "Bank & Cargo", "tumu": "SCAN EVERYTHING (WARNING: may take hours!)",
         "secenekler_grup": "⚙️ Scan Options",
         "mahalle_bul": "Detect neighborhoods", "goster": "Show browser window",
@@ -278,16 +278,17 @@ class Pencere:
         filtre_serit.columnconfigure(7, weight=1)
 
         ttk.Label(filtre_serit, text=t("yaricap"), style="Card.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 6))
-        ttk.Entry(filtre_serit, textvariable=self.yaricap, width=10).grid(row=0, column=1, sticky="w", padx=(0, 14))
+        ttk.Entry(filtre_serit, textvariable=self.yaricap, width=6).grid(row=0, column=1, sticky="w", padx=(0, 6))
 
         ttk.Label(filtre_serit, text=t("min_puan"), style="Card.TLabel").grid(row=0, column=2, sticky="w", padx=(0, 6))
-        ttk.Entry(filtre_serit, textvariable=self.puan, width=8).grid(row=0, column=3, sticky="w", padx=(0, 14))
+        ttk.Entry(filtre_serit, textvariable=self.puan, width=4).grid(row=0, column=3, sticky="w", padx=(0, 6))
 
         ttk.Label(filtre_serit, text=t("min_yorum"), style="Card.TLabel").grid(row=0, column=4, sticky="w", padx=(0, 6))
-        ttk.Entry(filtre_serit, textvariable=self.oy, width=8).grid(row=0, column=5, sticky="w", padx=(0, 14))
+        ttk.Entry(filtre_serit, textvariable=self.oy, width=6).grid(row=0, column=5, sticky="w", padx=(0, 6))
 
         ttk.Label(filtre_serit, text=t("ozel_arama"), style="Card.TLabel").grid(row=0, column=6, sticky="w", padx=(0, 6))
-        ttk.Entry(filtre_serit, textvariable=self.ozel_arama).grid(row=0, column=7, sticky="ew")
+        self.ozel_arama_kutu = ttk.Entry(filtre_serit, textvariable=self.ozel_arama)
+        self.ozel_arama_kutu.grid(row=0, column=7, sticky="ew")
 
         def ilce_doldur(*_):
             il = self.il.get().strip()

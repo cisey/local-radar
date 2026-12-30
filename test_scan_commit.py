@@ -325,8 +325,8 @@ class DiscoveryTests(fixtures.NightFixture):
         self.assertEqual(list(n._approved_queue({"yuklenmemis": {"Serdivan": str(orphan_html)}},
                                                 explicit=True)), [])
         selected = n.tarama_klasorleri()
-        self.assertEqual(Path(selected["Serdivan"]).resolve(), Path(approved["json"]))
-        self.assertEqual(Path(selected["Sapanca"]).resolve(), Path(first["json"]))
+        self.assertEqual(Path(selected["Serdivan"]).resolve(), Path(approved["json"]).resolve())
+        self.assertEqual(Path(selected["Sapanca"]).resolve(), Path(first["json"]).resolve())
         self.assertEqual(n.il_birlestir("Sakarya")[2], 2)
         Path(approved["json"]).write_bytes(b"[]")
         self.assertEqual(set(n.tarama_klasorleri()), {"Sapanca"})

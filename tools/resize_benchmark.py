@@ -38,12 +38,8 @@ def layout_snapshot(root):
 def run(checkout, steps, repeats):
     sys.path.insert(0, str(checkout))
     app = importlib.import_module("local_radar_gui")
-    # The base compact subtitle clipped when CI substituted a Linux
-    # font for Segoe UI. Compare exactly the same shorter headline
-    # on both revisions to isolate image tiling. The separate full
-    # application tests validate candidate text without this fixture.
-    app.METINLER["tr"]["alt_baslik"] = "Google Haritalar: tarama · puanlama · rehber"
-    app.METINLER["en"]["alt_baslik"] = "Google Maps: scanning · scoring · guides"
+    # The workflow supplies identical current UI source in both checkouts;
+    # only the old theme implementation differs in the baseline.
     windows = [(780 + round(576*i/(steps-1)), 740 + round(144*i/(steps-1)))
                for i in range(steps)]
     windows += windows[-2::-1]

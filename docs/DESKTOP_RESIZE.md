@@ -77,3 +77,23 @@ now measures 50 steps for each of the four scenarios (13 different widths
 across the same 780–1356px range, expanded and compressed, two repeats).
 Linux retains 219 steps per scenario. Each completed scenario prints
 its timing immediately. Full GUI assertions are not reduced.
+
+
+## Release gate
+
+Version 2.0.4 keeps the tested tile implementation unchanged. It also shortens
+overflowing category/option labels and narrows the three small numeric input
+fields so the custom-search input remains usable at 780 px. No category,
+parameter or operation is removed. The test now also requires the custom-search
+field to be at least 110 px wide at all tested sizes. Windows path assertions
+resolve both sides to actual canonical paths (long names and 8.3 aliases are
+the same location); the output-directory containment and exact approved-file
+assertions remain required. The Windows job reproduces the original two tests
+on the pre-fix revision before testing the candidate.
+
+For the release regression comparison, both old-theme and optimized-theme
+windows use the same current GUI, so deliberate compact-layout changes do
+not contaminate the timing or exact geometry comparison. The original
+200-step Windows and 876-step Linux measurements on d7768ee remain the
+primary measured evidence; the release build repeats a smaller same-range
+measurement with unmodified full GUI and functional test assertions.

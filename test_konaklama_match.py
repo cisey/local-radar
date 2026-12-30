@@ -19,7 +19,7 @@ class MatchTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
+        self.root = Path(self.tmp.name).resolve()
         self.a, self.b = self.root / "a.json", self.root / "b.csv"
 
     def run_match(self, a, b):
@@ -56,7 +56,7 @@ class MatchTest(unittest.TestCase):
         try:
             os.chdir(self.root)
             out = match.export(result)
-            self.assertTrue(out.is_relative_to(self.root / "output"))
+            self.assertTrue(out.resolve().is_relative_to((self.root / "output").resolve()))
             with (out / "comparison.csv").open(encoding="utf-8-sig",newline="") as f:
                 self.assertEqual(next(csv.DictReader(f))["name"],"'=example")
             self.assertNotEqual(out,match.export(result))

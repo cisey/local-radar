@@ -103,6 +103,7 @@ class AppearanceTest(unittest.TestCase):
                                 check(child)
                         check(root)
                         self.assertGreaterEqual(main.gunluk.winfo_height(), 45)
+                        self.assertGreaterEqual(main.ozel_arama_kutu.winfo_width(), 110, geo)
                     # Native editable box, district trace and selection callbacks.
                     main.il_kutu.delete(0, "end")
                     main.il_kutu.insert(0, "Sakarya")
