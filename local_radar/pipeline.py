@@ -108,7 +108,7 @@ def kayitlari_hazirla(kartlar, ayar, min_puan=None, min_oy=None, mahalle_aktif=N
         with open(scan_output.path(config.DOSYA_ELENENLER), "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f)
             w.writerow(["Yer", "Puan", "Yorum", "Neden elendi"])
-            w.writerows(elenen)
+            w.writerows([storage.csv_cell(v) for v in row] for row in elenen)
     except Exception:
         pass
 

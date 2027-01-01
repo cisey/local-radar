@@ -9,10 +9,12 @@ import urllib.parse
 
 from . import config, scan_output, scan_state
 from .classify import harita_linki, kayit_anahtari, siniflandir
+from .export_safety import allowed_maps_url, csv_cell
 from .geo import koordinat, valid_point
 from .text import fold
 
 SOURCE_CONFLICT = "Bağlantı aynı, mekân bilgileri çelişkili"
+UNSAFE_MAP_URL = "Harita bağlantısı doğrulanamadı"
 
 ALANLAR = [
     "Yer", "İlçe", "Mahalle", "Bölüm", "Grup", "Puan", "Yorum Sayısı", "Güvenilir Skor",
@@ -31,6 +33,8 @@ def mark_review(rows, references=(), disputed=None):
         disputed = scan_state.disputed_sources()
     seen, held = {}, set()
     for row in chain(rows, references):
+        if not allowed_maps_url(row.get("Harita Linki")):
+            continue
         evidence = kayit_anahtari(row)
         link = evidence[0] if evidence else None
         if (not link or row.get("İnceleme") or not valid_point(row.get("Enlem"), row.get("Boylam"))
@@ -40,6 +44,8 @@ def mark_review(rows, references=(), disputed=None):
         if not row.get("İnceleme"):
             if not valid_point(row.get("Enlem"), row.get("Boylam")):
                 row["İnceleme"] = "Konum eksik veya geçersiz"
+            elif row.get("Harita Linki") and not allowed_maps_url(row["Harita Linki"]):
+                row["İnceleme"] = UNSAFE_MAP_URL
             elif (not row.get("Harita Linki") or harita_linki(row["Harita Linki"]) in held
                   or (disputed and source_digest(row) in disputed)):
                 row["İnceleme"] = SOURCE_CONFLICT
@@ -261,8 +267,8 @@ def csv_yaz(kayitlar, yol, alanlar=None):
     alanlar = alanlar or ALANLAR
     with open(yol, "w", newline="", encoding="utf-8-sig") as f:
         w = csv.DictWriter(f, fieldnames=alanlar, extrasaction="ignore", restval="")
-        w.writeheader()
-        w.writerows([_cikti_satiri(r) for r in kayitlar])
+        w.writerow({a: csv_cell(a) for a in alanlar})
+        w.writerows({a: csv_cell(v) for a, v in _cikti_satiri(r).items()} for r in kayitlar)
 
 
 def json_yaz(kayitlar, yol, alanlar=None):
@@ -338,7 +344,14 @@ def xlsx_yaz(kayitlar, yol, alanlar=None):
     wb = Workbook()
     ws = wb.active
     ws.title = "Places"
-    ws.append(alanlar)
+    def append_literal(values):
+        ws.append(values)
+        for cell in ws[ws.max_row]:
+            if isinstance(cell.value, str):
+                # openpyxl otherwise infers formula and Excel-error types.
+                cell.data_type = "s"
+
+    append_literal(alanlar)
 
     baslik_dolgu = PatternFill("solid", fgColor="1A73E8")
     for hucre in ws[1]:
@@ -354,7 +367,7 @@ def xlsx_yaz(kayitlar, yol, alanlar=None):
     link_sutun = alanlar.index("Harita Linki") + 1
     for r in kayitlar:
         rr = _cikti_satiri(r)
-        ws.append([rr.get(a, "") for a in alanlar])
+        append_literal([rr.get(a, "") for a in alanlar])
         satir = ws.max_row
         p = ws.cell(row=satir, column=puan_sutun)
         try:
@@ -364,7 +377,7 @@ def xlsx_yaz(kayitlar, yol, alanlar=None):
         except (TypeError, ValueError):
             pass
         link = ws.cell(row=satir, column=link_sutun)
-        if link.value:
+        if allowed_maps_url(link.value):
             link.hyperlink = link.value
             link.font = Font(color="1A73E8", underline="single")
 
