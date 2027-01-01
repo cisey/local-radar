@@ -56,15 +56,22 @@ class ExportSecurityTests(unittest.TestCase):
             book = load_workbook("safe.xlsx", data_only=False)
             self.addCleanup(book.close)
             sheet = book.active
+            # XML 1.0 parsers normalize CR/CRLF to LF; some openpyxl
+            # writers instead encode CR as a character reference. Neither
+            # changes the requirement that the cell remain a literal string.
+            def normalized_text(value):
+                return value.replace("\r\n", "\n").replace("\r", "\n")
+
             for i, original in enumerate(rows, 2):
                 with self.subTest(text=original["Yer"]):
-                    self.assertEqual(sheet.cell(i, 1).value, original["Yer"])
+                    self.assertEqual(normalized_text(sheet.cell(i, 1).value), normalized_text(original["Yer"]))
                     self.assertEqual(sheet.cell(i, 1).data_type, "s")
                     self.assertEqual(sheet.cell(i, 6).value, 4.5)
                     self.assertEqual(sheet.cell(i, 6).data_type, "n")
                     for field in ("Adres", "Telefon", "Web"):
                         cell = sheet.cell(i, storage.HAVUZ_ALANLAR.index(field) + 1)
-                        self.assertEqual((cell.value, cell.data_type), (original[field], "s"))
+                        self.assertEqual((normalized_text(cell.value), cell.data_type),
+                                         (normalized_text(original[field]), "s"))
             self.assertTrue(all(c.data_type != "f" for cells in sheet for c in cells))
 
     def test_csv_formula_like_strings_neutralized_without_mutating_json(self):
