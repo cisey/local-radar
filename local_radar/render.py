@@ -22,6 +22,7 @@ from .classify import (
     yemek_alt,
     yemek_disi_mi,
 )
+from .export_safety import allowed_maps_url
 from .storage import _yeni_mi, map_rows
 from .text import _PUA, _ek_de, _ek_e, _populer_anahtar, _zincir_mi, fold
 
@@ -135,7 +136,7 @@ def populer_sayfa(h, dosya_adi, ad=None, ust=None, seo=""):
 
     hepsi = []
     for raw in veri.get("I", []):
-        if raw.get("S") not in POPULER_KATEGORILER or raw.get("u") or not raw.get("l"):
+        if raw.get("S") not in POPULER_KATEGORILER or raw.get("u") or not allowed_maps_url(raw.get("l")):
             continue
         x = dict(raw)
         try:
