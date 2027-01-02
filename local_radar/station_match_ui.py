@@ -58,7 +58,7 @@ class StationMatchWindow:
         self.run_button.pack(side="left")
         self.stop_button = ttk.Button(actions, text=self.t("Durdur", "Stop"), command=self.stop.set, state="disabled")
         self.stop_button.pack(side="left", padx=6)
-        ttk.Button(actions, text=self.t("Seçili adayı haritada aç", "Open selected candidate"),
+        ttk.Button(actions, text=self.t("Seçili adayı haritada incele", "Inspect selected candidate"),
                    command=self.open_candidate).pack(side="right")
         self.info = tk.StringVar(value=self.t("Henüz çalıştırılmadı.", "Not run."))
         ttk.Label(body, textvariable=self.info, wraplength=640, justify="left").pack(fill="x", pady=3)
@@ -100,7 +100,7 @@ class StationMatchWindow:
                 self.state=json.loads(m.read_bounded(state_path))
                 m.validate_state(self.state,self.plan)
             self.refresh()
-            self.run_button.configure(state="normal")
+            self.run_button.configure(state="disabled" if self.state and self.state["attempts"]>=m.REQUEST_LIMIT else "normal")
         except (OSError,RuntimeError,ValueError):
             self.info.set(self.t("Önceki pilot okunamadı; dosyalar korunuyor.","Existing pilot unreadable; files preserved."))
 
@@ -128,6 +128,7 @@ class StationMatchWindow:
 
     def run(self):
         if self.busy or not self.plan:return
+        if self.state and self.state["attempts"]>=m.REQUEST_LIMIT:return
         key=self.key.get().strip() or os.environ.get(m.KEY_ENV,"")
         if not key:
             messagebox.showwarning(self.window.title(),self.t("Ücretsiz Demo Key gerekli.","A free Demo Key is required."),parent=self.window)
@@ -161,7 +162,7 @@ class StationMatchWindow:
                     self.load_saved()
                     self.info.set(self.t("İşlem durdu; anahtar, kota, bağlantı veya kaynak kontrolü gerekli. Sonuçlar korunuyor.",
                                          "Stopped; check the key, quota, network or source. Results preserved."))
-                self.run_button.configure(state="normal" if self.plan else "disabled")
+                self.run_button.configure(state="normal" if self.plan and not (self.state and self.state["attempts"]>=m.REQUEST_LIMIT) else "disabled")
         self.window.after(80,self.poll)
 
     def refresh(self):
@@ -171,12 +172,17 @@ class StationMatchWindow:
                 "anchor_mismatch":("Kontrol kimliği uymadı","Anchor mismatch"),
                 "single_candidate_review":("Tek aday/incele","Single proposal/review"),
                 "ambiguous":("Belirsiz","Ambiguous"),"not_found":("Bulunamadı","Not found")}
+        collisions=m.candidate_collisions(self.state)
+        affected={i for rows in collisions.values() for i in rows}
         for i,row in enumerate(self.plan["stations"]):
             item=self.state["rows"][i] if self.state else {"status":"pending","candidate_ids":[]}
             status=self.t(*labels[item["status"]])
+            if i in affected:
+                status=self.t("Çakışma · incele", "Collision · review")
             self.tree.insert("", "end",iid=str(i),values=(row["province"],row["kind"],row["brand"]+" "+row["name"],status,len(item["candidate_ids"])))
         summary=m.summarize(self.plan,self.state)
         self.info.set(f"{summary['inventory']:,} {self.t('kayıt','records')} · 50 {self.t('pilot','pilot')} · {summary.get('attempts',0)}/100 {self.t('istek','requests')} · {summary['coordinate_review']} {self.t('inceleme','review')}. "
+                      + (f"{summary.get('candidate_collision_rows',0)} " + self.t("çakışan kayıt. Ortak kimlik işletme doğrulaması değildir. ","colliding records. Shared ID is not identity proof. ") if self.state else "")
                       + self.t("Üretime aktarım yok.","No production publication."))
 
     def open_candidate(self):

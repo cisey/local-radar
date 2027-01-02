@@ -340,6 +340,20 @@ def run_pilot(output: Path, key: str, *, request: Callable = fetch_ids, stopped:
         return plan,state
 
 
+def candidate_collisions(state):
+    """IDs proposed for different source rows: review only, never a confirmed match.
+
+    Derive from the existing private state, without rewriting it or making requests.
+    Even an otherwise single candidate can point to another operator or facility.
+    """
+    by_id=collections.defaultdict(set)
+    if state:
+        for i,row in enumerate(state["rows"]):
+            for place_id in row["candidate_ids"]:
+                by_id[place_id].add(i)
+    return {place_id: tuple(sorted(indices)) for place_id,indices in sorted(by_id.items()) if len(indices)>1}
+
+
 def summarize(plan,state=None):
     data={"inventory":plan["inventory_count"],"review_count":plan["review_count"],
           "pilot":plan["pilot_count"],"max_requests":plan["max_requests"],"publish_approved":False,
@@ -351,6 +365,11 @@ def summarize(plan,state=None):
         data["results"]=dict(collections.Counter(r["status"] for r in state["rows"]))
         n=data["results"].get("anchor_match",0)+data["results"].get("anchor_mismatch",0)
         data["anchor_match_rate"]=None if not n else data["results"].get("anchor_match",0)/n
+        collisions=candidate_collisions(state)
+        affected={i for rows in collisions.values() for i in rows}
+        data["candidate_collision_ids"]=len(collisions)
+        data["candidate_collision_rows"]=len(affected)
+        data["single_candidate_collision_rows"]=sum(state["rows"][i]["status"]=="single_candidate_review" for i in affected)
     return data
 
 
