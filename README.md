@@ -134,6 +134,10 @@ Masaüstü arayüzde **🏨 Konaklama denetimi** düğmesi kompakt bir pencere a
 
 **İleride izinli kaynak adayları planı (henüz uygulanmadı):** OpenStreetMap/ODbL anlık görüntüsü; Kültür ve Turizm Bakanlığı ile TÜRSAB'ın izin/şartlarına uygun resmi tesis listeleri; belediye/valilik resmi açık verileri; işletmelerin kendi resmi siteleri. Google Haritalar kazıması, Places API, toplu sorgu, ücretli kaynak veya kişisel veri toplama planlanmaz; yeni kaynak eklenmeden önce lisans/izin ve çevrimdışı doğrulama kuralları gözden geçirilmelidir.
 
+### ⛽ İstasyon eşleştirme (demo pilot)
+
+Mevcut Yakıt ve Şarj Atlası'nın 16.997 kaynak istasyonundan Gaziantep/Kocaeli'de 50 kayıtlık bir eşleştirme pilotu hazırlanır. **İstasyon eşleştir** düğmesi ayrı bir özel demo açar; Google Places yalnızca işletme kimliği (Place ID) alanını ister, en çok 100 istek yapar. Adaylar ve mevcut kimlik kontrolü raporlanır; hiçbir Atlas kaydı veya üretim dosyası değiştirilmez. [İstasyon pilotu ve güvenli anahtar kullanımı](docs/STATION_MATCH_PILOT.md).
+
 ### 🧭 Gerçek ilçe eşleştirmesi
 
 Google Haritalar arama alanı komşu ilçeye taşabilir. `ilce_ata.py` mekân koordinatlarını geoBoundaries idari sınırlarıyla karşılaştırır. Eşleştirme, sınır yakınındaki noktalar için tolerans kullanır; her ilçe poligonuna çok uzak kalan kayıtlar ayrılır. Arama merkezinin koordinatı ilçe sınırının dışındaysa merkez sınır verisinden alınır.
@@ -332,6 +336,10 @@ python gece_tarama.py
 | 0 | Exit |
 
 The menu returns after every action, so you can run several steps in a row.
+
+### ⛽ Station matching (demo pilot)
+
+Prepare a 50-station pilot in Gaziantep and Kocaeli from the existing Fuel & Charging Atlas. The **Station match** window sends at most 100 ID-only Places requests, stores only private candidate status/IDs, and never writes to production. [Pilot documentation and safe key use](docs/STATION_MATCH_PILOT.md).
 
 ### 🧭 True district assignment
 
