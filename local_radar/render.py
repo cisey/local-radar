@@ -181,8 +181,8 @@ def populer_sayfa(h, dosya_adi, ad=None, ust=None, seo=""):
             f'<a class="k" href="{e(x["l"])}" target="_blank" rel="noopener">'
             f'<span class="no">{sira}</span><span class="g"><b>{e(x["n"])}</b>'
             f'<small>{e(x.get("t"))}</small><span class="et">{zin}{etiketler(x)}</span><i style="width:{gen}%"></i></span>'
-            f'<span class="r"><em>⭐ {e(x["p"])}{rozet}</em><u>{y:,} yorum</u></span></a>'
-        ).replace(",", ".")
+            f'<span class="r"><em>⭐ {e(x["p"])}{rozet}</em><u>{format(y, ",").replace(",", ".")} yorum</u></span></a>'
+        )
 
     nitelikli = sum(1 for x in kayit if (x.get("y") or 0) >= esik and not x["_z"])
     boyut = 12 if nitelikli >= 40 else (8 if nitelikli >= 20 else 6)
