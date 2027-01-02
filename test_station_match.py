@@ -58,10 +58,28 @@ class StationPilotTests(unittest.TestCase):
         self.assertEqual(len(calls),100)
         self.assertEqual(state["attempts"],100)
         self.assertTrue(all(r["status"]=="single_candidate_review" for r in state["rows"]))
+        self.assertEqual(m.summarize(plan,state)["candidate_collision_rows"],50)
+        self.assertEqual(m.summarize(plan,state)["single_candidate_collision_rows"],50)
         self.assertFalse(state["publish_approved"])
         self.assertNotIn("dummy-private-key",(self.path/"state.json").read_text())
         m.run_pilot(self.path,"dummy-private-key",request=fake,source_loader=lambda:self.data)
         self.assertEqual(len(calls),100)
+
+    def test_cross_row_duplicate_candidate_is_not_identity_proof(self):
+        rows=[{"status":"single_candidate_review","candidate_ids":["ChIJ000000"]},
+              {"status":"ambiguous","candidate_ids":["ChIJ000000","ChIJ111111"]},
+              {"status":"single_candidate_review","candidate_ids":["ChIJ222222"]},
+              {"status":"coordinate_review","candidate_ids":["ChIJ111111","ChIJ111111"]}]
+        state={"rows":rows,"attempts":8,"publish_approved":False}
+        original=json.dumps(state,sort_keys=True)
+        self.assertEqual(m.candidate_collisions(state),{"ChIJ000000":(0,1),"ChIJ111111":(1,3)})
+        result=m.summarize(self.plan,state)
+        self.assertEqual(result["candidate_collision_ids"],2)
+        self.assertEqual(result["candidate_collision_rows"],3)
+        self.assertEqual(result["single_candidate_collision_rows"],1)
+        self.assertEqual(json.dumps(state,sort_keys=True),original)
+        self.assertFalse(result["publish_approved"])
+        self.assertEqual(m.candidate_collisions(None),{})
 
     def test_interruption_is_counted_before_send(self):
         def fail(key,payload):
@@ -127,6 +145,12 @@ class StationPilotTests(unittest.TestCase):
             self.assertEqual(len(window.tree.get_children()),50)
             self.assertEqual(window.key_entry.cget("show"),"*")
             self.assertEqual(str(window.run_button.cget("state")),"normal")
+            m.run_pilot(self.path,"dummy",request=lambda *_:["ChIJ000000"],source_loader=lambda:self.data)
+            window.load_saved()
+            root.update()
+            self.assertEqual(window.tree.item("0","values")[3],"Çakışma · incele")
+            self.assertEqual(str(window.run_button.cget("state")),"disabled")
+            self.assertIn("50 çakışan kayıt",window.info.get())
             window.key.set("test-private-key")
             window.close()
             self.assertNotIn("test-private-key",(self.path/"plan.json").read_text())

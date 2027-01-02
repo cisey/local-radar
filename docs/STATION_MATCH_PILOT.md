@@ -26,4 +26,8 @@ python -m local_radar.station_match summary
 
 Çıktılar varsayılan `output/station-match-demo-v1/plan.json`, `state.json`; mevcut Local Radar taraması, havuzu, konaklama listesi, repo veya Atlas'a yazılmaz. Gerçek kaynak doğrulaması işlem başlamadan tekrar yapılır. Program mevcut planı farklı planla değiştirmez.
 
-Pilot sonucu: gerçek kaynakla plan oluşturuldu; testler sahte yanıtlar/anahtar ile istek, iki sorgu kesişimi, şüpheli koordinat, 100 istek sınırı, kayıt devamı, bozuk plan ve gizlilik kontrolünü doğrular. **Gerçek Google API sorgusu henüz yok**; ayrıca kullanıcının demo anahtarı gerekir. Sonraki karar gerçek kontrol grubu doğruluğu ve manuel inceleme örneğinden sonra; üretim yetkilendirmesi, ortak kaynak kimliği eşlemesi ve Atlas aktarımı ayrı aşamadır.
+İlk geliştirme aşamasında gerçek kaynakla plan oluşturuldu; testler sahte yanıtlar/anahtar ile istek, iki sorgu kesişimi, şüpheli koordinat, 100 istek sınırı, kayıt devamı, bozuk plan ve gizlilik kontrolünü doğrular. Bu ilk aşamada gerçek Google API sorgusu yapılmamıştı; gerçek demo özel yerel çıktı olarak çalıştırılır. Sonraki karar gerçek kontrol grubu doğruluğu ve manuel inceleme örneğinden sonra; üretim yetkilendirmesi, ortak kaynak kimliği eşlemesi ve Atlas aktarımı ayrı aşamadır.
+
+## Çapraz kayıt kontrolü
+
+Aynı Place ID farklı kaynak kayıtlarının aday listelerinde görünürse, tek aday olsa bile çakışma olarak işaretlenir. 100 istek tamamlandığında başlat düğmesi devre dışı kalır. Çakışma yalnız inceleme uyarısıdır; eski özel pilot dosyasını değiştirmez, yeni API çağrısı yapmaz, otomatik kabul veya yayın izni üretmez. Aday harita sayfasındaki marka, tesis ve bağımsız resmî işletme kanıtı ayrıca doğrulanmalıdır.
