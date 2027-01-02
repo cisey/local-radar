@@ -124,13 +124,13 @@ class AppearanceTest(unittest.TestCase):
                     # Native buttons still invoke actions and disabled buttons do not.
                     calls = []
                     for widget in (main.baslat, main.esik_btn, main.manuel_btn, main.havuz_sifirla,
-                                   main.konaklama_btn, main.konaklama_plan_btn, main.konaklama_match_btn):
+                                   main.konaklama_btn, main.konaklama_plan_btn, main.konaklama_match_btn, main.station_match_btn):
                         widget.configure(command=lambda w=widget: calls.append(str(w)))
                         widget.invoke()
-                    self.assertEqual(len(calls), 7)
+                    self.assertEqual(len(calls), 8)
                     main.dur.configure(command=lambda: calls.append("stop"))
                     main.dur.invoke()
-                    self.assertEqual(len(calls), 7)
+                    self.assertEqual(len(calls), 8)
                     main.dur.state(["!disabled"])
                     main.dur.invoke()
                     self.assertEqual(calls[-1], "stop")
